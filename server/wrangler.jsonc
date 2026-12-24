@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "crows", "database_id": "local", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "crows", "database_id": "4cac5f4e-0331-45be-a65f-aeb3bfe72b3a", "migrations_dir": "migrations" }
   ],
   "vars": {
     "SITE_ORIGIN": "https://crows.birblabs.com",
