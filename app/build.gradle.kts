@@ -34,3 +34,9 @@ tasks.register<JavaExec>("run") {
     }
     systemProperty("crows.version", project.version.toString())
 }
+
+tasks.register<Sync>("javafxAssets") {
+    into(layout.buildDirectory.dir("javafx"))
+    into("linux") { from(javafxLinux) }
+    into("windows") { from(javafxWindows) }
+}

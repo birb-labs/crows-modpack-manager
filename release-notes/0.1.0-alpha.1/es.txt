@@ -1,0 +1,3 @@
+Primera versión alfa
+Instancia de Prism lista para importar
+Actualizaciones automáticas firmadas, con canales estable, beta y alfa

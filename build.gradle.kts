@@ -19,3 +19,23 @@ subprojects {
         useJUnitPlatform()
     }
 }
+
+evaluationDependsOnChildren()
+
+val dist = layout.buildDirectory.dir("dist")
+
+tasks.register<Copy>("releaseAssets") {
+    into(dist)
+    from(project(":app").tasks.named("jar"))
+    from(project(":starter").tasks.named("jar"))
+    into("javafx") {
+        from(project(":app").tasks.named("javafxAssets"))
+    }
+}
+
+tasks.register<Zip>("instanceZip") {
+    archiveFileName = "Crows-Modpack-Manager.zip"
+    destinationDirectory = dist
+    from("instance")
+    from(project(":starter").tasks.named("jar"))
+}

@@ -1,0 +1,3 @@
+First alpha version
+Prism instance ready to import
+Signed automatic updates with stable, beta and alpha channels
