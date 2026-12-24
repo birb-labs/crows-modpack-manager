@@ -1,0 +1,2 @@
+Version to test the automatic update
+No changes to the program

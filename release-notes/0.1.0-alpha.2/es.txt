@@ -1,0 +1,2 @@
+Versión para probar la actualización automática
+Sin cambios en el programa
