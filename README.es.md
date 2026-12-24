@@ -45,6 +45,9 @@ El canal predeterminado es Estable: para recibir las próximas alfas, cambie el 
 - Linux: `~/.local/share/crows-modpack-manager`
 - Windows: `%APPDATA%\crows-modpack-manager`
 
+Con Prism instalado por Flatpak en Linux, la carpeta es
+`~/.var/app/org.prismlauncher.PrismLauncher/data/crows-modpack-manager`.
+
 El registro está en `logs/crows.log`. La variable `CROWS_HOME` cambia la carpeta.
 
 ## Cómo compilar

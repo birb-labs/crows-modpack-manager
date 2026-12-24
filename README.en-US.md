@@ -45,6 +45,9 @@ The default channel is Stable: switch to Alpha to receive the next alphas.
 - Linux: `~/.local/share/crows-modpack-manager`
 - Windows: `%APPDATA%\crows-modpack-manager`
 
+With Prism installed through Flatpak on Linux, the folder is
+`~/.var/app/org.prismlauncher.PrismLauncher/data/crows-modpack-manager`.
+
 The log is in `logs/crows.log`. The `CROWS_HOME` variable changes the folder.
 
 ## Building
