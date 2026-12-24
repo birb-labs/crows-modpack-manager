@@ -95,6 +95,13 @@ class InstallerTest {
     }
 
     @Test
+    void reads_the_manifest_of_an_installed_version() throws IOException {
+        var manifest = installed("1.0.0");
+        assertEquals(java.util.Optional.of(manifest), installer.installed(manifest.version()));
+        assertTrue(installer.installed(Version.parse("9.9.9")).isEmpty());
+    }
+
+    @Test
     void prune_keeps_current_previous_and_staged() throws IOException {
         for (var version : List.of("1.0.0", "1.1.0", "1.2.0", "1.3.0")) {
             installed(version);

@@ -36,6 +36,14 @@ class StateTest {
     }
 
     @Test
+    void forgets_a_staged_version_the_new_channel_does_not_accept() {
+        var staged = State.empty().withStaged(Version.parse("1.1.0-alpha.1"));
+        assertNull(staged.discardStagedOutside(Channel.STABLE).staged());
+        assertEquals(staged, staged.discardStagedOutside(Channel.ALPHA));
+        assertEquals(State.empty(), State.empty().discardStagedOutside(Channel.STABLE));
+    }
+
+    @Test
     void missing_file_is_empty() {
         assertEquals(State.empty(), State.load(dir.resolve("missing")));
     }

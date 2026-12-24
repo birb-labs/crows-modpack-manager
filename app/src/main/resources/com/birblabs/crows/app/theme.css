@@ -1,0 +1,50 @@
+.root {
+    -fx-font-family: "Barlow";
+    -fx-font-size: 15px;
+    -fx-background-color: -c-bg;
+    -c-amber: #ffb100;
+    -c-amber-hover: #ffd064;
+    -c-teal: #4ba2b7;
+    -c-green: #99cd61;
+    -c-ink: #141414;
+}
+.label { -fx-text-fill: -c-text; }
+.label.muted { -fx-text-fill: -c-muted; }
+.label.small { -fx-font-size: 13px; }
+
+.header { -fx-background-color: -c-bar; -fx-min-height: 68px; -fx-pref-height: 68px; -fx-padding: 0 0 0 18; -fx-spacing: 12; -fx-alignment: center-left; }
+.brand { -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 23px; }
+.button.nav { -fx-background-color: transparent; -fx-background-radius: 0; -fx-border-color: transparent transparent transparent -c-line; -fx-text-fill: -c-text; -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 17px; -fx-padding: 0 30; -fx-min-height: 68px; }
+.button.nav:hover { -fx-background-color: -c-panel; }
+.button.nav.selected { -fx-background-color: -c-amber; -fx-text-fill: -c-ink; }
+.button.nav:focused { -fx-border-color: -c-amber-hover; -fx-border-width: 2; }
+
+.scroll-pane, .scroll-pane > .viewport { -fx-background-color: -c-bg; -fx-padding: 0; }
+.page { -fx-padding: 20; }
+.card { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 20; -fx-spacing: 8; }
+.heading { -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 21px; }
+.heading.notes { -fx-padding: 18 0 0 0; }
+.version { -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 48px; }
+.label.tag { -fx-background-color: -c-teal; -fx-background-radius: 2; -fx-text-fill: -c-ink; -fx-font-family: "Barlow SemiBold"; -fx-font-size: 12px; -fx-padding: 1 8; }
+.notice { -fx-background-color: -c-bg; -fx-border-color: transparent transparent transparent -c-green; -fx-border-width: 0 0 0 3; -fx-padding: 12 14; -fx-spacing: 10; }
+.row { -fx-border-color: -c-line transparent transparent transparent; -fx-padding: 13 0; -fx-spacing: 12; }
+
+.button.primary, .button.ghost { -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 15px; -fx-background-radius: 3; -fx-border-radius: 3; -fx-padding: 9 18; }
+.button.primary { -fx-background-color: -c-amber; -fx-text-fill: -c-ink; }
+.button.primary:hover { -fx-background-color: -c-amber-hover; }
+.button.ghost { -fx-background-color: transparent; -fx-border-color: -c-line; -fx-text-fill: -c-text; }
+.button.ghost:hover { -fx-background-color: -c-bg; }
+.button.primary:focused, .button.ghost:focused { -fx-border-color: -c-amber-hover; -fx-border-width: 2; }
+
+.segmented { -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 0; }
+.segmented .toggle-button { -fx-background-color: transparent; -fx-background-radius: 2; -fx-text-fill: -c-text; -fx-font-size: 14px; -fx-padding: 5 12; -fx-border-color: transparent; }
+.segmented .toggle-button:selected { -fx-background-color: -c-teal; -fx-text-fill: -c-ink; -fx-font-family: "Barlow SemiBold"; }
+.segmented .toggle-button:focused { -fx-border-color: -c-amber-hover; }
+
+.toggle-button.switch { -fx-background-color: -c-line; -fx-background-radius: 12; -fx-padding: 3; -fx-content-display: graphic-only; -fx-border-color: transparent; -fx-border-radius: 12; }
+.toggle-button.switch:selected { -fx-background-color: -c-amber; }
+.toggle-button.switch:focused { -fx-border-color: -c-amber-hover; -fx-border-width: 2; }
+.switch .thumb { -fx-background-color: -c-ink; -fx-background-radius: 9; -fx-pref-width: 18px; -fx-pref-height: 18px; }
+
+.footer { -fx-background-color: -c-bar; -fx-border-color: -c-line transparent transparent transparent; -fx-padding: 10 20; }
+.footer .label { -fx-font-size: 13px; }

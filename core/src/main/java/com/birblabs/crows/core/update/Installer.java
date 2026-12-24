@@ -16,6 +16,7 @@ import java.security.PublicKey;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -55,15 +56,24 @@ public final class Installer {
         }
     }
 
-    public boolean isIntact(Version version) {
-        var directory = dirs.version(version);
+    public Optional<Manifest> installed(Version version) {
         try {
-            var manifest = ManifestCodec.parse(Files.readString(directory.resolve(MANIFEST)), key);
-            if (!manifest.version().equals(version)) {
-                return false;
-            }
-            for (var file : manifest.filesFor(os)) {
-                var path = directory.resolve(file.path());
+            var stored = Files.readString(dirs.version(version).resolve(MANIFEST));
+            var manifest = ManifestCodec.parse(stored, key);
+            return manifest.version().equals(version) ? Optional.of(manifest) : Optional.empty();
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    public boolean isIntact(Version version) {
+        var manifest = installed(version);
+        if (manifest.isEmpty()) {
+            return false;
+        }
+        try {
+            for (var file : manifest.get().filesFor(os)) {
+                var path = dirs.version(version).resolve(file.path());
                 if (Files.size(path) != file.size() || !hash(path).equals(file.sha256())) {
                     return false;
                 }

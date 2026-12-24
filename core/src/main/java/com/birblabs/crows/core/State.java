@@ -59,6 +59,10 @@ public record State(Version current, Version previous, Version staged, Version v
         return new State(current, previous, staged, verified, value);
     }
 
+    public State discardStagedOutside(Channel selected) {
+        return staged == null || selected.accepted().contains(staged.channel()) ? this : withStaged(null);
+    }
+
     private static Version version(String text) {
         try {
             return text == null ? null : Version.parse(text);

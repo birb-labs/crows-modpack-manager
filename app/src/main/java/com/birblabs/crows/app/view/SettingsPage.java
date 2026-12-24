@@ -1,0 +1,75 @@
+package com.birblabs.crows.app.view;
+
+import com.birblabs.crows.core.Channel;
+import com.birblabs.crows.core.Language;
+import com.birblabs.crows.core.Settings;
+import com.birblabs.crows.core.Theme;
+import java.util.List;
+import java.util.Locale;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+
+final class SettingsPage extends VBox {
+    SettingsPage(ViewState state, ViewActions actions) {
+        var messages = state.messages();
+        var settings = state.settings();
+        var locale = settings.language().locale();
+
+        var language = new SegmentedControl<>("language", List.of(Language.values()), settings.language(),
+                Language::tag, value -> actions.apply(new Settings(value, settings.theme(), settings.channel(),
+                        settings.autoUpdate(), settings.notifications())));
+        var theme = new SegmentedControl<>("theme", List.of(Theme.values()), settings.theme(),
+                value -> messages.get("theme." + value.name().toLowerCase(Locale.ROOT)),
+                value -> actions.apply(new Settings(settings.language(), value, settings.channel(),
+                        settings.autoUpdate(), settings.notifications())));
+        var channel = new SegmentedControl<>("channel", List.of(Channel.values()), settings.channel(),
+                value -> messages.get("channel." + value.id()),
+                value -> actions.apply(new Settings(settings.language(), settings.theme(), value,
+                        settings.autoUpdate(), settings.notifications())));
+        var automatic = new ToggleSwitch("auto-update", messages.get("settings.autoUpdate"), settings.autoUpdate(),
+                value -> actions.apply(new Settings(settings.language(), settings.theme(), settings.channel(),
+                        value, settings.notifications())));
+        var notifications = new ToggleSwitch("notifications", messages.get("settings.notifications"),
+                settings.notifications(), value -> actions.apply(new Settings(settings.language(), settings.theme(),
+                        settings.channel(), settings.autoUpdate(), value)));
+
+        var check = new Button(messages.get("settings.checkNow").toUpperCase(locale));
+        check.setId("check-now");
+        check.getStyleClass().add("ghost");
+        check.setDisable(state.busy());
+        check.setOnAction(event -> actions.checkNow());
+        var status = state.notice().map(notice -> messages.get(notice.key(), notice.argument()))
+                .orElse(state.lastChecked() == null ? "" : messages.get("settings.lastChecked", state.lastChecked()));
+        var statusLabel = Ui.label(status, "muted");
+        statusLabel.setMaxWidth(440);
+
+        getChildren().addAll(
+                Ui.label(messages.get("nav.settings").toUpperCase(locale), "heading"),
+                row(messages.get("settings.language"), null, language),
+                row(messages.get("settings.theme"), null, theme),
+                row(messages.get("settings.channel"),
+                        messages.get("channel." + settings.channel().id() + ".hint"), channel),
+                row(messages.get("settings.autoUpdate"), messages.get("settings.autoUpdate.hint"), automatic),
+                row(messages.get("settings.notifications"), messages.get("settings.notifications.hint"), notifications),
+                line(statusLabel, check));
+    }
+
+    private static HBox row(String title, String hint, Node control) {
+        var text = new VBox(Ui.label(title));
+        if (hint != null) {
+            text.getChildren().add(Ui.label(hint, "muted", "small"));
+        }
+        return line(text, control);
+    }
+
+    private static HBox line(Node left, Node right) {
+        var row = new HBox(left, Ui.spacer(), right);
+        row.getStyleClass().add("row");
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setFillHeight(false);
+        return row;
+    }
+}

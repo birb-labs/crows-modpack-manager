@@ -1,0 +1,225 @@
+package com.birblabs.crows.app;
+
+import com.birblabs.crows.app.view.MainView;
+import com.birblabs.crows.app.view.Tab;
+import com.birblabs.crows.app.view.ViewActions;
+import com.birblabs.crows.app.view.ViewState;
+import com.birblabs.crows.core.DataDirs;
+import com.birblabs.crows.core.Language;
+import com.birblabs.crows.core.Messages;
+import com.birblabs.crows.core.Os;
+import com.birblabs.crows.core.Protocol;
+import com.birblabs.crows.core.Settings;
+import com.birblabs.crows.core.State;
+import com.birblabs.crows.core.Theme;
+import com.birblabs.crows.core.Version;
+import com.birblabs.crows.core.update.ChannelClient;
+import com.birblabs.crows.core.update.HttpFetcher;
+import com.birblabs.crows.core.update.Installer;
+import com.birblabs.crows.core.update.Keys;
+import com.birblabs.crows.core.update.Manifest;
+import com.birblabs.crows.core.update.UpdateResult;
+import com.birblabs.crows.core.update.UpdateService;
+import java.net.URI;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.image.Image;
+import javafx.scene.layout.Region;
+import javafx.scene.text.Font;
+import javafx.stage.Stage;
+
+public final class CrowsApp extends Application implements ViewActions {
+    private final ExecutorService background = Executors.newSingleThreadExecutor(task -> {
+        var thread = new Thread(task, "updates");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private DataDirs dirs;
+    private Settings settings;
+    private Version running;
+    private Installer installer;
+    private UpdateService updates;
+    private Theme systemTheme;
+    private Scene scene;
+    private Tab tab = Tab.HOME;
+    private UpdateResult result;
+    private boolean manual;
+    private boolean checking;
+    private Integer percent;
+    private String lastChecked;
+
+    @Override
+    public void start(Stage stage) {
+        dirs = DataDirs.current();
+        settings = Settings.load(dirs.settings(), Locale.getDefault());
+        running = Version.parse(System.getProperty(Protocol.VERSION, "0.0.0"));
+        var fetcher = new HttpFetcher(Duration.ofSeconds(5), Duration.ofSeconds(30));
+        var key = Keys.embedded();
+        var base = URI.create(System.getenv().getOrDefault(Protocol.CHANNEL_BASE_VARIABLE, Protocol.CHANNEL_BASE));
+        installer = new Installer(dirs, fetcher, Os.current(), key);
+        updates = new UpdateService(new ChannelClient(fetcher, base, key), installer, dirs.state());
+        systemTheme = SystemTheme.detect(Os.current(), SystemTheme::run);
+        for (var font : List.of("Barlow-Regular", "Barlow-SemiBold", "BarlowCondensed-ExtraBold")) {
+            Font.loadFont(resource("fonts/" + font + ".ttf"), 12);
+        }
+
+        scene = new Scene(new Region(), 1000, 680);
+        render();
+        stage.setTitle("Crow's Modpack Manager");
+        stage.getIcons().add(new Image(resource("icon.png")));
+        stage.setMinWidth(900);
+        stage.setMinHeight(600);
+        stage.setScene(scene);
+        stage.show();
+
+        System.out.println(Protocol.READY);
+        System.out.flush();
+        var parent = System.getProperty(Protocol.PARENT_PID);
+        if (parent != null) {
+            ParentWatch.watch(Long.parseLong(parent), () -> System.exit(0));
+        }
+        check(false);
+    }
+
+    @Override
+    public void stop() {
+        System.exit(0);
+    }
+
+    @Override
+    public void select(Tab selected) {
+        tab = selected;
+        render();
+    }
+
+    @Override
+    public void apply(Settings changed) {
+        var channelChanged = changed.channel() != settings.channel();
+        settings = changed;
+        settings.save(dirs.settings());
+        if (channelChanged) {
+            if (offered().filter(m -> !changed.channel().accepted().contains(m.channel())).isPresent()) {
+                result = null;
+            }
+            background.submit(() -> State.load(dirs.state()).discardStagedOutside(changed.channel())
+                    .save(dirs.state()));
+        }
+        render();
+    }
+
+    @Override
+    public void checkNow() {
+        check(true);
+    }
+
+    @Override
+    public void download() {
+        offered().ifPresent(manifest -> {
+            percent = 0;
+            run(() -> updates.download(manifest, (done, total) -> {
+                var current = total == 0 ? 0 : (int) (done * 100 / total);
+                Platform.runLater(() -> {
+                    if (percent != null && current != percent) {
+                        percent = current;
+                        render();
+                    }
+                });
+            }));
+        });
+    }
+
+    private void check(boolean onDemand) {
+        if (checking || percent != null) {
+            return;
+        }
+        manual = onDemand;
+        checking = true;
+        var snapshot = settings;
+        run(() -> onDemand ? updates.checkNow(running, snapshot) : updates.checkOnStartup(running, snapshot));
+    }
+
+    private void run(Supplier<UpdateResult> task) {
+        render();
+        background.submit(() -> {
+            UpdateResult outcome;
+            try {
+                outcome = task.get();
+            } catch (RuntimeException e) {
+                e.printStackTrace();
+                outcome = new UpdateResult.Failed(e.getMessage());
+            }
+            var finished = outcome;
+            Platform.runLater(() -> finish(finished));
+        });
+    }
+
+    private void finish(UpdateResult outcome) {
+        result = outcome;
+        checking = false;
+        percent = null;
+        if (!(outcome instanceof UpdateResult.Skipped || outcome instanceof UpdateResult.Offline
+                || outcome instanceof UpdateResult.Failed)) {
+            lastChecked = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+        }
+        render();
+    }
+
+    private Optional<Manifest> offered() {
+        return switch (result) {
+            case UpdateResult.Available available -> Optional.of(available.manifest());
+            case UpdateResult.Downloaded downloaded when downloaded.notifyUser() -> Optional.of(downloaded.manifest());
+            case null, default -> Optional.empty();
+        };
+    }
+
+    private void render() {
+        var messages = Messages.load(settings.language());
+        var release = offered().or(() -> installer.installed(running));
+        var notice = result == null ? Optional.<Notice>empty() : Notice.of(result, manual);
+        if (percent != null) {
+            notice = Optional.of(new Notice("update.downloading", percent + "%", false));
+        } else if (checking && manual) {
+            notice = Optional.of(new Notice("update.checking", "", false));
+        }
+        var state = new ViewState(messages, settings, running, tab, notice, checking || percent != null,
+                release.map(m -> m.version()).orElse(running),
+                release.map(m -> notes(m, settings.language())).orElse(List.of()),
+                release.filter(m -> m.minStarter() > Protocol.STARTER).isPresent(),
+                lastChecked);
+        var theme = settings.theme() == Theme.SYSTEM ? systemTheme : settings.theme();
+        scene.getStylesheets().setAll(resource("theme.css"), resource(theme == Theme.LIGHT ? "light.css" : "dark.css"));
+        show(new MainView(state, this));
+    }
+
+    private void show(Parent root) {
+        var focused = scene.getFocusOwner() == null ? null : scene.getFocusOwner().getId();
+        scene.setRoot(root);
+        if (focused != null) {
+            root.applyCss();
+            var control = root.lookup("#" + focused);
+            if (control != null) {
+                control.requestFocus();
+            }
+        }
+    }
+
+    private static List<String> notes(Manifest manifest, Language language) {
+        return manifest.notes().getOrDefault(language, manifest.notes().getOrDefault(Language.EN_US, List.of()));
+    }
+
+    private static String resource(String name) {
+        return CrowsApp.class.getResource(name).toExternalForm();
+    }
+}
