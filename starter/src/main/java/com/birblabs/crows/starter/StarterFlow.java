@@ -1,0 +1,126 @@
+package com.birblabs.crows.starter;
+
+import com.birblabs.crows.core.DataDirs;
+import com.birblabs.crows.core.Messages;
+import com.birblabs.crows.core.Protocol;
+import com.birblabs.crows.core.Settings;
+import com.birblabs.crows.core.State;
+import com.birblabs.crows.core.Version;
+import com.birblabs.crows.core.update.ChannelClient;
+import com.birblabs.crows.core.update.Installer;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.Objects;
+
+public final class StarterFlow {
+    public interface Launcher {
+        boolean run(Version version, Runnable onReady) throws IOException, InterruptedException;
+    }
+
+    private final DataDirs dirs;
+    private final ChannelClient channels;
+    private final Installer installer;
+    private final Launcher launcher;
+    private final StarterUi ui;
+    private final Messages messages;
+    private final Settings settings;
+
+    public StarterFlow(DataDirs dirs, ChannelClient channels, Installer installer, Launcher launcher, StarterUi ui,
+            Messages messages, Settings settings) {
+        this.dirs = dirs;
+        this.channels = channels;
+        this.installer = installer;
+        this.launcher = launcher;
+        this.ui = ui;
+        this.messages = messages;
+        this.settings = settings;
+    }
+
+    public int run() {
+        try {
+            var lock = InstanceLock.acquire(dirs.lock());
+            if (lock.isEmpty()) {
+                ui.error(messages.get("starter.alreadyRunning"));
+                return Protocol.EXIT_BLOCK;
+            }
+            try (var held = lock.get()) {
+                start();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException e) {
+            e.printStackTrace();
+            ui.error(messages.get("starter.startFailed", dirs.logs()));
+        } finally {
+            ui.close();
+        }
+        return Protocol.EXIT_BLOCK;
+    }
+
+    private void start() throws IOException, InterruptedException {
+        var state = ensureCurrent(applyStaged(State.load(dirs.state())));
+        if (state == null) {
+            return;
+        }
+        state.save(dirs.state());
+        installer.prune(state);
+        if (!launch(state.current())) {
+            recover(state.current());
+        }
+    }
+
+    private State applyStaged(State state) {
+        var staged = state.staged();
+        if (staged == null) {
+            return state;
+        }
+        if (state.bad().contains(staged) || !installer.isIntact(staged)) {
+            return state.withStaged(null);
+        }
+        var replaced = staged.equals(state.current()) ? state.previous() : state.current();
+        return state.withPrevious(replaced).withCurrent(staged).withStaged(null);
+    }
+
+    private State ensureCurrent(State state) {
+        if (state.current() != null && installer.isIntact(state.current())) {
+            return state;
+        }
+        if (state.previous() != null && installer.isIntact(state.previous())) {
+            return state.withCurrent(state.previous()).withPrevious(null);
+        }
+        while (true) {
+            try {
+                var manifest = channels.firstInstall(settings.channel())
+                        .orElseThrow(() -> new FileNotFoundException("No release available"));
+                installer.install(manifest, ui.progress());
+                return state.withCurrent(manifest.version()).withPrevious(null);
+            } catch (IOException e) {
+                if (!ui.askRetry(messages.get("starter.downloadFailed",
+                        Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName())))) {
+                    return null;
+                }
+            }
+        }
+    }
+
+    private boolean launch(Version version) throws IOException, InterruptedException {
+        ui.close();
+        return launcher.run(version,
+                () -> State.load(dirs.state()).withVerified(version).save(dirs.state()));
+    }
+
+    private void recover(Version failed) throws IOException, InterruptedException {
+        var state = State.load(dirs.state());
+        var previous = state.previous();
+        if (!failed.equals(state.verified()) && previous != null && installer.isIntact(previous)) {
+            var bad = new HashSet<>(state.bad());
+            bad.add(failed);
+            state.withBad(bad).withCurrent(previous).withPrevious(null).save(dirs.state());
+            if (launch(previous)) {
+                return;
+            }
+        }
+        ui.error(messages.get("starter.startFailed", dirs.logs()));
+    }
+}

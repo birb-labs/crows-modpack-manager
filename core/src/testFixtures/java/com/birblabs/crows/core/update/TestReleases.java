@@ -25,6 +25,7 @@ public final class TestReleases implements Fetcher {
     public final KeyPair keys;
     public final List<URI> requests = new ArrayList<>();
     public boolean offline;
+    public String offlineMessage = "offline";
     private final Map<URI, byte[]> content = new HashMap<>();
 
     public TestReleases() {
@@ -82,7 +83,7 @@ public final class TestReleases implements Fetcher {
     public InputStream open(URI uri) throws IOException {
         requests.add(uri);
         if (offline) {
-            throw new IOException("offline");
+            throw new IOException(offlineMessage);
         }
         var bytes = content.get(uri);
         if (bytes == null) {

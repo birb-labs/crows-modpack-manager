@@ -1,0 +1,21 @@
+package com.birblabs.crows.core;
+
+import java.util.ResourceBundle;
+
+public final class Messages {
+    private final Language language;
+    private final ResourceBundle bundle;
+
+    private Messages(Language language) {
+        this.language = language;
+        this.bundle = ResourceBundle.getBundle("com.birblabs.crows.core.messages", language.locale());
+    }
+
+    public static Messages load(Language language) {
+        return new Messages(language);
+    }
+
+    public String get(String key, Object... args) {
+        return String.format(language.locale(), bundle.getString(key), args);
+    }
+}
