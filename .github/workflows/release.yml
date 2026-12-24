@@ -13,12 +13,12 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Check the tag against the build version
         run: |
@@ -55,9 +55,14 @@ jobs:
         run: |
           prerelease=""
           if [ "$CHANNEL" != stable ]; then prerelease=--prerelease; fi
-          gh release create "$GITHUB_REF_NAME" $prerelease --verify-tag \
-            --title "$VERSION" --notes-file "release-notes/$VERSION/en-US.txt" \
-            build/dist/crows-app.jar build/dist/crows-starter.jar build/dist/Crows-Modpack-Manager.zip
+          assets=(build/dist/crows-app.jar build/dist/crows-starter.jar build/dist/Crows-Modpack-Manager.zip)
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          else
+            gh release create "$GITHUB_REF_NAME" $prerelease --verify-tag \
+              --title "$VERSION" --notes-file "release-notes/$VERSION/en-US.txt" "${assets[@]}"
+          fi
           gh release view channels > /dev/null 2>&1 || gh release create channels --prerelease \
             --title "Update channels" --notes "Signed manifests read by the program. Do not download by hand."
           gh release upload channels "build/dist/$CHANNEL.txt" --clobber

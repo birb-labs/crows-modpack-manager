@@ -6,12 +6,14 @@ import com.birblabs.crows.core.Version;
 import com.birblabs.crows.core.update.Keys;
 import com.birblabs.crows.core.update.Manifest;
 import com.birblabs.crows.core.update.ManifestCodec;
+import com.birblabs.crows.core.update.ManifestException;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -29,10 +31,10 @@ public final class ReleaseTool {
     }
 
     public static void main(String[] args) throws IOException {
-        run(args, System.getenv(KEY_VARIABLE));
+        run(args, System.getenv(KEY_VARIABLE), Keys.embedded());
     }
 
-    static void run(String[] args, String signingKey) throws IOException {
+    static void run(String[] args, String signingKey, PublicKey expected) throws IOException {
         if (args.length == 0 || !args[0].equals("manifest") || args.length % 2 == 0) {
             throw new IllegalArgumentException(
                     "usage: manifest --version <v> --assets <dir> --url-base <url> --notes <dir> --out <file>");
@@ -56,7 +58,13 @@ public final class ReleaseTool {
                 notes(Path.of(required(options, "--notes"))), files, "");
         var out = Path.of(required(options, "--out"));
         Files.createDirectories(out.toAbsolutePath().getParent());
-        Files.writeString(out, ManifestCodec.sign(manifest, Keys.privateKey(signingKey)));
+        var signed = ManifestCodec.sign(manifest, Keys.privateKey(signingKey));
+        try {
+            ManifestCodec.parse(signed, expected);
+        } catch (ManifestException e) {
+            throw new IllegalStateException(KEY_VARIABLE + " does not match the key shipped in the program", e);
+        }
+        Files.writeString(out, signed);
     }
 
     private static String required(Map<String, String> options, String name) {

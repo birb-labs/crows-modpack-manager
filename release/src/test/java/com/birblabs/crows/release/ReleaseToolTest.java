@@ -1,6 +1,7 @@
 package com.birblabs.crows.release;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.birblabs.crows.core.Channel;
@@ -14,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PublicKey;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -41,11 +43,15 @@ class ReleaseToolTest {
     }
 
     private Manifest generateManifest() throws IOException {
+        return generateManifest(keys.getPublic());
+    }
+
+    private Manifest generateManifest(PublicKey expected) throws IOException {
         var out = dir.resolve("out/alpha.txt");
         ReleaseTool.run(new String[] {"manifest", "--version", "0.1.0-alpha.1",
                 "--assets", dir.resolve("assets").toString(), "--url-base", "https://example.com/v1/",
                 "--notes", dir.resolve("notes").toString(), "--out", out.toString()},
-                Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()));
+                Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()), expected);
         return ManifestCodec.parse(Files.readString(out), keys.getPublic());
     }
 
@@ -76,5 +82,15 @@ class ReleaseToolTest {
         write("assets/javafx/linux/javafx-base-21.0.13.1-linux.jar", "linux");
         write("notes/pt-BR.txt", "x");
         assertThrows(IOException.class, this::generateManifest);
+    }
+
+    @Test
+    void refuses_a_key_the_program_would_reject() throws IOException {
+        write("assets/crows-app.jar", "abc");
+        write("assets/javafx/linux/javafx-base-21.0.13.1-linux.jar", "linux");
+        write("assets/javafx/windows/javafx-base-21.0.13.1-win.jar", "windows");
+        write("notes/pt-BR.txt", "x");
+        assertThrows(IllegalStateException.class, () -> generateManifest(generate().getPublic()));
+        assertFalse(Files.exists(dir.resolve("out/alpha.txt")));
     }
 }
