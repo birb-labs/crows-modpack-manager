@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Check the tag against the build version
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+          case "$version" in
+            *-alpha.*) channel=alpha ;;
+            *-beta.*) channel=beta ;;
+            *) channel=stable ;;
+          esac
+          test -d "release-notes/$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "CHANNEL=$channel" >> "$GITHUB_ENV"
+
+      - run: ./gradlew build releaseAssets instanceZip
+
+      - name: Sign the manifest
+        env:
+          CROWS_SIGNING_KEY: ${{ secrets.CROWS_SIGNING_KEY }}
+        run: >
+          ./gradlew :release:run
+          --args="manifest --version $VERSION
+          --assets ../build/dist
+          --url-base https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/
+          --notes ../release-notes/$VERSION
+          --out ../build/dist/$CHANNEL.txt"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          if [ "$CHANNEL" != stable ]; then prerelease=--prerelease; fi
+          gh release create "$GITHUB_REF_NAME" $prerelease --verify-tag \
+            --title "$VERSION" --notes-file "release-notes/$VERSION/en-US.txt" \
+            build/dist/crows-app.jar build/dist/crows-starter.jar build/dist/Crows-Modpack-Manager.zip
+          gh release view channels > /dev/null 2>&1 || gh release create channels --prerelease \
+            --title "Update channels" --notes "Signed manifests read by the program. Do not download by hand."
+          gh release upload channels "build/dist/$CHANNEL.txt" --clobber
