@@ -1,0 +1,3 @@
+Logo nuevo
+Ventana de progreso desde el primer inicio
+Vuelva a importar la instancia para recibir el icono y las correcciones del iniciador

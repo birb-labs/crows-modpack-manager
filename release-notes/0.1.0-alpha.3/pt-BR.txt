@@ -1,0 +1,3 @@
+Logo nova
+Janela de progresso já na primeira abertura
+Reimporte a instância para receber o ícone e as correções do inicializador
