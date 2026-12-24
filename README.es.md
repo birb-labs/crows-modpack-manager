@@ -38,6 +38,7 @@ notificaciones. Una versión descargada se aplica en el próximo inicio y, si no
 vuelve a la anterior. Los paquetes están firmados y se verifican antes de ejecutarse.
 
 Mientras no haya una versión estable, la primera instalación usa la beta o la alfa más reciente.
+El canal predeterminado es Estable: para recibir las próximas alfas, cambie el canal a Alfa.
 
 ## Dónde se guardan los datos
 

@@ -38,6 +38,7 @@ notificações. Uma versão baixada vale na próxima abertura, e se ela não abr
 anterior. Os pacotes são assinados e conferidos antes de rodar.
 
 Enquanto não houver versão estável, a primeira instalação usa a beta ou a alfa mais recente.
+O canal padrão é o Estável: para receber as próximas alfas, troque o canal para Alfa.
 
 ## Onde ficam os dados
 
