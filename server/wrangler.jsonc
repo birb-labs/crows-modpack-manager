@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "crows-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "crows", "database_id": "local", "migrations_dir": "migrations" }
+  ],
+  "vars": {
+    "SITE_ORIGIN": "https://crows.birblabs.com",
+    "SERVER_NAME": "Birb Labs"
+  },
+  "routes": [{ "pattern": "crows.birblabs.com", "custom_domain": true }],
+  "observability": { "enabled": true }
+}
