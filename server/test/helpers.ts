@@ -1,8 +1,9 @@
 import { env, exports } from 'cloudflare:workers';
-import { hashPassword } from '../src/crypto';
+import { storeKey } from '../src/crypto';
 import { now, randomToken, sha256, uid } from '../src/util';
 
-export const PASSWORD = 'correct horse';
+export const KEY = 'k'.repeat(43);
+export const SALT = 'AAECAwQFBgcICQoLDA0ODw';
 
 interface Options {
   method?: string;
@@ -31,14 +32,14 @@ export const api = async (path: string, { method, token, body, headers = {} }: O
 interface NewUser {
   username?: string;
   role?: string;
-  password?: string | null;
+  key?: string | null;
   email?: string;
 }
 
 export const createUser = async (user: NewUser = {}) => {
   const id = uid();
-  const { username = `user-${id.slice(0, 8)}`, role = 'member', password = PASSWORD, email = `${username}@example.com` } = user;
-  const hash = password === null ? null : await hashPassword(env.PEPPER, password);
+  const { username = `user-${id.slice(0, 8)}`, role = 'member', key = KEY, email = `${username}@example.com` } = user;
+  const hash = key === null ? null : await storeKey(env.PEPPER, SALT, key);
   await env.DB.prepare('INSERT INTO users (id, username, email, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(id, username, email, role, hash, now())
     .run();

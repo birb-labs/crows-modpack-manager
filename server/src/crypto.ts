@@ -1,26 +1,30 @@
-import { b64url, fromB64url, timingSafeEqual } from './util';
+import { b64url, timingSafeEqual } from './util';
 
-const ITERATIONS = 100_000; // Workers rejects PBKDF2 above 100000 iterations
+export const ITERATIONS = 600_000;
 const enc = new TextEncoder();
 
-const derive = async (pepper: string, password: string, salt: Uint8Array<ArrayBuffer>, iterations: number) => {
-  const mac = await crypto.subtle.importKey('raw', enc.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const peppered = await crypto.subtle.sign('HMAC', mac, enc.encode(password));
-  const key = await crypto.subtle.importKey('raw', peppered, 'PBKDF2', false, ['deriveBits']);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256));
+const hmac = async (secret: string, text: string) => {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
 };
 
-export const hashPassword = async (pepper: string, password: string) => {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const hash = await derive(pepper, password, salt, ITERATIONS);
-  return `pbkdf2-p$${ITERATIONS}$${b64url(salt)}$${b64url(hash)}`;
+// The client runs PBKDF2: the server cannot afford it within the free plan CPU limit.
+export const storeKey = async (pepper: string, salt: string, key: string) =>
+  `client$${ITERATIONS}$${salt}$${b64url(await hmac(pepper, key))}`;
+
+export const verifyKey = async (pepper: string, key: string, stored: string) => {
+  const [scheme, , salt, mac] = stored.split('$');
+  if (scheme !== 'client' || !salt || !mac) return false;
+  return timingSafeEqual(b64url(await hmac(pepper, key)), mac);
 };
 
-export const verifyPassword = async (pepper: string, password: string, stored: string) => {
-  const [scheme, iterations, salt, hash] = stored.split('$');
-  if (scheme !== 'pbkdf2-p' || !iterations || !salt || !hash) return false;
-  return timingSafeEqual(b64url(await derive(pepper, password, fromB64url(salt), Number(iterations))), hash);
+export const kdfOf = (stored: string) => {
+  const [, iterations, salt] = stored.split('$');
+  return { salt: salt!, iterations: Number(iterations) };
 };
+
+export const fakeSalt = async (pepper: string, identifier: string) =>
+  b64url((await hmac(pepper, `salt:${identifier.toLowerCase()}`)).slice(0, 16));
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 

@@ -1,14 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { hashPassword, verifyPassword, verifyTotp } from '../src/crypto';
+import { fakeSalt, kdfOf, storeKey, verifyKey, verifyTotp } from '../src/crypto';
 
-describe('password hash', () => {
-  it('verifies only with the same password and pepper', async () => {
-    const stored = await hashPassword('pepper', 'correct horse');
-    expect(stored).toMatch(/^pbkdf2-p\$100000\$[\w-]+\$[\w-]+$/);
-    expect(await verifyPassword('pepper', 'correct horse', stored)).toBe(true);
-    expect(await verifyPassword('pepper', 'wrong horse', stored)).toBe(false);
-    expect(await verifyPassword('other', 'correct horse', stored)).toBe(false);
-    expect(await verifyPassword('pepper', 'correct horse', stored.replace('pbkdf2-p', 'md5'))).toBe(false);
+describe('stored password', () => {
+  const key = 'k'.repeat(43);
+  const salt = 'AAECAwQFBgcICQoLDA0ODw';
+
+  it('verifies only with the same key and pepper', async () => {
+    const stored = await storeKey('pepper', salt, key);
+    expect(stored).toMatch(/^client\$600000\$AAECAwQFBgcICQoLDA0ODw\$[\w-]{43}$/);
+    expect(stored).not.toContain(key);
+    expect(await verifyKey('pepper', key, stored)).toBe(true);
+    expect(await verifyKey('pepper', 'x'.repeat(43), stored)).toBe(false);
+    expect(await verifyKey('other', key, stored)).toBe(false);
+    expect(await verifyKey('pepper', key, stored.replace('client', 'md5'))).toBe(false);
+    expect(kdfOf(stored)).toEqual({ salt, iterations: 600_000 });
+  });
+
+  it('invents a stable salt for unknown accounts', async () => {
+    const first = await fakeSalt('pepper', 'Ghost');
+    expect(first).toMatch(/^[\w-]{22}$/);
+    expect(await fakeSalt('pepper', 'ghost')).toBe(first);
+    expect(await fakeSalt('pepper', 'other')).not.toBe(first);
+    expect(await fakeSalt('other', 'ghost')).not.toBe(first);
   });
 });
 
