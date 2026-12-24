@@ -1,5 +1,6 @@
 package com.birblabs.crows.core.update;
 
+import com.birblabs.crows.core.AtomicFiles;
 import com.birblabs.crows.core.DataDirs;
 import com.birblabs.crows.core.Os;
 import com.birblabs.crows.core.State;
@@ -17,6 +18,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -50,7 +52,7 @@ public final class Installer {
             }
             Files.writeString(partial.resolve(MANIFEST), manifest.signedText(), StandardCharsets.UTF_8);
             delete(target);
-            Files.move(partial, target, StandardCopyOption.ATOMIC_MOVE);
+            AtomicFiles.move(partial, target, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             delete(partial);
         }
@@ -81,6 +83,26 @@ public final class Installer {
             return true;
         } catch (IOException e) {
             return false;
+        }
+    }
+
+    public Optional<Version> newestIntact(Set<Version> excluded) {
+        try (var entries = Files.list(dirs.versions())) {
+            return entries.flatMap(entry -> version(entry.getFileName().toString()))
+                    .filter(version -> !excluded.contains(version))
+                    .sorted(Comparator.reverseOrder())
+                    .filter(this::isIntact)
+                    .findFirst();
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static Stream<Version> version(String name) {
+        try {
+            return Stream.of(Version.parse(name));
+        } catch (IllegalArgumentException e) {
+            return Stream.empty();
         }
     }
 

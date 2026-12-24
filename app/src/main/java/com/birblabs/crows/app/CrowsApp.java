@@ -179,6 +179,7 @@ public final class CrowsApp extends Application implements ViewActions {
     private Optional<Manifest> offered() {
         return switch (result) {
             case UpdateResult.Available available -> Optional.of(available.manifest());
+            case UpdateResult.Reimport reimport -> Optional.of(reimport.manifest());
             case UpdateResult.Downloaded downloaded when downloaded.notifyUser() -> Optional.of(downloaded.manifest());
             case null, default -> Optional.empty();
         };

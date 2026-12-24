@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
 import java.util.Comparator;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 public final class ChannelClient {
@@ -24,9 +25,13 @@ public final class ChannelClient {
     }
 
     public Optional<Manifest> latest(Channel selected) throws IOException {
+        return latest(selected, manifest -> true);
+    }
+
+    public Optional<Manifest> latest(Channel selected, Predicate<Manifest> usable) throws IOException {
         Manifest best = null;
         for (var channel : selected.accepted()) {
-            var candidate = read(channel);
+            var candidate = read(channel).filter(usable);
             best = Stream.concat(Stream.ofNullable(best), candidate.stream())
                     .max(Comparator.comparing(Manifest::version))
                     .orElse(null);
@@ -35,8 +40,12 @@ public final class ChannelClient {
     }
 
     public Optional<Manifest> firstInstall(Channel selected) throws IOException {
+        return firstInstall(selected, manifest -> true);
+    }
+
+    public Optional<Manifest> firstInstall(Channel selected, Predicate<Manifest> usable) throws IOException {
         for (var channel : new Channel[] {selected, Channel.BETA, Channel.ALPHA}) {
-            var found = latest(channel);
+            var found = latest(channel, usable);
             if (found.isPresent()) {
                 return found;
             }

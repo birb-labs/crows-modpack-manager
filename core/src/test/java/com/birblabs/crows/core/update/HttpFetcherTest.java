@@ -47,6 +47,26 @@ class HttpFetcherTest {
                 Thread.currentThread().interrupt();
             }
         });
+        server.createContext("/slow", exchange -> {
+            exchange.sendResponseHeaders(200, 8);
+            for (var i = 0; i < 8; i++) {
+                exchange.getResponseBody().write('a');
+                exchange.getResponseBody().flush();
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            exchange.close();
+        });
+        server.createContext("/silent", exchange -> {
+            try {
+                Thread.sleep(20_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
         server.start();
     }
 
@@ -75,6 +95,17 @@ class HttpFetcherTest {
         assertThrows(FileNotFoundException.class, () -> read("/nothing"));
         var error = assertThrows(IOException.class, () -> read("/broken"));
         assertEquals("HTTP 500 for " + url("/broken"), error.getMessage());
+    }
+
+    @Test
+    void a_slow_but_steady_body_is_not_cut_off() throws IOException {
+        assertEquals("aaaaaaaa", read("/slow"));
+    }
+
+    @Test
+    void a_server_that_never_answers_times_out() {
+        assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> assertThrows(IOException.class, () -> read("/silent")));
     }
 
     @Test

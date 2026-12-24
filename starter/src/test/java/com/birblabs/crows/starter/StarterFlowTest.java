@@ -36,6 +36,7 @@ class StarterFlowTest {
     private final Settings settings = Settings.defaults(Locale.US);
     private final Messages messages = Messages.load(Language.EN_US);
     private Predicate<Version> becomesReady = version -> true;
+    private Predicate<Version> crashes = version -> false;
     private Runnable onRetry;
     private DataDirs dirs;
     private Installer installer;
@@ -49,11 +50,11 @@ class StarterFlowTest {
     private int run() {
         StarterFlow.Launcher launcher = (version, onReady) -> {
             launched.add(version);
-            var ready = becomesReady.test(version);
-            if (ready) {
-                onReady.run();
+            if (!becomesReady.test(version)) {
+                return StarterFlow.Outcome.FAILED_TO_START;
             }
-            return ready;
+            onReady.run();
+            return crashes.test(version) ? StarterFlow.Outcome.CRASHED : StarterFlow.Outcome.CLOSED;
         };
         var ui = new StarterUi() {
             @Override
@@ -203,5 +204,81 @@ class StarterFlowTest {
         releases.offline = true;
         run();
         assertEquals(List.of(OLD), launched);
+    }
+
+    @Test
+    void a_broken_first_release_is_replaced_by_a_newer_one() throws IOException {
+        install("1.0.0");
+        State.empty().withCurrent(OLD).save(dirs.state());
+        releases.publish("1.1.0");
+        becomesReady = version -> version.equals(NEW);
+        run();
+        assertEquals(List.of(OLD, NEW), launched);
+        assertEquals(NEW, state().current());
+        assertEquals(Set.of(OLD), state().bad());
+        assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    void a_rolled_back_version_is_kept_when_the_newer_one_fails_too() throws IOException {
+        install("1.0.0");
+        State.empty().withCurrent(OLD).withVerified(OLD).save(dirs.state());
+        releases.publish("1.1.0");
+        becomesReady = version -> false;
+        run();
+        assertEquals(List.of(OLD, NEW), launched);
+        assertEquals(OLD, state().current());
+        assertEquals(Set.of(NEW), state().bad());
+        assertEquals(List.of(messages.get("starter.startFailed", dirs.logs())), errors);
+    }
+
+    @Test
+    void a_crash_after_the_window_opened_stages_a_newer_version() throws IOException {
+        install("1.0.0");
+        State.empty().withCurrent(OLD).withVerified(OLD).save(dirs.state());
+        releases.publish("1.1.0");
+        crashes = version -> true;
+        run();
+        assertEquals(List.of(OLD), launched);
+        assertEquals(NEW, state().staged());
+        assertTrue(installer.isIntact(NEW));
+        assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    void the_first_install_skips_versions_marked_bad() {
+        releases.publish("1.1.0");
+        releases.publish("1.0.0-beta.1");
+        State.empty().withBad(Set.of(NEW)).save(dirs.state());
+        run();
+        assertEquals(List.of(Version.parse("1.0.0-beta.1")), launched);
+    }
+
+    @Test
+    void a_release_that_needs_a_newer_starter_asks_to_reimport() {
+        releases.publish("1.0.0", Protocol.STARTER + 1);
+        run();
+        assertTrue(launched.isEmpty());
+        assertEquals(List.of(messages.get("update.reimport")), errors);
+    }
+
+    @Test
+    void a_corrupted_state_file_does_not_hide_the_installed_version() throws IOException {
+        install("1.0.0");
+        Files.writeString(dirs.state(), "current=\\uZZZZ");
+        releases.offline = true;
+        run();
+        assertEquals(List.of(OLD), launched);
+        assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    void unexpected_errors_reach_the_log_file() throws IOException {
+        releases.publish("1.0.0");
+        becomesReady = version -> {
+            throw new IllegalStateException("boom");
+        };
+        run();
+        assertTrue(Files.readString(dirs.logs().resolve("crows.log")).contains("boom"));
     }
 }

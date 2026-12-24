@@ -1,5 +1,6 @@
 package com.birblabs.crows.core.update;
 
+import com.birblabs.crows.core.Protocol;
 import com.birblabs.crows.core.Settings;
 import com.birblabs.crows.core.State;
 import com.birblabs.crows.core.Version;
@@ -30,7 +31,9 @@ public final class UpdateService {
     }
 
     public synchronized UpdateResult download(Manifest manifest, Progress progress) {
-        return stage(manifest, progress, true);
+        return needsNewStarter(manifest)
+                ? new UpdateResult.Reimport(manifest)
+                : stage(manifest, progress, true);
     }
 
     private synchronized UpdateResult check(Version running, Settings settings, boolean notifyUser) {
@@ -46,9 +49,16 @@ public final class UpdateService {
                 || State.load(stateFile).bad().contains(latest.version())) {
             return new UpdateResult.UpToDate();
         }
+        if (needsNewStarter(latest)) {
+            return new UpdateResult.Reimport(latest);
+        }
         return settings.autoUpdate()
                 ? stage(latest, (done, total) -> { }, notifyUser)
                 : new UpdateResult.Available(latest);
+    }
+
+    private static boolean needsNewStarter(Manifest manifest) {
+        return manifest.minStarter() > Protocol.STARTER;
     }
 
     private UpdateResult stage(Manifest manifest, Progress progress, boolean notifyUser) {

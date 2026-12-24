@@ -23,6 +23,7 @@ public final class StarterMain {
             code = run();
         } catch (Throwable error) {
             error.printStackTrace();
+            new StarterLog(DataDirs.current()).error(error);
         } finally {
             System.exit(code);
         }

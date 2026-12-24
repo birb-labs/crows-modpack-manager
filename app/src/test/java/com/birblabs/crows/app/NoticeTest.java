@@ -41,6 +41,7 @@ class NoticeTest {
                 startup(new UpdateResult.Available(manifest)));
         assertEquals(Optional.of(new Notice("update.downloaded", "1.1.0", false)),
                 startup(new UpdateResult.Downloaded(manifest, true)));
+        assertEquals(Optional.empty(), startup(new UpdateResult.Reimport(manifest)));
         assertEquals(Optional.of(new Notice("update.failed", "disk full", false)),
                 startup(new UpdateResult.Failed("disk full")));
     }

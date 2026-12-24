@@ -9,6 +9,7 @@ import com.birblabs.crows.core.Channel;
 import com.birblabs.crows.core.DataDirs;
 import com.birblabs.crows.core.Language;
 import com.birblabs.crows.core.Os;
+import com.birblabs.crows.core.Protocol;
 import com.birblabs.crows.core.Settings;
 import com.birblabs.crows.core.State;
 import com.birblabs.crows.core.Theme;
@@ -117,5 +118,13 @@ class UpdateServiceTest {
         releases.requests.clear();
         assertEquals(new UpdateResult.Downloaded(manifest, true), updates.download(manifest, (done, total) -> { }));
         assertTrue(releases.requests.isEmpty());
+    }
+
+    @Test
+    void a_release_that_needs_a_newer_starter_is_not_downloaded() {
+        var manifest = releases.publish("1.1.0", Protocol.STARTER + 1);
+        assertEquals(new UpdateResult.Reimport(manifest), updates.checkOnStartup(RUNNING, settings(true, true)));
+        assertEquals(new UpdateResult.Reimport(manifest), updates.download(manifest, (done, total) -> { }));
+        assertNull(staged());
     }
 }

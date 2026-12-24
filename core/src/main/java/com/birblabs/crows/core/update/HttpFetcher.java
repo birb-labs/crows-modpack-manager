@@ -9,10 +9,13 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class HttpFetcher implements Fetcher {
     private final HttpClient client;
@@ -33,17 +36,7 @@ public final class HttpFetcher implements Fetcher {
 
     @Override
     public InputStream open(URI uri) throws IOException {
-        var request = HttpRequest.newBuilder(uri)
-                .timeout(stall)
-                .header("User-Agent", "crows-modpack-manager")
-                .build();
-        HttpResponse<InputStream> response;
-        try {
-            response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new InterruptedIOException(uri.toString());
-        }
+        var response = send(uri);
         if (response.statusCode() != 200) {
             response.body().close();
             if (response.statusCode() == 404) {
@@ -52,6 +45,29 @@ public final class HttpFetcher implements Fetcher {
             throw new IOException("HTTP " + response.statusCode() + " for " + uri);
         }
         return new StallGuard(response.body());
+    }
+
+    // HttpRequest.timeout also covers the body since JDK 26, so only the headers are timed here.
+    private HttpResponse<InputStream> send(URI uri) throws IOException {
+        var request = HttpRequest.newBuilder(uri)
+                .header("User-Agent", "crows-modpack-manager")
+                .build();
+        var pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+        try {
+            return pending.get(stall.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            pending.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException(uri.toString());
+        } catch (TimeoutException e) {
+            pending.cancel(true);
+            throw new HttpTimeoutException("No answer from " + uri);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IOException cause) {
+                throw cause;
+            }
+            throw new IOException(e.getCause());
+        }
     }
 
     private final class StallGuard extends FilterInputStream {

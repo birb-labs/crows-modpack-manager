@@ -7,29 +7,30 @@ import com.birblabs.crows.core.Version;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.PrintWriter;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class AppRunner implements StarterFlow.Launcher {
     private final DataDirs dirs;
     private final Os os;
-    private final List<String> modules;
+    private final boolean modular;
     private final String mainClass;
+    private final Duration readyTimeout;
 
     public AppRunner(DataDirs dirs, Os os) {
-        this(dirs, os, List.of("javafx.controls"), "com.birblabs.crows.app.AppMain");
+        this(dirs, os, true, "com.birblabs.crows.app.AppMain", Duration.ofMinutes(3));
     }
 
-    AppRunner(DataDirs dirs, Os os, List<String> modules, String mainClass) {
+    AppRunner(DataDirs dirs, Os os, boolean modular, String mainClass, Duration readyTimeout) {
         this.dirs = dirs;
         this.os = os;
-        this.modules = modules;
+        this.modular = modular;
         this.mainClass = mainClass;
+        this.readyTimeout = readyTimeout;
     }
 
     List<String> command(Version version) {
@@ -37,9 +38,9 @@ public final class AppRunner implements StarterFlow.Launcher {
         var command = new ArrayList<String>();
         command.add(Path.of(System.getProperty("java.home"), "bin", os == Os.WINDOWS ? "java.exe" : "java")
                 .toString());
-        if (!modules.isEmpty()) {
+        if (modular) {
             command.addAll(List.of("--module-path", directory.resolve("lib").toString(),
-                    "--add-modules", String.join(",", modules)));
+                    "--add-modules", "ALL-MODULE-PATH"));
         }
         command.add("-D" + Protocol.PARENT_PID + "=" + ProcessHandle.current().pid());
         command.add("-D" + Protocol.VERSION + "=" + version);
@@ -48,28 +49,58 @@ public final class AppRunner implements StarterFlow.Launcher {
     }
 
     @Override
-    public boolean run(Version version, Runnable onReady) throws IOException, InterruptedException {
-        Files.createDirectories(dirs.logs());
+    public StarterFlow.Outcome run(Version version, Runnable onReady) throws IOException, InterruptedException {
+        var log = new StarterLog(dirs);
         var process = new ProcessBuilder(command(version)).redirectErrorStream(true).start();
-        var stopChild = new Thread(process::destroy);
+        var stopping = new AtomicBoolean();
+        var stopChild = new Thread(() -> {
+            stopping.set(true);
+            process.destroy();
+        });
         Runtime.getRuntime().addShutdownHook(stopChild);
-        var ready = false;
-        try (var output = new BufferedReader(new InputStreamReader(process.getInputStream(), Charset.defaultCharset()));
-                var log = new PrintWriter(
-                        Files.newBufferedWriter(dirs.logs().resolve("crows.log"), StandardCharsets.UTF_8), true)) {
+        var ready = new AtomicBoolean();
+        var watchdog = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(readyTimeout);
+                if (!ready.get()) {
+                    log.line("No window after " + readyTimeout.toSeconds() + " s, stopping the program");
+                    process.toHandle().destroyForcibly();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        int code;
+        try (var output = new BufferedReader(new InputStreamReader(process.getInputStream(), Charset.defaultCharset()))) {
             for (String line; (line = output.readLine()) != null; ) {
                 System.out.println(line);
-                log.println(line);
-                if (!ready && line.equals(Protocol.READY)) {
-                    ready = true;
-                    onReady.run();
+                log.line(line);
+                if (line.equals(Protocol.READY) && ready.compareAndSet(false, true)) {
+                    record(onReady, log);
                 }
             }
-            process.waitFor();
+            code = process.waitFor();
         } finally {
+            watchdog.interrupt();
             process.destroy();
-            Runtime.getRuntime().removeShutdownHook(stopChild);
+            if (!stopping.get()) {
+                Runtime.getRuntime().removeShutdownHook(stopChild);
+            }
         }
-        return ready;
+        if (stopping.get()) {
+            return StarterFlow.Outcome.CLOSED;
+        }
+        if (!ready.get()) {
+            return StarterFlow.Outcome.FAILED_TO_START;
+        }
+        return code == 0 ? StarterFlow.Outcome.CLOSED : StarterFlow.Outcome.CRASHED;
+    }
+
+    private static void record(Runnable onReady, StarterLog log) {
+        try {
+            onReady.run();
+        } catch (RuntimeException e) {
+            log.error(e);
+        }
     }
 }

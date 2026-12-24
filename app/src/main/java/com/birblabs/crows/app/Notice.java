@@ -8,6 +8,7 @@ public record Notice(String key, String argument, boolean updateButton) {
     public static Optional<Notice> of(UpdateResult result, boolean manual) {
         return switch (result) {
             case UpdateResult.Skipped skipped -> Optional.empty();
+            case UpdateResult.Reimport reimport -> Optional.empty();
             case UpdateResult.UpToDate upToDate -> onDemand(manual, "update.upToDate");
             case UpdateResult.Offline offline -> onDemand(manual, "update.offline");
             case UpdateResult.Available available -> Optional.of(
