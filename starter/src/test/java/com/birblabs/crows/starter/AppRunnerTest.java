@@ -62,6 +62,12 @@ class AppRunnerTest {
     }
 
     @Test
+    void keeps_accents_in_the_log() throws Exception {
+        runner(FakeApp.class).run(VERSION, () -> { });
+        assertTrue(log().contains("acentuação"));
+    }
+
+    @Test
     void puts_javafx_on_the_module_path() {
         var command = new AppRunner(dirs, Os.LINUX).command(VERSION);
         var modulePath = command.indexOf("--module-path");

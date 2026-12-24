@@ -38,6 +38,7 @@ class StarterFlowTest {
     private Predicate<Version> becomesReady = version -> true;
     private Predicate<Version> crashes = version -> false;
     private Runnable onRetry;
+    private Integer requestsBeforeWindow;
     private DataDirs dirs;
     private Installer installer;
 
@@ -59,6 +60,9 @@ class StarterFlowTest {
         var ui = new StarterUi() {
             @Override
             public Progress progress() {
+                if (requestsBeforeWindow == null) {
+                    requestsBeforeWindow = releases.requests.size();
+                }
                 return (done, total) -> { };
             }
 
@@ -100,6 +104,13 @@ class StarterFlowTest {
         assertEquals(OLD, state().current());
         assertEquals(OLD, state().verified());
         assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    void the_first_run_shows_a_window_before_asking_the_server() {
+        releases.publish("1.0.0");
+        run();
+        assertEquals(0, requestsBeforeWindow);
     }
 
     @Test

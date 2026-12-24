@@ -37,6 +37,7 @@ public final class SwingStarterUi implements StarterUi {
             var percent = total == 0 ? 0 : (int) (done * 100 / total);
             SwingUtilities.invokeLater(() -> {
                 if (bar != null) {
+                    bar.setIndeterminate(false);
                     bar.setValue(percent);
                 }
             });
@@ -81,6 +82,7 @@ public final class SwingStarterUi implements StarterUi {
         }
         bar = new JProgressBar(0, 100);
         bar.setStringPainted(true);
+        bar.setIndeterminate(true);
         var panel = new JPanel(new BorderLayout(0, 12));
         panel.setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
         panel.add(new JLabel(messages.get("starter.downloading")), BorderLayout.NORTH);

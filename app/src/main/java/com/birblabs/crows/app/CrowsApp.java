@@ -36,7 +36,6 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.scene.layout.Region;
-import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
 public final class CrowsApp extends Application implements ViewActions {
@@ -71,9 +70,7 @@ public final class CrowsApp extends Application implements ViewActions {
         installer = new Installer(dirs, fetcher, Os.current(), key);
         updates = new UpdateService(new ChannelClient(fetcher, base, key), installer, dirs.state());
         systemTheme = SystemTheme.detect(Os.current(), SystemTheme::run);
-        for (var font : List.of("Barlow-Regular", "Barlow-SemiBold", "BarlowCondensed-ExtraBold")) {
-            Font.loadFont(resource("fonts/" + font + ".ttf"), 12);
-        }
+        Fonts.load();
 
         scene = new Scene(new Region(), 1000, 680);
         render();
@@ -188,7 +185,7 @@ public final class CrowsApp extends Application implements ViewActions {
     private void render() {
         var messages = Messages.load(settings.language());
         var release = offered().or(() -> installer.installed(running));
-        var notice = result == null ? Optional.<Notice>empty() : Notice.of(result, manual);
+        var notice = result == null ? Optional.<Notice>empty() : Notice.of(result, manual, settings.notifications());
         if (percent != null) {
             notice = Optional.of(new Notice("update.downloading", percent + "%", false));
         } else if (checking && manual) {

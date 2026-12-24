@@ -7,7 +7,7 @@ import com.birblabs.crows.core.Version;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -38,6 +38,8 @@ public final class AppRunner implements StarterFlow.Launcher {
         var command = new ArrayList<String>();
         command.add(Path.of(System.getProperty("java.home"), "bin", os == Os.WINDOWS ? "java.exe" : "java")
                 .toString());
+        command.add("-Dstdout.encoding=UTF-8");
+        command.add("-Dstderr.encoding=UTF-8");
         if (modular) {
             command.addAll(List.of("--module-path", directory.resolve("lib").toString(),
                     "--add-modules", "ALL-MODULE-PATH"));
@@ -71,7 +73,7 @@ public final class AppRunner implements StarterFlow.Launcher {
             }
         });
         int code;
-        try (var output = new BufferedReader(new InputStreamReader(process.getInputStream(), Charset.defaultCharset()))) {
+        try (var output = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
             for (String line; (line = output.readLine()) != null; ) {
                 System.out.println(line);
                 log.line(line);

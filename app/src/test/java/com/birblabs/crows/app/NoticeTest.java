@@ -16,7 +16,7 @@ class NoticeTest {
             new Manifest(Channel.STABLE, Version.parse("1.1.0"), 1, Map.of(), List.of(), "");
 
     private static Optional<Notice> startup(UpdateResult result) {
-        return Notice.of(result, false);
+        return Notice.of(result, false, true);
     }
 
     @Test
@@ -30,9 +30,9 @@ class NoticeTest {
     @Test
     void answers_a_manual_check() {
         assertEquals(Optional.of(new Notice("update.upToDate", "", false)),
-                Notice.of(new UpdateResult.UpToDate(), true));
+                Notice.of(new UpdateResult.UpToDate(), true, false));
         assertEquals(Optional.of(new Notice("update.offline", "", false)),
-                Notice.of(new UpdateResult.Offline(), true));
+                Notice.of(new UpdateResult.Offline(), true, false));
     }
 
     @Test
@@ -44,5 +44,12 @@ class NoticeTest {
         assertEquals(Optional.empty(), startup(new UpdateResult.Reimport(manifest)));
         assertEquals(Optional.of(new Notice("update.failed", "disk full", false)),
                 startup(new UpdateResult.Failed("disk full")));
+    }
+
+    @Test
+    void a_failure_stays_silent_when_notifications_are_off() {
+        var failed = new UpdateResult.Failed("disk full");
+        assertEquals(Optional.empty(), Notice.of(failed, false, false));
+        assertEquals(Optional.of(new Notice("update.failed", "disk full", false)), Notice.of(failed, true, false));
     }
 }

@@ -116,12 +116,13 @@ public final class StarterFlow {
     private State download(State state) {
         while (true) {
             try {
+                var progress = ui.progress();
                 var manifest = firstRelease(state.bad());
                 if (manifest.minStarter() > Protocol.STARTER) {
                     ui.error(messages.get("update.reimport"));
                     return null;
                 }
-                installer.install(manifest, ui.progress());
+                installer.install(manifest, progress);
                 return state.withCurrent(manifest.version()).withPrevious(null);
             } catch (IOException e) {
                 log.error(e);
