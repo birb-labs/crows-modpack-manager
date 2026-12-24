@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { info } from './routes/info';
 import { me } from './routes/me';
+import { mfa, webMfa } from './routes/mfa';
+import { passkeys, webPasskeys } from './routes/passkeys';
 import { token } from './routes/token';
 import { webLogin } from './routes/web-login';
 import type { AppEnv } from './types';
@@ -11,7 +13,11 @@ const app = new Hono<AppEnv>();
 app.route('/api', info);
 app.route('/api', token);
 app.route('/api', me);
+app.route('/api', mfa);
+app.route('/api', passkeys);
 app.route('/web', webLogin);
+app.route('/web', webMfa);
+app.route('/web', webPasskeys);
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((error, c) => {
   if (error instanceof ApiError) return c.json({ error: error.code }, error.status);
