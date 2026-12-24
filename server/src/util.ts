@@ -38,3 +38,13 @@ export const timingSafeEqual = (a: string, b: string) => {
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
   return diff === 0;
 };
+
+export const clientIp = (request: Request) => request.headers.get('cf-connecting-ip') ?? 'local';
+
+export const readBody = async (request: { json: () => Promise<unknown> }) => {
+  const data = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  return {
+    raw: data ?? {},
+    text: (name: string) => (typeof data?.[name] === 'string' ? (data[name] as string) : ''),
+  };
+};

@@ -19,6 +19,7 @@ export const api = async (path: string, { method, token, body, headers = {} }: O
     headers: {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(body === undefined ? {} : { 'content-type': raw ? 'image/png' : 'application/json' }),
+      'cf-connecting-ip': uid(),
       ...headers,
     },
     body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
@@ -49,3 +50,14 @@ export const createUser = async (user: NewUser = {}) => {
     .run();
   return { id, username, email, token };
 };
+
+export const VERIFIER = 'v'.repeat(43);
+
+export const pkce = async () => sha256(VERIFIER);
+
+export const login = async (identifier: string, key = KEY) =>
+  api('/web/login', { body: { identifier, key, challenge: await pkce() } });
+
+export const exchange = (code: string, verifier = VERIFIER) => api('/api/token', { body: { code, verifier, device: 'PC' } });
+
+export const run = (sql: string, ...values: unknown[]) => env.DB.prepare(sql).bind(...values).run();
