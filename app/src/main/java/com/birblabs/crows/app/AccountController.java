@@ -340,7 +340,7 @@ public final class AccountController implements AccountActions {
 
     @Override
     public void loadFriends() {
-        run(() -> service.api().friends(), loaded -> friends = loaded);
+        run(() -> new Social(service.refresh(), service.api().friends(), null), this::show);
     }
 
     @Override
@@ -376,7 +376,10 @@ public final class AccountController implements AccountActions {
 
     @Override
     public void loadUsers() {
-        run(() -> service.api().adminUsers(), loaded -> users = loaded);
+        run(() -> new Listed(service.refresh(), service.api().adminUsers()), listed -> {
+            show(listed.session());
+            users = listed.users();
+        });
     }
 
     @Override
@@ -435,6 +438,8 @@ public final class AccountController implements AccountActions {
 
     private record Created(String link, AdminUsers users) {}
 
+    private record Listed(Session session, AdminUsers users) {}
+
     private Visit visit(String id) {
         var profile = service.api().person(id);
         var photo = profile.person().avatarVersion() == null ? null : service.api().avatar(id).orElse(null);
@@ -451,18 +456,20 @@ public final class AccountController implements AccountActions {
         }
     }
 
+    private void show(Social social) {
+        show(social.session());
+        friends = social.friends();
+        if (social.visit() != null) {
+            show(social.visit());
+        }
+    }
+
     private void friendship(String id, Runnable request) {
         var open = viewing != null && viewing.person().id().equals(id);
         run(() -> {
             request.run();
             return new Social(service.refresh(), service.api().friends(), open ? visit(id) : null);
-        }, social -> {
-            show(social.session());
-            friends = social.friends();
-            if (social.visit() != null) {
-                show(social.visit());
-            }
-        });
+        }, this::show);
     }
 
     private void administer(Runnable request) {
@@ -561,11 +568,12 @@ public final class AccountController implements AccountActions {
 
     private void fail(RuntimeException error) {
         switch (error) {
-            case ApiException e when e.status() == 401 && e.code().equals("unauthorized") -> show(service.expire());
+            case ApiException e when e.status() == 401 && e.code().equals("unauthorized") -> adopt(service::expire);
             case ApiException e -> {
                 messageKey = "error." + e.code();
                 if (e.code().equals("forbidden")) {
-                    refreshRole();
+                    // unlike reload(), keeps the message that explains why the page changed
+                    adopt(service::refresh);
                 }
             }
             case OfflineException e -> messageKey = "error.offline";
@@ -578,12 +586,12 @@ public final class AccountController implements AccountActions {
         }
     }
 
-    // unlike reload(), keeps the message that explains why the page changed
-    private void refreshRole() {
+    // AccountService may be waiting on the network for another call, so never enter it on the interface thread
+    private void adopt(Supplier<Session> change) {
         background.execute(() -> {
-            var fresh = service.refresh();
+            var changed = change.get();
             ui.accept(() -> {
-                show(fresh);
+                show(changed);
                 onChange.run();
             });
         });
@@ -611,6 +619,10 @@ public final class AccountController implements AccountActions {
     }
 
     private void show(Session changed) {
+        if (session instanceof Session.SignedIn previous && !(changed instanceof Session.SignedIn next
+                && next.account().id().equals(previous.account().id()))) {
+            drafts.clearAll();
+        }
         session = changed;
         if (!(changed instanceof Session.SignedIn)) {
             friends = null;

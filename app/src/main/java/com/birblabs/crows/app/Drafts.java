@@ -19,6 +19,10 @@ public final class Drafts {
         values.put(id, value);
     }
 
+    public void clearAll() {
+        values.clear();
+    }
+
     public void clear(String... ids) {
         values.keySet().removeAll(List.of(ids));
     }

@@ -151,4 +151,13 @@ class AccountServiceTest {
         assertEquals(new Session.SignedIn(AccountStoreTest.ACCOUNT, false), service.changeServer(server.uri().toString()));
         assertTrue(server.requests.isEmpty());
     }
+
+    @Test
+    void aLoginPageInTheWayDoesNotSignOut() {
+        signedIn();
+        server.reply("/api/me", 401, "text/html", "<html>Sign in to the network</html>".getBytes());
+
+        assertEquals(new Session.SignedIn(AccountStoreTest.ACCOUNT, true), service.refresh());
+        assertTrue(store.load().isPresent());
+    }
 }

@@ -40,7 +40,7 @@ public final class AccountService {
             store.save(new AccountStore.Stored(stored.get().token(), account));
             return new Session.SignedIn(account, false);
         } catch (ApiException e) {
-            if (e.status() == 401) {
+            if (e.status() == 401 && e.code().equals("unauthorized")) {
                 store.clear();
                 return new Session.SignedOut(Session.Reason.EXPIRED);
             }

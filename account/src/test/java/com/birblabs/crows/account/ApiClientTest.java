@@ -4,8 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -117,6 +124,29 @@ class ApiClientTest {
         for (var url : new String[] {"file:///etc/passwd", "https://evil.example/passkey#abc", "javascript:alert(1)"}) {
             server.json("/api/me/passkeys/link", 200, "{\"url\":\"" + url + "\"}");
             assertThrows(ApiException.class, () -> client.passkeyLink("key"), url);
+        }
+    }
+
+    @Test
+    void givesUpOnAnAnswerThatStopsHalfway() throws IOException {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            var stalled = new Thread(() -> {
+                try {
+                    var peer = socket.accept();
+                    peer.getInputStream().read(new byte[8192]);
+                    peer.getOutputStream()
+                            .write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{".getBytes(StandardCharsets.US_ASCII));
+                    peer.getOutputStream().flush();
+                } catch (IOException e) {
+                    // The test ends by closing the socket.
+                }
+            });
+            stalled.setDaemon(true);
+            stalled.start();
+            var uri = URI.create("http://127.0.0.1:" + socket.getLocalPort());
+            var impatient = new ApiClient(uri, () -> null, Duration.ofMillis(300));
+
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThrows(OfflineException.class, impatient::me));
         }
     }
 }

@@ -32,7 +32,7 @@ final class SecurityCard extends VBox {
         var changed = account.passwordChangedAt() == 0 ? null
                 : text("security.password.changed", date(account.passwordChangedAt()));
         section("password", "security.password", changed, "security.change", this::password);
-        var mfa = account.totp() ? text("security.mfa.on", account.recoveryCodesLeft()) : text("security.mfa.off");
+        var mfa = text(mfaHint(account), account.recoveryCodesLeft());
         section("mfa", "security.mfa", mfa, "security.manage", this::twoSteps);
         var names = account.passkeys().stream().map(Account.Passkey::name).collect(Collectors.joining(", "));
         section("passkeys", "security.passkeys", names.isEmpty() ? text("security.passkeys.none") : names, "security.manage",
@@ -51,6 +51,13 @@ final class SecurityCard extends VBox {
         if (open("delete")) {
             getChildren().add(delete());
         }
+    }
+
+    static String mfaHint(Account account) {
+        if (account.totp()) {
+            return "security.mfa.on";
+        }
+        return account.passkeys().isEmpty() ? "security.mfa.off" : "security.mfa.passkey";
     }
 
     private interface Panel {

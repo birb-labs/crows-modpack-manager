@@ -484,4 +484,68 @@ class AccountControllerTest {
         assertEquals("error.forbidden", controller.state().messageKey());
         assertFalse(controller.state().busy());
     }
+
+    @Test
+    void endsAnExpiredSessionAwayFromTheInterfaceThread() {
+        var waiting = new ArrayList<Runnable>();
+        controller = new AccountController(new AccountService(store, ApiClient::new), waiting::add, ui::add, opened::add, drafts,
+                () -> {});
+        store.save(new AccountStore.Stored("token", ACCOUNT));
+        controller.start();
+        waiting.clear();
+        server.json("/api/friends", 401, "{\"error\":\"unauthorized\"}");
+
+        controller.run(() -> new ApiClient(server.uri(), () -> "token").friends(), friends -> {});
+        waiting.removeFirst().run();
+        drain();
+
+        assertTrue(store.load().isPresent());
+        waiting.removeFirst().run();
+        drain();
+        assertEquals(new Session.SignedOut(Session.Reason.EXPIRED), controller.state().session());
+        assertTrue(store.load().isEmpty());
+    }
+
+    @Test
+    void friendsAndUsersComeBackToLifeWhenTheNetworkReturns() {
+        for (var tab : List.of(Tab.FRIENDS, Tab.USERS)) {
+            store.save(new AccountStore.Stored("token", ACCOUNT));
+            server.json("/api/me", 500, "{\"error\":\"server_error\"}");
+            controller.start();
+            drain();
+            assertTrue(((Session.SignedIn) controller.state().session()).offline());
+            server.json("/api/me", 200, FakeServer.ACCOUNT);
+            server.json("/api/friends", 200, friends(BRUNO, ""));
+            server.json("/api/admin/users", 200, users(true));
+
+            controller.opened(tab);
+            drain();
+
+            assertFalse(((Session.SignedIn) controller.state().session()).offline(), tab.name());
+        }
+    }
+
+    @Test
+    void forgetsWhatWasTypedBeforeAnotherAccountCanSignIn() {
+        signedIn();
+        drafts.set("profile.bio", "mine");
+        drafts.set("users.email", "someone@example.com");
+
+        controller.signOut();
+        drain();
+
+        assertEquals("", drafts.get("profile.bio"));
+        assertEquals("", drafts.get("users.email"));
+    }
+
+    @Test
+    void keepsWhatIsBeingTypedWhileSignedOut() {
+        controller.start();
+        drafts.set("server.address", "https://home.example.com");
+
+        controller.continueAsGuest();
+        drain();
+
+        assertEquals("https://home.example.com", drafts.get("server.address"));
+    }
 }

@@ -20,6 +20,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 public final class ApiClient {
@@ -38,10 +41,16 @@ public final class ApiClient {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final URI server;
     private final Supplier<String> token;
+    private final Duration deadline;
 
     public ApiClient(URI server, Supplier<String> token) {
+        this(server, token, Duration.ofSeconds(20));
+    }
+
+    ApiClient(URI server, Supplier<String> token, Duration deadline) {
         this.server = server;
         this.token = token;
+        this.deadline = deadline;
     }
 
     public URI server() {
@@ -237,26 +246,32 @@ public final class ApiClient {
 
     private byte[] send(String method, String path, BodyPublisher body, String contentType) {
         var request = HttpRequest.newBuilder(server.resolve(path))
-                .timeout(Duration.ofSeconds(15))
                 .header("Content-Type", contentType)
                 .method(method, body);
         var session = token.get();
         if (session != null) {
             request.header("Authorization", "Bearer " + session);
         }
-        HttpResponse<byte[]> response;
-        try {
-            response = http.send(request.build(), BodyHandlers.ofByteArray());
-        } catch (IOException e) {
-            throw new OfflineException(e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new OfflineException(e);
-        }
+        var response = exchange(request.build());
         if (response.statusCode() / 100 != 2) {
             throw new ApiException(response.statusCode(), errorCode(response.body()));
         }
         return response.body();
+    }
+
+    // HttpRequest.timeout stops counting once the headers arrive, so the whole exchange gets its own limit
+    private HttpResponse<byte[]> exchange(HttpRequest request) {
+        var sent = http.sendAsync(request, BodyHandlers.ofByteArray());
+        try {
+            return sent.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (ExecutionException | TimeoutException e) {
+            sent.cancel(true);
+            throw new OfflineException(e);
+        } catch (InterruptedException e) {
+            sent.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new OfflineException(e);
+        }
     }
 
     private static String errorCode(byte[] answer) {
