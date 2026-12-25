@@ -76,9 +76,9 @@ export const verifyTotp = async (secret: string, code: string, at = Date.now()) 
   const clean = code.replace(/\s+/g, '');
   const step = Math.floor(at / 30_000);
   for (let drift = -1; drift <= 1; drift++) {
-    if (timingSafeEqual(await hotp(secret, step + drift), clean)) return true;
+    if (timingSafeEqual(await hotp(secret, step + drift), clean)) return step + drift;
   }
-  return false;
+  return null;
 };
 
 export const totpUri = (secret: string, account: string, issuer: string) =>

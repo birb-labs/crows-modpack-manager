@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { verifyKey } from './crypto';
-import { checkRate, recordAttempt } from './ratelimit';
+import { takeAttempt } from './ratelimit';
 import type { AppEnv } from './types';
 import { ApiError, now, randomToken, sha256 } from './util';
 
@@ -41,11 +41,10 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 export const requirePassword = async (c: Context<AppEnv>, key: string) => {
-  const attempts = [`password:${c.var.userId}`];
-  await checkRate(c.env.DB, attempts);
+  const refund = await takeAttempt(c.env.DB, [`password:${c.var.userId}`]);
   const row = await c.env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(c.var.userId).first<{ password_hash: string }>();
   if (!(await verifyKey(c.env.PEPPER, key, row!.password_hash))) {
-    await recordAttempt(c.env.DB, attempts);
     throw new ApiError(403, 'wrong_password');
   }
+  await refund();
 };

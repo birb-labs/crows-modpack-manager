@@ -66,6 +66,17 @@ registro a cualquier persona.
 Si Root pierde la contraseña o la verificación en dos pasos, repita el paso 6: quita la verificación
 en dos pasos y las passkeys, cierra las sesiones y genera un enlace nuevo.
 
+## Actualización
+
+Después de descargar la versión nueva del código, ejecute de nuevo, en este orden, para aplicar los
+cambios de la base de datos antes de publicar:
+
+```sh
+pnpm install
+pnpm wrangler d1 migrations apply crows --remote
+pnpm wrangler deploy
+```
+
 ## Desarrollo
 
 Cree `.dev.vars` con:

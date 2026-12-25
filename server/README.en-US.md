@@ -66,6 +66,17 @@ opened to anyone.
 If Root loses the password or the two-step verification, run step 6 again: it removes the two-step
 verification and the passkeys, ends the sessions and creates a new link.
 
+## Updating
+
+After getting the new code, run these again, in this order, so the database changes are applied
+before publishing:
+
+```sh
+pnpm install
+pnpm wrangler d1 migrations apply crows --remote
+pnpm wrangler deploy
+```
+
 ## Development
 
 Create `.dev.vars` with:

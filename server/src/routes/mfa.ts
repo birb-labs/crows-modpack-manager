@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { issueCode } from '../codes';
 import { newTotpSecret, totpUri, verifyTotp } from '../crypto';
-import { consumeRecovery, issueRecoveryCodes } from '../mfa';
-import { checkRate, recordAttempt } from '../ratelimit';
+import { consumeRecovery, issueRecoveryCodes, useTotp } from '../mfa';
+import { takeAttempt } from '../ratelimit';
 import { requireAuth, requirePassword } from '../session';
 import type { AppEnv } from '../types';
 import { loadUser } from '../users';
@@ -25,7 +25,7 @@ mfa.post('/me/totp/enable', requireAuth, async (c) => {
   const code = (await readBody(c.req)).text('code');
   const user = await loadUser(c.env.DB, c.var.userId);
   if (user.totp_enabled) throw new ApiError(409, 'totp_already_enabled');
-  if (!user.totp_secret || !(await verifyTotp(user.totp_secret, code))) throw new ApiError(400, 'invalid_code');
+  if (!user.totp_secret || (await verifyTotp(user.totp_secret, code)) === null) throw new ApiError(400, 'invalid_code');
   await c.env.DB.prepare('UPDATE users SET totp_enabled = 1 WHERE id = ?').bind(user.id).run();
   return c.json({ recoveryCodes: await issueRecoveryCodes(c.env.DB, user.id) });
 });
@@ -58,17 +58,16 @@ export const webMfa = new Hono<AppEnv>().post('/mfa', async (c) => {
     .bind(id)
     .first<{ user_id: string; data: string; expires_at: number }>();
   if (!ticket || ticket.expires_at < now()) throw new ApiError(401, 'login_expired');
-  const attempts = [`mfa:${ticket.user_id}`];
-  await checkRate(c.env.DB, attempts);
+  const refund = await takeAttempt(c.env.DB, [`mfa:${ticket.user_id}`]);
   const user = await loadUser(c.env.DB, ticket.user_id);
   const recovery = body.text('recovery');
   const accepted = recovery
     ? await consumeRecovery(c.env.DB, user.id, recovery)
-    : !!user.totp_enabled && (await verifyTotp(user.totp_secret!, body.text('code')));
+    : !!user.totp_enabled && (await useTotp(c.env.DB, user.id, user.totp_secret!, body.text('code')));
   if (!accepted || user.disabled) {
-    await recordAttempt(c.env.DB, attempts);
     throw new ApiError(401, 'invalid_code');
   }
+  await refund();
   await c.env.DB.prepare('DELETE FROM challenges WHERE id = ?').bind(id).run();
   return c.json({ code: await issueCode(c.env.DB, user.id, ticket.data) });
 });

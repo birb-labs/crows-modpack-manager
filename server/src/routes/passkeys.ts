@@ -11,7 +11,7 @@ import { Hono } from 'hono';
 import { issueCode, PKCE_CHALLENGE } from '../codes';
 import { consumeLink, createLink, findLink } from '../links';
 import { issueRecoveryCodes } from '../mfa';
-import { checkRate, recordAttempt } from '../ratelimit';
+import { takeAttempt } from '../ratelimit';
 import { requireAuth, requirePassword } from '../session';
 import type { AppEnv, Env } from '../types';
 import { loadUser } from '../users';
@@ -122,8 +122,7 @@ webPasskeys.post('/passkey/login/verify', async (c) => {
   const body = await readBody(c.req);
   const challenge = body.text('challenge');
   if (!PKCE_CHALLENGE.test(challenge)) throw new ApiError(400, 'invalid_challenge');
-  const attempts = [`ip:${clientIp(c.req.raw)}`];
-  await checkRate(c.env.DB, attempts);
+  const refund = await takeAttempt(c.env.DB, [`ip:${clientIp(c.req.raw)}`]);
   const expectedChallenge = await takeChallenge(c.env.DB, await sha256(body.text('challengeId')), 'passkey-login');
   const response = body.raw.response as AuthenticationResponseJSON | undefined;
   const passkey = await c.env.DB.prepare('SELECT id, user_id, public_key, counter, transports FROM passkeys WHERE id = ?')
@@ -147,9 +146,9 @@ webPasskeys.post('/passkey/login/verify', async (c) => {
     : null;
   const user = passkey ? await loadUser(c.env.DB, passkey.user_id) : null;
   if (!passkey || !result?.verified || user!.disabled) {
-    await recordAttempt(c.env.DB, attempts);
     throw new ApiError(401, 'invalid_passkey');
   }
+  await refund();
   await c.env.DB.prepare('UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?')
     .bind(result.authenticationInfo.newCounter, now(), passkey.id)
     .run();

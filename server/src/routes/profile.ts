@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import { Hono, type Context } from 'hono';
 import { storeKey } from '../crypto';
 import { dropPending } from '../links';
-import { checkRate, recordAttempt } from '../ratelimit';
+import { takeAttempt } from '../ratelimit';
 import { requireAuth, requirePassword } from '../session';
 import type { AppEnv } from '../types';
 import { DEFAULT_VISIBILITY, loadUser, TEXT_FIELDS, visibilityOf } from '../users';
@@ -41,9 +41,7 @@ const withPassword = async (c: Context<AppEnv>) => {
 
 // "Already in use" answers reveal who has an account, so asking is limited
 const assertFree = async (c: Context<AppEnv>, value: { username?: string; email?: string }) => {
-  const attempts = [`rename:${c.var.userId}`];
-  await checkRate(c.env.DB, attempts, 10);
-  await recordAttempt(c.env.DB, attempts);
+  await takeAttempt(c.env.DB, [`rename:${c.var.userId}`], 10);
   await assertAvailable(c.env.DB, value, c.var.userId);
 };
 

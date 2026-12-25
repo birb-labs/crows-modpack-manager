@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { issueCode, PKCE_CHALLENGE } from '../codes';
 import { fakeSalt, ITERATIONS, kdfOf, storeKey, verifyKey } from '../crypto';
-import { checkRate, recordAttempt } from '../ratelimit';
+import { takeAttempt } from '../ratelimit';
 import type { AppEnv } from '../types';
 import { findByIdentifier } from '../users';
 import { ApiError, clientIp, now, randomToken, readBody, sha256 } from '../util';
@@ -22,13 +22,13 @@ webLogin.post('/login', async (c) => {
   if (!PKCE_CHALLENGE.test(challenge)) throw new ApiError(400, 'invalid_challenge');
   const user = await findByIdentifier(c.env.DB, identifier);
   const attempts = [`ip:${clientIp(c.req.raw)}`, `user:${user?.id ?? identifier}`];
-  await checkRate(c.env.DB, attempts);
+  const refund = await takeAttempt(c.env.DB, attempts);
   const stored = user?.password_hash ?? (await storeKey(c.env.PEPPER, '-', randomToken()));
   const matches = await verifyKey(c.env.PEPPER, body.text('key'), stored);
   if (!user?.password_hash || !matches || user.disabled) {
-    await recordAttempt(c.env.DB, attempts);
     throw new ApiError(401, 'invalid_credentials');
   }
+  await refund();
   const passkeys = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').bind(user.id).first<{ n: number }>();
   if (user.totp_enabled || passkeys!.n > 0) {
     const ticket = randomToken(24);

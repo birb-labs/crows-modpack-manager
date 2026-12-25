@@ -77,7 +77,9 @@ export const accountOf = async (db: D1Database, id: string) => {
   const [passkeys, codes, pending] = await db.batch<Record<string, unknown>>([
     db.prepare('SELECT id, name, created_at AS createdAt, last_used_at AS lastUsedAt FROM passkeys WHERE user_id = ? ORDER BY created_at').bind(id),
     db.prepare('SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = ? AND used_at IS NULL').bind(id),
-    db.prepare("SELECT COUNT(*) AS n FROM friendships WHERE addressee_id = ? AND status = 'pending'").bind(id),
+    db.prepare(
+      "SELECT COUNT(*) AS n FROM friendships f JOIN users u ON u.id = f.requester_id WHERE f.addressee_id = ? AND f.status = 'pending' AND u.disabled = 0",
+    ).bind(id),
   ]);
   return {
     id: user.id,

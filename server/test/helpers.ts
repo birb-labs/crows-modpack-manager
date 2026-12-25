@@ -25,9 +25,10 @@ export const api = async (path: string, { method, token, body, headers = {} }: O
     body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     redirect: 'manual',
   });
-  const text = await response.text();
-  const json = response.headers.get('content-type')?.includes('json');
-  return { status: response.status, headers: response.headers, body: (json ? JSON.parse(text) : text) as any };
+  const type = response.headers.get('content-type') ?? '';
+  const content = type.startsWith('image/') ? new Uint8Array(await response.arrayBuffer()) : await response.text();
+  const parsed = type.includes('json') ? JSON.parse(content as string) : content;
+  return { status: response.status, headers: response.headers, body: parsed as any };
 };
 
 interface NewUser {

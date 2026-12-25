@@ -64,6 +64,17 @@ cadastro a qualquer pessoa.
 Se o Root perder a senha ou a verificação em duas etapas, rode o passo 6 de novo: ele remove a
 verificação em duas etapas e as passkeys, encerra as sessões e gera um link novo.
 
+## Atualização
+
+Depois de baixar a versão nova do código, rode de novo, nesta ordem, para aplicar as mudanças no
+banco antes de publicar:
+
+```sh
+pnpm install
+pnpm wrangler d1 migrations apply crows --remote
+pnpm wrangler deploy
+```
+
 ## Desenvolvimento
 
 Crie `.dev.vars` com:

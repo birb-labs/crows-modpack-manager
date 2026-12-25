@@ -1,4 +1,4 @@
-import { newRecoveryCode, normalizeRecovery } from './crypto';
+import { newRecoveryCode, normalizeRecovery, verifyTotp } from './crypto';
 import { now, sha256 } from './util';
 
 export const issueRecoveryCodes = async (db: D1Database, userId: string) => {
@@ -9,6 +9,12 @@ export const issueRecoveryCodes = async (db: D1Database, userId: string) => {
     ...hashes.map((hash) => db.prepare('INSERT INTO recovery_codes (user_id, code_hash) VALUES (?, ?)').bind(userId, hash)),
   ]);
   return codes;
+};
+
+// A code signs in once: whoever saw it typed cannot use it again while it is still valid
+export const useTotp = async (db: D1Database, userId: string, secret: string, code: string) => {
+  const step = await verifyTotp(secret, code);
+  return step !== null && !!(await db.prepare('UPDATE users SET totp_step = ?1 WHERE id = ?2 AND totp_step < ?1 RETURNING id').bind(step, userId).first());
 };
 
 export const consumeRecovery = async (db: D1Database, userId: string, code: string) => {

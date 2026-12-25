@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { startSession } from '../session';
 import type { AppEnv } from '../types';
-import { accountOf } from '../users';
+import { accountOf, loadUser } from '../users';
 import { ApiError, now, readBody, sha256 } from '../util';
 
 export const token = new Hono<AppEnv>().post('/token', async (c) => {
@@ -12,6 +12,7 @@ export const token = new Hono<AppEnv>().post('/token', async (c) => {
   if (!row || row.expires_at < now() || (await sha256(body.text('verifier'))) !== row.code_challenge) {
     throw new ApiError(401, 'invalid_code');
   }
+  if ((await loadUser(c.env.DB, row.user_id)).disabled) throw new ApiError(401, 'invalid_code');
   const account = await accountOf(c.env.DB, row.user_id);
   return c.json({ token: await startSession(c.env.DB, row.user_id, body.text('device')), account });
 });

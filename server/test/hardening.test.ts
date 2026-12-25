@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:workers';
+import { hotp, newTotpSecret } from '../src/crypto';
 import { createLink } from '../src/links';
 import { b64url } from '../src/util';
-import { api, createUser, KEY, login, run, SALT } from './helpers';
+import { api, createUser, exchange, KEY, login, run, SALT } from './helpers';
 
 const NEW_KEY = 'n'.repeat(43);
 const redeem = (token: string) => api('/web/link', { body: { token, key: NEW_KEY, salt: SALT } });
@@ -136,5 +137,48 @@ describe('probing for accounts', () => {
       expect((await response).status).toBe(409);
     }
     expect((await probe('/api/me/email', { email: 'taken@example.com' })).status).toBe(429);
+  });
+});
+
+describe('parallel guesses', () => {
+  it('cannot all pass the same attempt count', async () => {
+    await createUser({ username: 'hammered' });
+    const statuses = await Promise.all(Array.from({ length: 20 }, async () => (await login('hammered', NEW_KEY)).status));
+    expect(statuses.filter((status) => status === 401)).toHaveLength(8);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(12);
+  });
+
+  it('do not count the ones that succeed', async () => {
+    await createUser({ username: 'regular' });
+    for (let i = 0; i < 12; i++) expect((await login('regular')).status).toBe(200);
+  });
+});
+
+describe('a code from the authenticator app', () => {
+  it('signs in only once', async () => {
+    const user = await createUser({ username: 'watched' });
+    const secret = newTotpSecret();
+    await run('UPDATE users SET totp_enabled = 1, totp_secret = ? WHERE id = ?', secret, user.id);
+    const code = await hotp(secret, Math.floor(Date.now() / 30_000));
+    const signIn = async () => api('/web/mfa', { body: { ticket: (await login('watched')).body.mfa.ticket, code } });
+    expect((await signIn()).status).toBe(200);
+    expect((await signIn()).body).toEqual({ error: 'invalid_code' });
+  });
+});
+
+describe('a disabled account', () => {
+  it('gets no session from a sign-in that was half way', async () => {
+    const user = await createUser({ username: 'leaving' });
+    const { code } = (await login('leaving')).body;
+    await run('UPDATE users SET disabled = 1 WHERE id = ?', user.id);
+    expect((await exchange(code)).status).toBe(401);
+  });
+
+  it('does not count as a friend request waiting', async () => {
+    const user = await createUser({ username: 'asked' });
+    const other = await createUser({ username: 'asker' });
+    await api(`/api/friends/${user.id}`, { method: 'POST', token: other.token });
+    await run('UPDATE users SET disabled = 1 WHERE id = ?', other.id);
+    expect((await api('/api/me', { token: user.token })).body.pendingRequests).toBe(0);
   });
 });

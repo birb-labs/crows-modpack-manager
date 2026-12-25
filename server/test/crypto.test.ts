@@ -29,7 +29,7 @@ describe('TOTP', () => {
   const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 
   it('accepts the RFC 6238 vector only near its time', async () => {
-    expect(await verifyTotp(secret, '287082', 59_000)).toBe(true);
-    expect(await verifyTotp(secret, '287082', 149_000)).toBe(false);
+    expect(await verifyTotp(secret, '287082', 59_000)).toBe(1);
+    expect(await verifyTotp(secret, '287082', 149_000)).toBeNull();
   });
 });

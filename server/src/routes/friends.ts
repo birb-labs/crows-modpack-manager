@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { Hono } from 'hono';
 import { canSee, peopleWhere, personOf, visibleUser } from '../people';
-import { checkRate, recordAttempt } from '../ratelimit';
+import { takeAttempt } from '../ratelimit';
 import { requireAuth } from '../session';
 import type { AppEnv } from '../types';
 import { profileOf, visibilityOf } from '../users';
@@ -12,9 +12,7 @@ export const friends = new Hono<AppEnv>();
 friends.get('/users/search', requireAuth, async (c) => {
   const query = (c.req.query('q') ?? '').trim();
   if (query.length < 3) throw new ApiError(400, 'invalid_query');
-  const attempts = [`search:${c.var.userId}`];
-  await checkRate(c.env.DB, attempts, 60);
-  await recordAttempt(c.env.DB, attempts);
+  await takeAttempt(c.env.DB, [`search:${c.var.userId}`], 60);
   const prefix = `${query.replace(/[\\%_]/g, '\\$&')}%`;
   const users = await peopleWhere(c.env.DB, "password_hash IS NOT NULL AND id <> ? AND username LIKE ? ESCAPE '\\'", c.var.userId, prefix);
   return c.json(users.slice(0, 10).map((user) => personOf(user, 'stranger')));
