@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
+import { admin } from './routes/admin';
 import { info } from './routes/info';
+import { webLinks } from './routes/links';
 import { me } from './routes/me';
 import { mfa, webMfa } from './routes/mfa';
 import { passkeys, webPasskeys } from './routes/passkeys';
@@ -18,6 +20,8 @@ app.route('/api', passkeys);
 app.route('/web', webLogin);
 app.route('/web', webMfa);
 app.route('/web', webPasskeys);
+app.route('/web', webLinks);
+app.route('/api', admin);
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((error, c) => {
   if (error instanceof ApiError) return c.json({ error: error.code }, error.status);
