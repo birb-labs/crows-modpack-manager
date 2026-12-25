@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     }
 }
 
-include("core", "starter", "account", "app", "release")
+include("core", "starter", "account", "modpack", "app", "release")

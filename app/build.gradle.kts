@@ -18,6 +18,7 @@ configurations.testImplementation { extendsFrom(hostJavafx) }
 dependencies {
     implementation(project(":core"))
     implementation(project(":account"))
+    implementation(project(":modpack"))
     implementation("io.nayuki:qrcodegen:1.8.0")
     testImplementation(testFixtures(project(":account")))
     testImplementation("com.google.code.gson:gson:2.15.0")
