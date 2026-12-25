@@ -10,6 +10,7 @@ import { isoUint8Array } from '@simplewebauthn/server/helpers';
 import { Hono } from 'hono';
 import { issueCode, PKCE_CHALLENGE } from '../codes';
 import { consumeLink, createLink, findLink } from '../links';
+import { issueRecoveryCodes } from '../mfa';
 import { checkRate, recordAttempt } from '../ratelimit';
 import { requireAuth, requirePassword } from '../session';
 import type { AppEnv, Env } from '../types';
@@ -101,7 +102,13 @@ webPasskeys.post('/passkey/register/verify', async (c) => {
       now(),
     )
     .run();
-  return c.json({ ok: true });
+  // From now on the password alone does not sign in: without codes, losing this passkey locks the account
+  const first = await c.env.DB.prepare(
+    'SELECT totp_enabled = 0 AND (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) = 1 AS yes FROM users WHERE id = ?1',
+  )
+    .bind(link.userId)
+    .first<{ yes: number }>();
+  return c.json({ ok: true, recoveryCodes: first?.yes ? await issueRecoveryCodes(c.env.DB, link.userId) : undefined });
 });
 
 webPasskeys.post('/passkey/login/options', async (c) => {

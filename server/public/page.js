@@ -98,8 +98,12 @@ const ceremony = async (start, optionsJSON) => {
 onSubmit('add-passkey', async ({ name }) => {
   const options = await post('/web/passkey/register/options', { token });
   const response = await ceremony('startRegistration', options);
-  await post('/web/passkey/register/verify', { token, name, response });
+  const { recoveryCodes } = await post('/web/passkey/register/verify', { token, name, response });
   finish();
+  if (recoveryCodes) {
+    byId('code-list').textContent = recoveryCodes.join('\n');
+    byId('codes').hidden = false;
+  }
 });
 
 byId('passkey')?.addEventListener('click', () =>

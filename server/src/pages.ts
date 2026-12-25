@@ -146,9 +146,14 @@ pages.get('/passkey', (c) => {
     'passkey',
     texts.passkeyTitle,
     html`<form method="post" id="add-passkey">
+<p>${texts.passkeyEffect}</p>
 ${field(texts.passkeyName, 'name', 'text', 'off', '', false)}
 <button>${texts.addPasskey}</button>
 </form>
-<p id="done" hidden>${texts.passkeyAdded}</p>`,
+<p id="done" hidden>${texts.passkeyAdded}</p>
+<div id="codes" hidden>
+<p>${texts.saveCodes}</p>
+<pre id="code-list"></pre>
+</div>`,
   );
 });

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { storeKey } from '../crypto';
-import { consumeLink, findLink } from '../links';
+import { consumeLink, dropPending, findLink } from '../links';
 import { checkRate, MINUTE, recordAttempt } from '../ratelimit';
 import { registrationOpen } from '../settings';
 import type { AppEnv } from '../types';
@@ -26,6 +26,7 @@ webLinks.post('/link', async (c) => {
       .bind(await storeKey(c.env.PEPPER, salt, key), now(), link.userId),
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(link.userId),
     c.env.DB.prepare('DELETE FROM auth_codes WHERE user_id = ?').bind(link.userId),
+    ...dropPending(c.env.DB, link.userId),
   ]);
   return c.body(null, 204);
 });
@@ -34,7 +35,9 @@ webLinks.post('/register', async (c) => {
   if (!(await registrationOpen(c.env.DB))) throw new ApiError(403, 'registration_closed');
   const body = await readBody(c.req);
   const attempts = [`register:${clientIp(c.req.raw)}`];
+  const tries = [`register-try:${clientIp(c.req.raw)}`];
   await checkRate(c.env.DB, attempts, 5, 60 * MINUTE);
+  await checkRate(c.env.DB, tries, 15, 60 * MINUTE);
   const username = body.text('username').trim();
   const email = body.text('email').trim();
   const key = body.text('key');
@@ -42,6 +45,7 @@ webLinks.post('/register', async (c) => {
   assertUsername(username);
   assertEmail(email);
   assertNewPassword(key, salt);
+  await recordAttempt(c.env.DB, tries);
   await assertAvailable(c.env.DB, { username, email });
   await c.env.DB.prepare(
     "INSERT INTO users (id, username, email, role, password_hash, password_changed_at, created_at) VALUES (?, ?, ?, 'member', ?, ?, ?)",

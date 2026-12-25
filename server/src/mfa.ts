@@ -25,4 +25,6 @@ export const clearMfa = (db: D1Database, userId: string) =>
     db.prepare('UPDATE users SET totp_secret = NULL, totp_enabled = 0 WHERE id = ?').bind(userId),
     db.prepare('DELETE FROM passkeys WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM recovery_codes WHERE user_id = ?').bind(userId),
+    db.prepare("DELETE FROM links WHERE user_id = ? AND kind = 'passkey'").bind(userId),
+    db.prepare('DELETE FROM challenges WHERE user_id = ?').bind(userId),
   ]);

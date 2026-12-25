@@ -23,7 +23,7 @@ const requireManager: MiddlewareHandler<AppEnv> = async (c, next) => {
 
 const target = async (c: Context<AppEnv>) => {
   const user = await loadUser(c.env.DB, c.req.param('id')!);
-  if (user.role === 'root' && user.id !== c.var.userId) throw new ApiError(403, 'forbidden');
+  if (user.role === 'root' || user.id === c.var.userId) throw new ApiError(403, 'forbidden');
   return user;
 };
 
@@ -61,7 +61,6 @@ admin.post('/admin/users', async (c) => {
 
 admin.patch('/admin/users/:id', async (c) => {
   const user = await target(c);
-  if (user.role === 'root') throw new ApiError(403, 'forbidden');
   const { role, disabled } = (await readBody(c.req)).raw;
   const statements = [];
   if (role !== undefined) {
@@ -77,7 +76,6 @@ admin.patch('/admin/users/:id', async (c) => {
 
 admin.delete('/admin/users/:id', async (c) => {
   const user = await target(c);
-  if (user.role === 'root') throw new ApiError(403, 'forbidden');
   await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();
   return c.body(null, 204);
 });

@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash, pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const { values: options } = parseArgs({
@@ -30,13 +31,18 @@ if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('--ema
 const password = options['password-stdin'] ? readFileSync(0, 'utf8').replace(/\r?\n$/, '') : null;
 if (password !== null && (password.length < 8 || password.length > 128)) fail('The password needs 8 to 128 characters');
 
-const origin = options.origin ?? (options.remote ? 'https://crows.birblabs.com' : 'http://localhost:8787');
-const wrangler = process.env.WRANGLER ?? 'wrangler';
+if (options.remote && !options.origin) fail('--remote needs --origin, the address of your server');
+const origin = options.origin ?? 'http://localhost:8787';
+// Run through Node: the package launcher is a .cmd file on Windows, which cannot be executed directly
+const wrangler = process.env.WRANGLER
+  ? [process.env.WRANGLER]
+  : [process.execPath, join(dirname(createRequire(import.meta.url).resolve('wrangler/package.json')), 'bin', 'wrangler.js')];
 const quote = (text) => `'${text.replaceAll("'", "''")}'`;
 
 const d1 = (args) => {
   const config = options.config ? ['--config', options.config] : [];
-  return execFileSync(wrangler, ['d1', 'execute', 'crows', options.remote ? '--remote' : '--local', '--yes', ...config, ...args], {
+  const [command, ...prefix] = wrangler;
+  return execFileSync(command, [...prefix, 'd1', 'execute', 'crows', options.remote ? '--remote' : '--local', '--yes', ...config, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   });

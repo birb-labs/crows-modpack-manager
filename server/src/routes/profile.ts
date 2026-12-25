@@ -1,5 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { storeKey } from '../crypto';
+import { dropPending } from '../links';
+import { checkRate, recordAttempt } from '../ratelimit';
 import { requireAuth, requirePassword } from '../session';
 import type { AppEnv } from '../types';
 import { DEFAULT_VISIBILITY, loadUser, TEXT_FIELDS, visibilityOf } from '../users';
@@ -34,6 +36,14 @@ const withPassword = async (c: Context<AppEnv>) => {
   const body = await readBody(c.req);
   await requirePassword(c, body.text('key'));
   return body;
+};
+
+// "Already in use" answers reveal who has an account, so asking is limited
+const assertFree = async (c: Context<AppEnv>, value: { username?: string; email?: string }) => {
+  const attempts = [`rename:${c.var.userId}`];
+  await checkRate(c.env.DB, attempts, 10);
+  await recordAttempt(c.env.DB, attempts);
+  await assertAvailable(c.env.DB, value, c.var.userId);
 };
 
 const update = (db: D1Database, column: string, value: unknown, userId: string) =>
@@ -80,7 +90,7 @@ profile.delete('/me/avatar', requireAuth, async (c) => {
 profile.post('/me/username', requireAuth, async (c) => {
   const username = (await withPassword(c)).text('username').trim();
   assertUsername(username);
-  await assertAvailable(c.env.DB, { username }, c.var.userId);
+  await assertFree(c, { username });
   await update(c.env.DB, 'username', username, c.var.userId);
   return c.body(null, 204);
 });
@@ -88,7 +98,7 @@ profile.post('/me/username', requireAuth, async (c) => {
 profile.post('/me/email', requireAuth, async (c) => {
   const email = (await withPassword(c)).text('email').trim();
   assertEmail(email);
-  await assertAvailable(c.env.DB, { email }, c.var.userId);
+  await assertFree(c, { email });
   await update(c.env.DB, 'email', email, c.var.userId);
   return c.body(null, 204);
 });
@@ -104,6 +114,7 @@ profile.post('/me/password', requireAuth, async (c) => {
       .bind(await storeKey(c.env.PEPPER, salt, key), now(), userId),
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id <> ?').bind(userId, sessionId),
     c.env.DB.prepare('DELETE FROM auth_codes WHERE user_id = ?').bind(userId),
+    ...dropPending(c.env.DB, userId),
   ]);
   return c.body(null, 204);
 });

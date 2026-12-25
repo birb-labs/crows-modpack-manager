@@ -18,6 +18,12 @@ export const createLink = async (db: D1Database, userId: string, kind: LinkKind)
   return token;
 };
 
+// Whoever changes the password expects links and half finished sign-ins to stop working
+export const dropPending = (db: D1Database, userId: string) => [
+  db.prepare('DELETE FROM links WHERE user_id = ?').bind(userId),
+  db.prepare('DELETE FROM challenges WHERE user_id = ?').bind(userId),
+];
+
 export const findLink = async (db: D1Database, token: string, kinds: LinkKind[]) => {
   const id = await sha256(token);
   const row = await db.prepare('SELECT user_id, kind, expires_at FROM links WHERE id = ?')
