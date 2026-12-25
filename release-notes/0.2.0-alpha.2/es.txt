@@ -1,0 +1,5 @@
+Protección más fuerte al iniciar sesión y en la verificación en dos pasos
+Las fotos del móvil se ven en la posición correcta
+Aviso cuando el servidor necesita una versión más nueva
+El canal de actualización sigue la versión instalada hasta que elija uno
+Correcciones en cuentas guardadas incompletas y en acciones que bloqueaban la pantalla

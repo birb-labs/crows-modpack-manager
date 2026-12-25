@@ -1,0 +1,5 @@
+Stronger protection for sign-in and two-step verification
+Phone photos show the right way up
+Warning when the server needs a newer version
+The update channel follows the installed version until you pick one
+Fixes for incomplete saved accounts and actions that froze the screen

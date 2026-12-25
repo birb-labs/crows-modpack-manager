@@ -1,0 +1,5 @@
+Proteção mais forte no login e na verificação em duas etapas
+Fotos de celular aparecem na posição certa
+Aviso quando o servidor precisa de uma versão mais nova
+O canal de atualização segue a versão instalada até você escolher um
+Correções em contas salvas incompletas e em ações que travavam a tela
