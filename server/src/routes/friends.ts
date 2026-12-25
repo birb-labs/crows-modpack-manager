@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { Hono } from 'hono';
 import { canSee, peopleWhere, personOf, visibleUser } from '../people';
 import { checkRate, recordAttempt } from '../ratelimit';
@@ -31,8 +32,8 @@ friends.get('/users/:id', requireAuth, async (c) => {
 friends.get('/users/:id/avatar', requireAuth, async (c) => {
   const { user, relationship } = await visibleUser(c.env.DB, c.var.userId, c.req.param('id'));
   if (!personOf(user, relationship).avatarVersion) throw new ApiError(404, 'not_found');
-  const row = await c.env.DB.prepare('SELECT avatar FROM users WHERE id = ?').bind(user.id).first<{ avatar: number[] }>();
-  return c.body(new Uint8Array(row!.avatar), 200, { 'content-type': 'image/png', 'cache-control': 'private, no-cache' });
+  const row = await c.env.DB.prepare('SELECT avatar FROM users WHERE id = ?').bind(user.id).first<{ avatar: string }>();
+  return c.body(new Uint8Array(Buffer.from(row!.avatar, 'base64')), 200, { 'content-type': 'image/png', 'cache-control': 'private, no-cache' });
 });
 
 friends.get('/friends', requireAuth, async (c) => {

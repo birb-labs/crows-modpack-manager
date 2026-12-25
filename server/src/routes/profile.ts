@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { Hono, type Context } from 'hono';
 import { storeKey } from '../crypto';
 import { dropPending } from '../links';
@@ -76,8 +77,9 @@ profile.put('/me/avatar', requireAuth, async (c) => {
   if (Number(c.req.header('content-length') ?? 0) > MAX_AVATAR_BYTES) throw new ApiError(400, 'invalid_avatar');
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (!isSquarePng(bytes)) throw new ApiError(400, 'invalid_avatar');
+  // Stored as text: D1 moves a blob as an array of numbers, which costs more CPU than the free plan allows
   await c.env.DB.prepare('UPDATE users SET avatar = ?, avatar_version = ? WHERE id = ?')
-    .bind(bytes, b64url(crypto.getRandomValues(new Uint8Array(6))), c.var.userId)
+    .bind(Buffer.from(bytes).toString('base64'), b64url(crypto.getRandomValues(new Uint8Array(6))), c.var.userId)
     .run();
   return c.body(null, 204);
 });

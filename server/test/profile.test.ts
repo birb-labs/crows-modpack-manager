@@ -1,3 +1,4 @@
+import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { api, createUser, KEY, login, SALT } from './helpers';
 
@@ -71,6 +72,20 @@ describe('avatar', () => {
     expect((await read()).status).toBe(404);
     await api('/api/me/avatar', { method: 'DELETE', token: owner.token });
     expect((await api('/api/me', { token: owner.token })).body.avatarVersion).toBeNull();
+  });
+});
+
+describe('avatar storage', () => {
+  // D1 moves a blob as an array of numbers, which does not fit the CPU time of the free plan
+  it('keeps the picture as text and returns the same bytes', async () => {
+    const owner = await createUser();
+    const bytes = png(256, 256, 200_000).map((byte, i) => (i < 24 ? byte : (i * 31) % 256));
+    expect((await api('/api/me/avatar', { method: 'PUT', token: owner.token, body: bytes })).status).toBe(204);
+    expect(await env.DB.prepare('SELECT typeof(avatar) AS type FROM users WHERE id = ?').bind(owner.id).first('type')).toBe('text');
+    const shown = await exports.default.fetch(`https://crows.birblabs.com/api/users/${owner.id}/avatar`, {
+      headers: { authorization: `Bearer ${owner.token}` },
+    });
+    expect(new Uint8Array(await shown.arrayBuffer())).toEqual(bytes);
   });
 });
 
