@@ -13,7 +13,12 @@ public final class ServerAddress {
 
     public static URI parse(String text) {
         var trimmed = text.strip();
-        var uri = URI.create(trimmed.contains("://") ? trimmed : "https://" + trimmed);
+        URI uri;
+        try {
+            uri = URI.create(trimmed.contains("://") ? trimmed : "https://" + trimmed);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("invalid_server", e);
+        }
         var host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         var scheme = uri.getScheme().toLowerCase(Locale.ROOT);
         var secure = scheme.equals("https") || (scheme.equals("http") && LOOPBACK.contains(host));

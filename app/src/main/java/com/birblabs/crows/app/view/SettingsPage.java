@@ -13,7 +13,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
 final class SettingsPage extends VBox {
-    SettingsPage(ViewState state, ViewActions actions) {
+    SettingsPage(ViewState state, ViewActions actions, AccountActions account) {
         var messages = state.messages();
         var settings = state.settings();
         var locale = settings.language().locale();
@@ -54,22 +54,24 @@ final class SettingsPage extends VBox {
                         messages.get("channel." + settings.channel().id() + ".hint"), channel),
                 row(messages.get("settings.autoUpdate"), messages.get("settings.autoUpdate.hint"), automatic),
                 row(messages.get("settings.notifications"), messages.get("settings.notifications.hint"), notifications),
-                line(statusLabel, check));
+                row(messages.get("settings.server"), messages.get("settings.server.hint"), server(state, account)),
+                Ui.line(statusLabel, check));
+    }
+
+    private static HBox server(ViewState state, AccountActions account) {
+        if (state.drafts().get("server").isEmpty()) {
+            state.drafts().set("server", state.account().server().toString());
+        }
+        var field = Ui.field("server", state.drafts(), state.account().server().toString());
+        field.setPrefColumnCount(22);
+        field.setOnAction(event -> account.changeServer(field.getText()));
+        var row = new HBox(8, field, Ui.button("save-server", state.upper("settings.server.save"), "ghost",
+                state.account().busy(), () -> account.changeServer(field.getText())));
+        row.setAlignment(Pos.CENTER_RIGHT);
+        return row;
     }
 
     private static HBox row(String title, String hint, Node control) {
-        var text = new VBox(Ui.label(title));
-        if (hint != null) {
-            text.getChildren().add(Ui.label(hint, "muted", "small"));
-        }
-        return line(text, control);
-    }
-
-    private static HBox line(Node left, Node right) {
-        var row = new HBox(left, Ui.spacer(), right);
-        row.getStyleClass().add("row");
-        row.setAlignment(Pos.CENTER_LEFT);
-        row.setFillHeight(false);
-        return row;
+        return Ui.line(Ui.titled(title, hint), control);
     }
 }

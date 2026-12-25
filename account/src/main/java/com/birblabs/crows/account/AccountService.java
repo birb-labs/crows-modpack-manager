@@ -70,6 +70,11 @@ public final class AccountService {
         return new Session.SignedOut(Session.Reason.NONE);
     }
 
+    public synchronized Session expire() {
+        store.clear();
+        return new Session.SignedOut(Session.Reason.EXPIRED);
+    }
+
     public synchronized Session continueAsGuest() {
         store.setGuest(true);
         return new Session.Guest();

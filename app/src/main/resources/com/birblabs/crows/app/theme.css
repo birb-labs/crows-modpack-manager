@@ -14,7 +14,7 @@
 
 .header { -fx-background-color: -c-bar; -fx-min-height: 68px; -fx-pref-height: 68px; -fx-padding: 0 0 0 18; -fx-spacing: 12; -fx-alignment: center-left; }
 .brand { -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 23px; }
-.button.nav { -fx-background-color: transparent; -fx-background-radius: 0; -fx-border-color: transparent transparent transparent -c-line; -fx-text-fill: -c-text; -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 17px; -fx-padding: 0 30; -fx-min-height: 68px; }
+.button.nav { -fx-background-color: transparent; -fx-background-radius: 0; -fx-border-color: transparent transparent transparent -c-line; -fx-text-fill: -c-text; -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 17px; -fx-padding: 0 18; -fx-min-height: 68px; }
 .button.nav:hover { -fx-background-color: -c-panel; }
 .button.nav.selected { -fx-background-color: -c-amber; -fx-text-fill: -c-ink; }
 .button.nav:focused { -fx-border-color: -c-amber-hover; -fx-border-width: 2; }
@@ -48,3 +48,12 @@
 
 .footer { -fx-background-color: -c-bar; -fx-border-color: -c-line transparent transparent transparent; -fx-padding: 10 20; }
 .footer .label { -fx-font-size: 13px; }
+
+.text-field, .password-field, .text-area { -fx-background-color: -c-bg; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-text-fill: -c-text; -fx-prompt-text-fill: -c-muted; -fx-padding: 9 12; }
+.text-field:focused, .password-field:focused, .text-area:focused { -fx-border-color: -c-amber; }
+.entry { -fx-alignment: top-center; -fx-spacing: 14; -fx-padding: 34 20; }
+.entry .stack { -fx-spacing: 10; -fx-min-width: 320; -fx-max-width: 320; }
+.button.link { -fx-background-color: transparent; -fx-text-fill: -c-teal; -fx-underline: true; -fx-padding: 2 4; }
+.button.link:focused { -fx-border-color: -c-amber-hover; }
+.label.badge { -fx-background-color: -c-teal; -fx-background-radius: 2; -fx-text-fill: -c-ink; -fx-font-size: 12px; -fx-padding: 0 6; }
+.notice.error { -fx-border-color: transparent transparent transparent #df6277; }

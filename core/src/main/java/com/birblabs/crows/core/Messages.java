@@ -15,6 +15,10 @@ public final class Messages {
         return new Messages(language);
     }
 
+    public boolean has(String key) {
+        return bundle.containsKey(key);
+    }
+
     public String get(String key, Object... args) {
         return String.format(language.locale(), bundle.getString(key), args);
     }

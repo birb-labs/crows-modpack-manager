@@ -11,20 +11,28 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-final class FakeServer implements AutoCloseable {
-    record Request(String method, String path, String authorization, String contentType, byte[] body) {
-        String text() {
+public final class FakeServer implements AutoCloseable {
+    public static final String ACCOUNT = """
+            {"id":"u1","username":"ana","email":"ana@example.com","role":"admin","totp":true,"recoveryCodesLeft":8,
+             "passwordChangedAt":1700000000000,"passkeys":[{"id":"p1","name":"Laptop","createdAt":1,"lastUsedAt":null}],
+             "profile":{"bio":"hi","gender":"","pronouns":"","phone":"","firstName":"Ana","middleName":"","lastName":"",
+                        "country":"BR","state":""},
+             "visibility":{"avatar":"all","firstName":"friends","somethingNew":"all"},
+             "pendingRequests":2,"avatarVersion":null,"kdf":{"salt":"AAECAwQFBgcICQoLDA0ODw","iterations":600000},
+             "addedLater":{"x":1}}""";
+    public record Request(String method, String path, String authorization, String contentType, byte[] body) {
+        public String text() {
             return new String(body, StandardCharsets.UTF_8);
         }
     }
 
     private record Reply(int status, String contentType, byte[] body) {}
 
-    final List<Request> requests = new CopyOnWriteArrayList<>();
+    public final List<Request> requests = new CopyOnWriteArrayList<>();
     private final Map<String, Reply> replies = new ConcurrentHashMap<>();
     private final HttpServer server;
 
-    FakeServer() {
+    public FakeServer() {
         try {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         } catch (IOException e) {
@@ -48,19 +56,19 @@ final class FakeServer implements AutoCloseable {
         server.start();
     }
 
-    URI uri() {
+    public URI uri() {
         return URI.create("http://127.0.0.1:" + server.getAddress().getPort());
     }
 
-    void json(String path, int status, String body) {
+    public void json(String path, int status, String body) {
         replies.put(path, new Reply(status, "application/json", body.getBytes(StandardCharsets.UTF_8)));
     }
 
-    void reply(String path, int status, String contentType, byte[] body) {
+    public void reply(String path, int status, String contentType, byte[] body) {
         replies.put(path, new Reply(status, contentType, body));
     }
 
-    Request last() {
+    public Request last() {
         return requests.getLast();
     }
 

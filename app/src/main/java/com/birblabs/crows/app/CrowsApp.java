@@ -1,5 +1,10 @@
 package com.birblabs.crows.app;
 
+import com.birblabs.crows.account.AccountService;
+import com.birblabs.crows.account.AccountStore;
+import com.birblabs.crows.account.ApiClient;
+import com.birblabs.crows.account.Browser;
+import com.birblabs.crows.account.Session;
 import com.birblabs.crows.app.view.MainView;
 import com.birblabs.crows.app.view.Tab;
 import com.birblabs.crows.app.view.ViewActions;
@@ -20,6 +25,7 @@ import com.birblabs.crows.core.update.Keys;
 import com.birblabs.crows.core.update.Manifest;
 import com.birblabs.crows.core.update.UpdateResult;
 import com.birblabs.crows.core.update.UpdateService;
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.LocalTime;
@@ -34,6 +40,7 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.image.Image;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
@@ -45,6 +52,14 @@ public final class CrowsApp extends Application implements ViewActions {
         return thread;
     });
 
+    private final ExecutorService accounts = Executors.newSingleThreadExecutor(task -> {
+        var thread = new Thread(task, "account");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final Drafts drafts = new Drafts();
+
+    private AccountController account;
     private DataDirs dirs;
     private Settings settings;
     private Version running;
@@ -73,7 +88,9 @@ public final class CrowsApp extends Application implements ViewActions {
         Fonts.load();
 
         scene = new Scene(new Region(), 1000, 680);
-        render();
+        account = new AccountController(new AccountService(new AccountStore(dirs.root()), ApiClient::new), accounts,
+                Platform::runLater, CrowsApp::browse, this::render);
+        account.start();
         stage.setTitle("Crow's Modpack Manager");
         stage.getIcons().add(new Image(resource("icon.png")));
         stage.setMinWidth(900);
@@ -98,7 +115,7 @@ public final class CrowsApp extends Application implements ViewActions {
     @Override
     public void select(Tab selected) {
         tab = selected;
-        render();
+        account.dismiss();
     }
 
     @Override
@@ -182,7 +199,22 @@ public final class CrowsApp extends Application implements ViewActions {
         };
     }
 
+    private static void browse(URI url) {
+        try {
+            new ProcessBuilder(Browser.command(Os.current(), url))
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
     private void render() {
+        var signed = account.state();
+        if (!(signed.session() instanceof Session.SignedOut) && !Tab.visible(signed.session()).contains(tab)) {
+            tab = Tab.HOME;
+        }
         var messages = Messages.load(settings.language());
         var release = offered().or(() -> installer.installed(running));
         var notice = result == null ? Optional.<Notice>empty() : Notice.of(result, manual, settings.notifications());
@@ -195,20 +227,25 @@ public final class CrowsApp extends Application implements ViewActions {
                 release.map(m -> m.version()).orElse(running),
                 release.map(m -> notes(m, settings.language())).orElse(List.of()),
                 release.filter(m -> m.minStarter() > Protocol.STARTER).isPresent(),
-                lastChecked);
+                lastChecked, signed, drafts);
         var theme = settings.theme() == Theme.SYSTEM ? systemTheme : settings.theme();
         scene.getStylesheets().setAll(resource("theme.css"), resource(theme == Theme.LIGHT ? "light.css" : "dark.css"));
-        show(new MainView(state, this));
+        show(new MainView(state, this, account));
     }
 
     private void show(Parent root) {
-        var focused = scene.getFocusOwner() == null ? null : scene.getFocusOwner().getId();
+        var owner = scene.getFocusOwner();
+        var focused = owner == null ? null : owner.getId();
+        var caret = owner instanceof TextInputControl input ? input.getCaretPosition() : -1;
         scene.setRoot(root);
         if (focused != null) {
             root.applyCss();
             var control = root.lookup("#" + focused);
             if (control != null) {
                 control.requestFocus();
+                if (caret >= 0 && control instanceof TextInputControl input) {
+                    input.positionCaret(caret);
+                }
             }
         }
     }

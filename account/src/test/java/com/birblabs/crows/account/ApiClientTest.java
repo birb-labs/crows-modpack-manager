@@ -13,14 +13,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class ApiClientTest {
-    static final String ACCOUNT = """
-            {"id":"u1","username":"ana","email":"ana@example.com","role":"admin","totp":true,"recoveryCodesLeft":8,
-             "passwordChangedAt":1700000000000,"passkeys":[{"id":"p1","name":"Laptop","createdAt":1,"lastUsedAt":null}],
-             "profile":{"bio":"hi","gender":"","pronouns":"","phone":"","firstName":"Ana","middleName":"","lastName":"",
-                        "country":"BR","state":""},
-             "visibility":{"avatar":"all","firstName":"friends","somethingNew":"all"},
-             "pendingRequests":2,"avatarVersion":null,"kdf":{"salt":"AAECAwQFBgcICQoLDA0ODw","iterations":600000},
-             "addedLater":{"x":1}}""";
+    static final String ACCOUNT = FakeServer.ACCOUNT;
+
 
     private final FakeServer server = new FakeServer();
     private String token = "t";

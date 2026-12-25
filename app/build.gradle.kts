@@ -18,6 +18,8 @@ configurations.testImplementation { extendsFrom(hostJavafx) }
 dependencies {
     implementation(project(":core"))
     implementation(project(":account"))
+    testImplementation(testFixtures(project(":account")))
+    testImplementation("com.google.code.gson:gson:2.15.0")
 }
 
 tasks.jar {
