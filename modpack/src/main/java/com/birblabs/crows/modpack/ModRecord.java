@@ -2,6 +2,7 @@ package com.birblabs.crows.modpack;
 
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.core.Config;
+import com.electronwill.nightconfig.toml.TomlFormat;
 import com.electronwill.nightconfig.toml.TomlParser;
 import com.electronwill.nightconfig.toml.TomlWriter;
 import java.io.IOException;
@@ -9,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -22,14 +24,52 @@ public final class ModRecord {
     }
 
     private final CommentedConfig config;
+    private final String slug;
 
-    private ModRecord(CommentedConfig config) {
+    private ModRecord(CommentedConfig config, String slug) {
         this.config = config;
+        this.slug = slug;
+    }
+
+    public static ModRecord modrinth(Project project, ProjectVersion version, String filename) {
+        var config = TomlFormat.newConfig();
+        config.set(List.of("filename"), filename);
+        config.set(List.of("name"), project.title());
+        config.set(List.of("side"), project.side());
+        config.set(List.of("x-prismlauncher-loaders"), version.loaders().stream()
+                .filter(id -> Arrays.stream(Loader.values()).anyMatch(loader -> loader.id().equals(id)))
+                .toList());
+        config.set(List.of("x-prismlauncher-mc-versions"), version.gameVersions());
+        config.set(List.of("x-prismlauncher-release-type"), version.type());
+        config.set(List.of("x-prismlauncher-version-number"), version.number());
+        config.set(List.of("x-prismlauncher-dependencies"), version.dependencies().stream()
+                .filter(dependency -> dependency.projectId() != null)
+                .map(dependency -> {
+                    var entry = TomlFormat.newConfig();
+                    entry.set(List.of("addonId"), dependency.projectId());
+                    entry.set(List.of("type"), dependency.type().toUpperCase(Locale.ROOT));
+                    return entry;
+                })
+                .toList());
+        config.set(List.of(LOCK), false);
+        config.set(List.of("download", "mode"), "url");
+        config.set(List.of("download", "url"), version.file().url());
+        config.set(List.of("download", "hash-format"), "sha512");
+        config.set(List.of("download", "hash"), version.file().sha512());
+        config.set(List.of("update", "modrinth", "mod-id"), version.projectId());
+        config.set(List.of("update", "modrinth", "version"), version.id());
+        return new ModRecord(config, project.slug());
+    }
+
+    /** Name of the record file, without its extension. */
+    public String slug() {
+        return slug;
     }
 
     public static Optional<ModRecord> read(Path file) {
         try {
-            var record = new ModRecord(new TomlParser().parse(Files.readString(file)));
+            var record = new ModRecord(new TomlParser().parse(Files.readString(file)),
+                    file.getFileName().toString().replaceFirst("\\.pw\\.toml$", ""));
             return record.config.get(List.of("filename")) instanceof String name && !name.isEmpty()
                     ? Optional.of(record)
                     : Optional.empty();

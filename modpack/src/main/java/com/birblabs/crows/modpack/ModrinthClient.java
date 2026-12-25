@@ -54,7 +54,8 @@ public final class ModrinthClient {
 
     private record Hit(@SerializedName("project_id") String projectId, String slug, String title, String author,
             String description, @SerializedName("icon_url") String iconUrl, long downloads, long follows,
-            List<String> categories, @SerializedName("date_modified") String updated) {}
+            List<String> categories, @SerializedName("date_modified") String updated,
+            @SerializedName("client_side") String client, @SerializedName("server_side") String server) {}
 
     private record Hits(List<Hit> hits) {}
 
@@ -66,7 +67,8 @@ public final class ModrinthClient {
             @SerializedName("icon_url") String iconUrl, long downloads, long followers, License license,
             List<String> categories, List<Image> gallery, @SerializedName("source_url") String source,
             @SerializedName("issues_url") String issues, @SerializedName("wiki_url") String wiki,
-            @SerializedName("discord_url") String discord, String updated) {}
+            @SerializedName("discord_url") String discord, String updated,
+            @SerializedName("client_side") String client, @SerializedName("server_side") String server) {}
 
     private record Member(String role, User user) {}
 
@@ -97,7 +99,8 @@ public final class ModrinthClient {
         return required(found.hits()).stream()
                 .map(hit -> new Project(required(hit.projectId()), required(hit.slug()), required(hit.title()),
                         text(hit.author()), text(hit.description()), "", text(hit.iconUrl()), hit.downloads(),
-                        hit.follows(), "", list(hit.categories()), List.of(), Map.of(), text(hit.updated())))
+                        hit.follows(), "", list(hit.categories()), List.of(), Map.of(), text(hit.updated()),
+                        side(hit.client(), hit.server())))
                 .toList();
     }
 
@@ -280,7 +283,15 @@ public final class ModrinthClient {
         return new Project(required(detail.id()), required(detail.slug()), required(detail.title()), author,
                 text(detail.description()), text(detail.body()), text(detail.iconUrl()), detail.downloads(),
                 detail.followers(), detail.license() == null ? "" : text(detail.license().id()),
-                list(detail.categories()), gallery, links, text(detail.updated()));
+                list(detail.categories()), gallery, links, text(detail.updated()),
+                side(detail.client(), detail.server()));
+    }
+
+    private static String side(String client, String server) {
+        if ("unsupported".equals(client)) {
+            return "server";
+        }
+        return "unsupported".equals(server) ? "client" : "both";
     }
 
     private static ProjectVersion version(RawVersion raw) {

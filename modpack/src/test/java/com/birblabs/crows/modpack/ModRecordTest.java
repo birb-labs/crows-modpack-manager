@@ -73,4 +73,28 @@ class ModRecordTest {
         }
         assertEquals(Optional.empty(), ModRecord.read(dir.resolve("missing")));
     }
+
+    @Test
+    void writesAModrinthRecordPrismUnderstands() throws IOException {
+        var project = new Project("p1", "iris", "Iris", "", "", "", "", 0, 0, "", List.of(), List.of(), java.util.Map.of(),
+                "", "client");
+        var version = new ProjectVersion("v1", "p1", "One", "1.0", "beta", "2026-01-01T00:00:00Z", "",
+                List.of("fabric", "iris"), List.of("1.20.1"),
+                List.of(new ProjectVersion.Dependency("dep", null, "required")),
+                new FileRef("https://cdn.modrinth.com/a.jar", "a.jar", "ab", 1));
+
+        var text = ModRecord.modrinth(project, version, "a.jar").toToml();
+        var record = read(text);
+
+        assertEquals("Iris", record.name());
+        assertEquals("1.0", record.versionNumber());
+        assertEquals("beta", record.releaseType());
+        assertEquals(ModRecord.Source.MODRINTH, record.source());
+        assertEquals("v1", record.versionId());
+        assertEquals(List.of("dep"), record.requiredProjects());
+        for (var part : new String[] {"side = \"client\"", "mode = \"url\"", "hash-format = \"sha512\"", "hash = \"ab\"",
+                "x-prismlauncher-loaders = [\"fabric\"]", "x-prismlauncher-mc-versions = [\"1.20.1\"]"}) {
+            assertTrue(text.contains(part), part + "\n" + text);
+        }
+    }
 }
