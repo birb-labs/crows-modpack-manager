@@ -6,6 +6,7 @@ import com.birblabs.crows.account.ApiClient;
 import com.birblabs.crows.account.Browser;
 import com.birblabs.crows.account.Session;
 import com.birblabs.crows.app.view.MainView;
+import com.birblabs.crows.app.view.Nodes;
 import com.birblabs.crows.app.view.Tab;
 import com.birblabs.crows.app.view.ViewActions;
 import com.birblabs.crows.app.view.ViewState;
@@ -40,6 +41,7 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.image.Image;
 import javafx.scene.layout.Region;
@@ -68,6 +70,7 @@ public final class CrowsApp extends Application implements ViewActions {
     private Theme systemTheme;
     private Scene scene;
     private Tab tab = Tab.HOME;
+    private Tab shownTab = Tab.HOME;
     private UpdateResult result;
     private boolean manual;
     private boolean checking;
@@ -89,7 +92,7 @@ public final class CrowsApp extends Application implements ViewActions {
 
         scene = new Scene(new Region(), 1000, 680);
         account = new AccountController(new AccountService(new AccountStore(dirs.root()), ApiClient::new), accounts,
-                Platform::runLater, CrowsApp::browse, this::render);
+                Platform::runLater, CrowsApp::browse, drafts, this::render);
         account.start();
         stage.setTitle("Crow's Modpack Manager");
         stage.getIcons().add(new Image(resource("icon.png")));
@@ -115,7 +118,7 @@ public final class CrowsApp extends Application implements ViewActions {
     @Override
     public void select(Tab selected) {
         tab = selected;
-        account.dismiss();
+        account.opened(selected);
     }
 
     @Override
@@ -237,17 +240,32 @@ public final class CrowsApp extends Application implements ViewActions {
         var owner = scene.getFocusOwner();
         var focused = owner == null ? null : owner.getId();
         var caret = owner instanceof TextInputControl input ? input.getCaretPosition() : -1;
+        var offset = scrollOffset(scene.getRoot());
         scene.setRoot(root);
-        if (focused != null) {
-            root.applyCss();
-            var control = root.lookup("#" + focused);
-            if (control != null) {
-                control.requestFocus();
-                if (caret >= 0 && control instanceof TextInputControl input) {
-                    input.positionCaret(caret);
-                }
-            }
+        root.applyCss();
+        root.layout();
+        if (tab == shownTab && root.lookup("#content") instanceof ScrollPane pane) {
+            var range = pane.getContent().getLayoutBounds().getHeight() - pane.getViewportBounds().getHeight();
+            pane.setVvalue(range > 0 ? Math.min(1, offset / range) : 0);
         }
+        shownTab = tab;
+        var control = focused == null ? null : Nodes.find(root, focused);
+        if (control != null && !control.isDisabled()) {
+            control.requestFocus();
+            if (caret >= 0 && control instanceof TextInputControl input) {
+                input.positionCaret(caret);
+            }
+        } else if (owner != null) {
+            root.requestFocus();
+        }
+    }
+
+    private static double scrollOffset(Parent root) {
+        if (root != null && root.lookup("#content") instanceof ScrollPane pane) {
+            var range = pane.getContent().getLayoutBounds().getHeight() - pane.getViewportBounds().getHeight();
+            return pane.getVvalue() * Math.max(0, range);
+        }
+        return 0;
     }
 
     private static List<String> notes(Manifest manifest, Language language) {

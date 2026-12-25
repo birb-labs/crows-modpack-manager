@@ -37,6 +37,7 @@ class AccountControllerTest {
     private final List<URI> opened = new ArrayList<>();
     private AccountStore store;
     private AccountController controller;
+    private final Drafts drafts = new Drafts();
 
     @TempDir
     Path dir;
@@ -45,7 +46,8 @@ class AccountControllerTest {
     void start() {
         store = new AccountStore(dir);
         store.setServer(server.uri());
-        controller = new AccountController(new AccountService(store, ApiClient::new), Runnable::run, ui::add, opened::add, () -> {});
+        controller = new AccountController(new AccountService(store, ApiClient::new), Runnable::run, ui::add, opened::add, drafts,
+                () -> {});
     }
 
     @AfterEach
@@ -188,5 +190,140 @@ class AccountControllerTest {
 
         assertEquals(new Session.SignedOut(Session.Reason.NONE), controller.state().session());
         assertTrue(store.load().isEmpty());
+    }
+
+    private void answersChange(String path) {
+        server.json(path, 204, "");
+    }
+
+    private String sent(String path) {
+        return server.requests.stream().filter(request -> request.path().equals(path)).findFirst().map(FakeServer.Request::text)
+                .orElse(null);
+    }
+
+    @Test
+    void savesOnlyTheChangedProfileFields() {
+        signedIn();
+        answersChange("/api/me/profile");
+        controller.saveProfile();
+        drain();
+        assertNull(sent("/api/me/profile"));
+
+        drafts.set("profile.bio", "  new bio ");
+        drafts.set("profile.firstName", "Ana");
+        drafts.set("profile.state", " ");
+        controller.saveProfile();
+        drain();
+
+        assertEquals("{\"bio\":\"new bio\"}", sent("/api/me/profile"));
+        assertEquals("gone", drafts.get("profile.bio", "gone"));
+    }
+
+    @Test
+    void aDoneChangeForgetsThePasswordAndClosesThePanel() {
+        signedIn();
+        answersChange("/api/me/username");
+        controller.openPanel("username");
+        drafts.set("username.new", " ana2 ");
+        drafts.set("username.password", "open sesame");
+
+        controller.changeUsername();
+        drain();
+
+        var body = sent("/api/me/username");
+        assertTrue(body.matches("\\{\"key\":\"[\\w-]{43}\",\"username\":\"ana2\"}"), body);
+        assertEquals("", drafts.get("username.password"));
+        assertNull(controller.state().openPanel());
+        assertNull(controller.state().messageKey());
+    }
+
+    @Test
+    void aWrongPasswordKeepsThePanelOpen() {
+        signedIn();
+        server.json("/api/me/email", 403, "{\"error\":\"wrong_password\"}");
+        controller.openPanel("email");
+        drafts.set("email.new", "new@example.com");
+        drafts.set("email.password", "nope nope");
+
+        controller.changeEmail();
+        drain();
+
+        assertEquals("error.wrong_password", controller.state().messageKey());
+        assertEquals("email", controller.state().openPanel());
+    }
+
+    @Test
+    void checksTheNewPasswordBeforeSendingAnything() {
+        signedIn();
+        answersChange("/api/me/password");
+        drafts.set("password.current", "old password");
+        drafts.set("password.new", "short");
+        drafts.set("password.confirm", "short");
+        controller.changePassword();
+        drain();
+        assertEquals("error.invalid_password", controller.state().messageKey());
+
+        drafts.set("password.new", "long enough");
+        controller.changePassword();
+        drain();
+        assertEquals("error.password_mismatch", controller.state().messageKey());
+        assertNull(sent("/api/me/password"));
+
+        drafts.set("password.confirm", "long enough");
+        controller.changePassword();
+        drain();
+        var body = sent("/api/me/password");
+        assertTrue(body.matches("\\{\"key\":\"[\\w-]{43}\",\"newKey\":\"[\\w-]{43}\",\"newSalt\":\"[\\w-]{22}\"}"), body);
+    }
+
+    @Test
+    void deletingTheAccountReturnsToTheEntryScreen() {
+        signedIn();
+        answersChange("/api/me/delete");
+        drafts.set("delete.password", "open sesame");
+
+        controller.deleteAccount();
+        drain();
+
+        assertEquals(new Session.SignedOut(Session.Reason.NONE), controller.state().session());
+        assertTrue(store.load().isEmpty());
+    }
+
+    @Test
+    void opensTheBrowserToAddAPasskey() {
+        signedIn();
+        server.json("/api/me/passkeys/link", 200, "{\"url\":\"" + server.uri() + "/passkey#t\"}");
+        drafts.set("passkeys.password", "open sesame");
+
+        controller.addPasskey();
+        drain();
+
+        assertEquals(List.of(URI.create(server.uri() + "/passkey#t")), opened);
+        assertEquals("", drafts.get("passkeys.password"));
+    }
+
+    @Test
+    void forgetsRecoveryCodesWhenThePanelCloses() {
+        signedIn();
+        server.json("/api/me/recovery", 200, "{\"recoveryCodes\":[\"a\",\"b\"]}");
+        controller.openPanel("mfa");
+        drafts.set("mfa.password", "open sesame");
+        controller.newRecoveryCodes();
+        drain();
+        assertEquals(List.of("a", "b"), controller.state().recoveryCodes());
+
+        controller.openPanel("mfa");
+
+        assertEquals(List.of(), controller.state().recoveryCodes());
+    }
+
+    @Test
+    void asksForThePasswordBeforeAnySensitiveChange() {
+        signedIn();
+        controller.disableTotp();
+        drain();
+
+        assertEquals("error.wrong_password", controller.state().messageKey());
+        assertNull(sent("/api/me/totp/disable"));
     }
 }

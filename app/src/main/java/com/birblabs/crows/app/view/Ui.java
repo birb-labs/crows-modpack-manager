@@ -3,7 +3,14 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.app.Drafts;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import java.io.ByteArrayInputStream;
+import java.util.Locale;
 import javafx.scene.control.Button;
+import javafx.scene.control.TextArea;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
@@ -42,6 +49,45 @@ final class Ui {
 
     static TextField field(String id, Drafts drafts, String prompt) {
         return bind(new TextField(), id, drafts, prompt);
+    }
+
+    static TextField field(String id, Drafts drafts, String prompt, String initial) {
+        var field = field(id, drafts, prompt);
+        field.setText(drafts.get(id, initial));
+        return field;
+    }
+
+    static TextArea area(String id, Drafts drafts, String initial) {
+        var area = new TextArea(drafts.get(id, initial));
+        area.setId(id);
+        area.setWrapText(true);
+        area.textProperty().addListener((observable, before, value) -> drafts.set(id, value));
+        return area;
+    }
+
+    static <T extends Region> T wrap(T control) {
+        control.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        return control;
+    }
+
+    static Node avatar(String name, byte[] photo, int size) {
+        if (photo != null) {
+            var view = new ImageView(new Image(new ByteArrayInputStream(photo)));
+            view.setFitWidth(size);
+            view.setFitHeight(size);
+            return view;
+        }
+        var letter = new Label(name.substring(0, 1).toUpperCase(Locale.ROOT));
+        letter.getStyleClass().add("avatar");
+        letter.setMinSize(size, size);
+        letter.setMaxSize(size, size);
+        return letter;
+    }
+
+    static void copy(String text) {
+        var content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
     }
 
     static PasswordField secret(String id, Drafts drafts, String prompt) {

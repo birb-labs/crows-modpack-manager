@@ -1,5 +1,9 @@
 package com.birblabs.crows.app.view;
 
+import com.birblabs.crows.account.ProfileField;
+import com.birblabs.crows.account.Visibility;
+import java.nio.file.Path;
+
 public interface AccountActions {
     void signIn(String lang);
 
@@ -12,4 +16,38 @@ public interface AccountActions {
     void changeServer(String text);
 
     void openPanel(String panel);
+
+    void reload();
+
+    void saveProfile();
+
+    void setVisibility(ProfileField field, Visibility level);
+
+    void chooseAvatar(Path image);
+
+    void removeAvatar();
+
+    void changeUsername();
+
+    void changeEmail();
+
+    void changePassword();
+
+    void deleteAccount();
+
+    void startTotp();
+
+    void confirmTotp();
+
+    void disableTotp();
+
+    void newRecoveryCodes();
+
+    void addPasskey();
+
+    void removePasskey(String id);
+
+    void loadSessions();
+
+    void endSession(String id);
 }

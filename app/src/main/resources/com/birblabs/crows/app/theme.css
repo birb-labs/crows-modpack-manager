@@ -57,3 +57,17 @@
 .button.link:focused { -fx-border-color: -c-amber-hover; }
 .label.badge { -fx-background-color: -c-teal; -fx-background-radius: 2; -fx-text-fill: -c-ink; -fx-font-size: 12px; -fx-padding: 0 6; }
 .notice.error { -fx-border-color: transparent transparent transparent #df6277; }
+
+.panel { -fx-spacing: 10; -fx-padding: 0 0 13 0; }
+.label.avatar { -fx-background-color: -c-teal; -fx-background-radius: 3; -fx-text-fill: -c-ink; -fx-font-family: "Barlow SemiBold"; -fx-alignment: center; }
+.button.danger { -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 15px; -fx-background-color: transparent; -fx-background-radius: 3; -fx-border-color: #df6277; -fx-border-radius: 3; -fx-text-fill: #df6277; -fx-padding: 9 18; }
+.button.danger:hover, .button.danger:focused { -fx-background-color: -c-bg; }
+.combo-box { -fx-background-color: -c-bg; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 3 4; }
+.combo-box:focused { -fx-border-color: -c-amber; }
+.combo-box .list-cell, .combo-box .arrow-button { -fx-background-color: transparent; -fx-text-fill: -c-text; }
+.combo-box .arrow { -fx-background-color: -c-muted; }
+.combo-box-popup .list-view { -fx-background-color: -c-panel; -fx-border-color: -c-line; }
+.combo-box-popup .list-cell { -fx-background-color: -c-panel; -fx-text-fill: -c-text; -fx-padding: 5 10; }
+.combo-box-popup .list-cell:hover, .combo-box-popup .list-cell:selected { -fx-background-color: -c-teal; -fx-text-fill: -c-ink; }
+.text-area .content { -fx-background-color: -c-bg; }
+.text-area { -fx-padding: 0; }

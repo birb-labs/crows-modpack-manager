@@ -9,8 +9,10 @@ import com.birblabs.crows.account.Session;
 import com.birblabs.crows.account.SessionInfo;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 
 public record AccountState(Session session, URI server, boolean waitingBrowser, URI loginUrl, boolean busy, String messageKey,
         Friends friends, List<Person> results, PersonProfile viewing, AdminUsers users, String createdLink,
-        ApiClient.TotpSetup totp, List<String> recoveryCodes, List<SessionInfo> sessions, String openPanel) {
+        ApiClient.TotpSetup totp, List<String> recoveryCodes, List<SessionInfo> sessions, String openPanel,
+        Map<String, byte[]> photos) {
 }

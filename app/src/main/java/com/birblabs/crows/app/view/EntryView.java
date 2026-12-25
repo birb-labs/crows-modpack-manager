@@ -3,9 +3,6 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.account.Session;
 import javafx.geometry.Pos;
 import javafx.scene.control.TextField;
-import javafx.scene.image.ImageView;
-import javafx.scene.input.Clipboard;
-import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
@@ -57,11 +54,7 @@ final class EntryView extends VBox {
         var address = new TextField(url);
         address.setId("login-url");
         address.setEditable(false);
-        var copy = Ui.button("copy-url", state.upper("entry.copy"), "ghost", false, () -> {
-            var content = new ClipboardContent();
-            content.putString(url);
-            Clipboard.getSystemClipboard().setContent(content);
-        });
+        var copy = Ui.button("copy-url", state.upper("entry.copy"), "ghost", false, () -> Ui.copy(url));
         var cancel = Ui.button("cancel-sign-in", state.upper("entry.cancel"), "ghost", false, actions::cancelSignIn);
         var buttons = new HBox(8, copy, cancel);
         buttons.setAlignment(Pos.CENTER);

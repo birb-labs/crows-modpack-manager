@@ -1,22 +1,33 @@
 package com.birblabs.crows.app;
 
+import com.birblabs.crows.account.Account;
 import com.birblabs.crows.account.AccountService;
 import com.birblabs.crows.account.AdminUsers;
 import com.birblabs.crows.account.ApiClient;
 import com.birblabs.crows.account.ApiException;
+import com.birblabs.crows.account.Avatars;
 import com.birblabs.crows.account.Friends;
+import com.birblabs.crows.account.Kdf;
 import com.birblabs.crows.account.LoopbackLogin;
 import com.birblabs.crows.account.OfflineException;
 import com.birblabs.crows.account.Person;
 import com.birblabs.crows.account.PersonProfile;
+import com.birblabs.crows.account.ProfileField;
 import com.birblabs.crows.account.Session;
 import com.birblabs.crows.account.SessionInfo;
+import com.birblabs.crows.account.Visibility;
 import com.birblabs.crows.app.view.AccountActions;
 import com.birblabs.crows.app.view.AccountState;
+import com.birblabs.crows.app.view.Tab;
 import java.net.URI;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -27,7 +38,9 @@ public final class AccountController implements AccountActions {
     private final Executor background;
     private final Consumer<Runnable> ui;
     private final Consumer<URI> openBrowser;
+    private final Drafts drafts;
     private final Runnable onChange;
+    private final Map<String, byte[]> photos = new HashMap<>();
 
     private Session session = new Session.SignedOut(Session.Reason.NONE);
     private URI server;
@@ -45,18 +58,20 @@ public final class AccountController implements AccountActions {
     private String openPanel;
 
     public AccountController(AccountService service, Executor background, Consumer<Runnable> ui, Consumer<URI> openBrowser,
-            Runnable onChange) {
+            Drafts drafts, Runnable onChange) {
         this.service = service;
         this.background = background;
         this.ui = ui;
         this.openBrowser = openBrowser;
+        this.drafts = drafts;
         this.onChange = onChange;
         this.server = service.server();
     }
 
     public AccountState state() {
         return new AccountState(session, server, login != null, login == null ? null : login.url(), pending > 0, messageKey,
-                friends, results, viewing, users, createdLink, totp, recoveryCodes, sessions, openPanel);
+                friends, results, viewing, users, createdLink, totp, recoveryCodes, sessions, openPanel,
+                Map.copyOf(photos));
     }
 
     public void start() {
@@ -124,15 +139,259 @@ public final class AccountController implements AccountActions {
 
     @Override
     public void openPanel(String panel) {
-        openPanel = panel.equals(openPanel) ? null : panel;
+        var next = panel.equals(openPanel) ? null : panel;
+        forgetPanel();
+        openPanel = next;
         messageKey = null;
+        onChange.run();
+        if ("sessions".equals(next)) {
+            loadSessions();
+        } else if ("passkeys".equals(next)) {
+            reload();
+        }
+    }
+
+    public void opened(Tab tab) {
+        forgetPanel();
+        messageKey = null;
+        onChange.run();
+        if (tab == Tab.PROFILE) {
+            reload();
+        }
+    }
+
+    @Override
+    public void reload() {
+        run(() -> {
+            var fresh = service.refresh();
+            byte[] photo = null;
+            if (fresh instanceof Session.SignedIn(var account, var offline) && !offline && account.avatarVersion() != null) {
+                photo = service.api().avatar(account.id()).orElse(null);
+            }
+            return new Reloaded(fresh, photo);
+        }, this::reloaded);
+    }
+
+    @Override
+    public void saveProfile() {
+        var account = account();
+        var profile = account.profile();
+        var current = Map.of(
+                ProfileField.BIO, profile.bio(), ProfileField.GENDER, profile.gender(),
+                ProfileField.PRONOUNS, profile.pronouns(), ProfileField.PHONE, profile.phone(),
+                ProfileField.FIRST_NAME, profile.firstName(), ProfileField.MIDDLE_NAME, profile.middleName(),
+                ProfileField.LAST_NAME, profile.lastName(), ProfileField.COUNTRY, profile.country(),
+                ProfileField.STATE, profile.state());
+        var changes = new LinkedHashMap<String, String>();
+        for (var field : ProfileField.values()) {
+            var saved = current.get(field);
+            if (saved == null) {
+                continue;
+            }
+            var typed = drafts.get("profile." + field.key(), saved).strip();
+            if (!typed.equals(saved)) {
+                changes.put(field.key(), typed);
+            }
+        }
+        if (!changes.isEmpty()) {
+            change(() -> service.api().updateProfile(changes, Map.of()), () -> {
+                for (var field : ProfileField.values()) {
+                    drafts.clear("profile." + field.key());
+                }
+            });
+        }
+    }
+
+    @Override
+    public void setVisibility(ProfileField field, Visibility level) {
+        change(() -> service.api().updateProfile(Map.of(), Map.of(field, level)), () -> {});
+    }
+
+    @Override
+    public void chooseAvatar(Path image) {
+        change(() -> service.api().putAvatar(Avatars.prepare(image)), this::reload);
+    }
+
+    @Override
+    public void removeAvatar() {
+        var id = account().id();
+        change(() -> service.api().deleteAvatar(), () -> photos.remove(id));
+    }
+
+    @Override
+    public void changeUsername() {
+        var username = drafts.get("username.new").strip();
+        sensitive("username.password", key -> service.api().changeUsername(key, username), "username.new");
+    }
+
+    @Override
+    public void changeEmail() {
+        var email = drafts.get("email.new").strip();
+        sensitive("email.password", key -> service.api().changeEmail(key, email), "email.new");
+    }
+
+    @Override
+    public void changePassword() {
+        var password = drafts.get("password.new");
+        if (password.length() < 8 || password.length() > 128) {
+            refuse("error.invalid_password");
+        } else if (!password.equals(drafts.get("password.confirm"))) {
+            refuse("error.password_mismatch");
+        } else {
+            sensitive("password.current", key -> {
+                var salt = Kdf.newSalt();
+                service.api().changePassword(key, Kdf.derive(password, salt, Kdf.ITERATIONS), salt);
+            }, "password.new", "password.confirm");
+        }
+    }
+
+    @Override
+    public void deleteAccount() {
+        var password = drafts.get("delete.password");
+        var kdf = account().kdf();
+        if (password.isEmpty()) {
+            refuse("error.wrong_password");
+            return;
+        }
+        run(() -> {
+            service.api().deleteAccount(Kdf.derive(password, kdf.salt(), kdf.iterations()));
+            return service.signOut();
+        }, changed -> {
+            drafts.clear("delete.password");
+            show(changed);
+        });
+    }
+
+    @Override
+    public void startTotp() {
+        withKey("mfa.password", key -> service.api().totpSetup(key), setup -> {
+            drafts.clear("mfa.password");
+            totp = setup;
+        });
+    }
+
+    @Override
+    public void confirmTotp() {
+        var code = drafts.get("totp.code").replaceAll("\\s", "");
+        run(() -> {
+            var codes = service.api().totpEnable(code);
+            return new Enabled(codes, service.refresh());
+        }, enabled -> {
+            drafts.clear("totp.code");
+            totp = null;
+            show(enabled.session());
+            recoveryCodes = enabled.codes();
+        });
+    }
+
+    @Override
+    public void disableTotp() {
+        sensitive("mfa.password", key -> service.api().totpDisable(key));
+    }
+
+    @Override
+    public void newRecoveryCodes() {
+        withKey("mfa.password", key -> new Enabled(service.api().newRecoveryCodes(key), service.refresh()), enabled -> {
+            drafts.clear("mfa.password");
+            show(enabled.session());
+            recoveryCodes = enabled.codes();
+        });
+    }
+
+    @Override
+    public void addPasskey() {
+        withKey("passkeys.password", key -> service.api().passkeyLink(key), url -> {
+            drafts.clear("passkeys.password");
+            openBrowser.accept(url);
+        });
+    }
+
+    @Override
+    public void removePasskey(String id) {
+        withKey("passkeys.password", key -> {
+            service.api().deletePasskey(id, key);
+            return service.refresh();
+        }, changed -> {
+            drafts.clear("passkeys.password");
+            show(changed);
+        });
+    }
+
+    @Override
+    public void loadSessions() {
+        run(() -> service.api().sessions(), loaded -> sessions = loaded);
+    }
+
+    @Override
+    public void endSession(String id) {
+        run(() -> {
+            service.api().endSession(id);
+            return service.api().sessions();
+        }, loaded -> sessions = loaded);
+    }
+
+    private record Reloaded(Session session, byte[] photo) {}
+
+    private record Enabled(List<String> codes, Session session) {}
+
+    private void reloaded(Reloaded reloaded) {
+        show(reloaded.session());
+        if (reloaded.session() instanceof Session.SignedIn(var account, var offline) && !offline) {
+            if (reloaded.photo() == null) {
+                photos.remove(account.id());
+            } else {
+                photos.put(account.id(), reloaded.photo());
+            }
+        }
+    }
+
+    private Account account() {
+        return ((Session.SignedIn) session).account();
+    }
+
+    private void refuse(String key) {
+        messageKey = key;
         onChange.run();
     }
 
-    public void dismiss() {
+    private void change(Runnable request, Runnable done) {
+        run(() -> {
+            request.run();
+            return service.refresh();
+        }, changed -> {
+            show(changed);
+            done.run();
+        });
+    }
+
+    private <T> void withKey(String passwordDraft, Function<String, T> request, Consumer<T> done) {
+        var password = drafts.get(passwordDraft);
+        var kdf = account().kdf();
+        if (password.isEmpty()) {
+            refuse("error.wrong_password");
+            return;
+        }
+        run(() -> request.apply(Kdf.derive(password, kdf.salt(), kdf.iterations())), done);
+    }
+
+    private void sensitive(String passwordDraft, Consumer<String> request, String... otherDrafts) {
+        withKey(passwordDraft, key -> {
+            request.accept(key);
+            return service.refresh();
+        }, changed -> {
+            drafts.clear(passwordDraft);
+            drafts.clear(otherDrafts);
+            openPanel = null;
+            show(changed);
+        });
+    }
+
+    private void forgetPanel() {
+        drafts.clear("username.password", "email.password", "password.current", "password.new", "password.confirm",
+                "delete.password", "mfa.password", "totp.code", "passkeys.password");
         openPanel = null;
-        messageKey = null;
-        onChange.run();
+        totp = null;
+        recoveryCodes = List.of();
     }
 
     <T> void run(Supplier<T> task, Consumer<T> done) {
@@ -204,6 +463,7 @@ public final class AccountController implements AccountActions {
             recoveryCodes = List.of();
             sessions = List.of();
             openPanel = null;
+            photos.clear();
         }
     }
 }

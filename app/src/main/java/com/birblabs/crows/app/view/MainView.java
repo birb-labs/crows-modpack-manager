@@ -30,17 +30,18 @@ public final class MainView extends BorderPane {
             return;
         }
         setTop(new VBox(header(state, actions, account), strip()));
-        var page = page(state, actions, account);
-        page.getStyleClass().add("card");
-        page.setMaxWidth(720);
-        page.setMaxHeight(Region.USE_PREF_SIZE);
+        var content = new VBox(16);
+        content.setMaxHeight(Region.USE_PREF_SIZE);
         if (state.account().messageKey() != null) {
-            page.getChildren().add(0, Ui.notice(Ui.message(state), "error"));
+            content.getChildren().add(Ui.notice(Ui.message(state), "error"));
         }
-        var centered = new StackPane(page);
+        content.getChildren().add(page(state, actions, account, content));
+        var centered = new StackPane(content);
         centered.getStyleClass().add("page");
         centered.setAlignment(Pos.TOP_CENTER);
-        setCenter(scroll(centered));
+        var scroll = scroll(centered);
+        scroll.setId("content");
+        setCenter(scroll);
         setBottom(footer);
     }
 
@@ -57,12 +58,36 @@ public final class MainView extends BorderPane {
         return scroll;
     }
 
-    private static VBox page(ViewState state, ViewActions actions, AccountActions account) {
+    private static Region page(ViewState state, ViewActions actions, AccountActions account, VBox content) {
+        content.setMaxWidth(720);
         return switch (state.tab()) {
-            case HOME -> new HomePage(state, actions);
-            case SETTINGS -> new SettingsPage(state, actions, account);
-            case FRIENDS, PROFILE, USERS -> new VBox(Ui.label(state.upper(key(state.tab())), "heading"));
+            case HOME -> card(new HomePage(state, actions));
+            case SETTINGS -> card(new SettingsPage(state, actions, account));
+            case PROFILE -> {
+                content.setMaxWidth(1100);
+                if (state.account().session() instanceof Session.SignedIn(var signed, var offline) && offline) {
+                    content.getChildren().add(Ui.notice(state.messages().get("profile.offline"), "error"));
+                }
+                yield columns(card(new ProfilePage(state, account)), card(new SecurityCard(state, account)));
+            }
+            case FRIENDS, USERS -> card(new VBox(Ui.label(state.upper(key(state.tab())), "heading")));
         };
+    }
+
+    private static VBox card(VBox card) {
+        card.getStyleClass().add("card");
+        return card;
+    }
+
+    private static HBox columns(VBox left, VBox right) {
+        for (var column : List.of(left, right)) {
+            column.setPrefWidth(1);
+            column.setMaxHeight(Region.USE_PREF_SIZE);
+            HBox.setHgrow(column, Priority.ALWAYS);
+        }
+        var columns = new HBox(16, left, right);
+        columns.setFillHeight(false);
+        return columns;
     }
 
     private static String key(Tab tab) {

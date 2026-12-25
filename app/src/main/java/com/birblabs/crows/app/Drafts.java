@@ -11,6 +11,10 @@ public final class Drafts {
         return values.getOrDefault(id, "");
     }
 
+    public String get(String id, String fallback) {
+        return values.getOrDefault(id, fallback);
+    }
+
     public void set(String id, String value) {
         values.put(id, value);
     }
