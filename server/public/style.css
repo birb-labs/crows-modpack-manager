@@ -25,6 +25,7 @@ button.ghost { background: transparent; color: var(--text); border-color: var(--
 button:disabled { opacity: .5; cursor: wait; }
 a { color: var(--text); }
 pre { background: var(--bar); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; font-size: 15px; user-select: all; }
+#codes { display: flex; flex-direction: column; gap: 10px; }
 .error { border-left: 3px solid #df6277; background: var(--bar); padding: 10px 12px; text-align: left; }
 .prism { display: flex; height: 4px; }
 .prism svg { flex: 1; height: 100%; }
