@@ -1,0 +1,21 @@
+filename = 'abandoned_structures-1.0.0.jar'
+name = 'Abandoned Structures (by berezka)'
+side = 'both'
+x-prismlauncher-loaders = [ 'forge' ]
+x-prismlauncher-mc-versions = [ '1.20.1' ]
+x-prismlauncher-release-type = 'release'
+x-prismlauncher-version-number = '1.0.0'
+
+[download]
+hash = 'c7e5b91727120b3da6f86319320e4371bb07359024c75556a68efe4e70f50ffc9c23141be192d4f093ece32a250be9e2a6e6e5cbb199411f2aeec833dd367367'
+hash-format = 'sha512'
+mode = 'url'
+url = 'https://cdn.modrinth.com/data/uMDTnQAn/versions/E1fmxObW/abandoned_structures-1.0.0.jar'
+
+[update.modrinth]
+mod-id = 'uMDTnQAn'
+version = 'E1fmxObW'
+
+[[x-prismlauncher-dependencies]]
+addonId = 'hOq8z2B6'
+type = 'REQUIRED'
