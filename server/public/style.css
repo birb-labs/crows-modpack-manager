@@ -1,0 +1,30 @@
+@font-face { font-family: Barlow; font-weight: 400; src: url(/vendor/Barlow-Regular.ttf); }
+@font-face { font-family: Barlow; font-weight: 600; src: url(/vendor/Barlow-SemiBold.ttf); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; src: url(/vendor/BarlowCondensed-ExtraBold.ttf); }
+
+:root { color-scheme: dark; --bg: #1b1b1b; --bar: #141414; --line: #3a3a3a; --text: #ececeb; --muted: #a8a5a5; --amber: #ffb100; --ink: #141414; }
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; --bg: #ececeb; --bar: #ffffff; --line: #d6d2d2; --text: #232323; --muted: #505050; }
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body { display: flex; flex-direction: column; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.5 Barlow, system-ui, sans-serif; }
+main { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: min(320px, 100% - 40px); margin: 0 auto; padding: 34px 0; text-align: center; }
+img { align-self: center; width: 88px; height: 88px; }
+h1, h2, button { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
+h1 { font-size: 24px; }
+h2 { font-size: 20px; }
+form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+label { display: flex; flex-direction: column; gap: 4px; }
+small { color: var(--muted); }
+input { font: inherit; color: var(--text); background: var(--bar); border: 1px solid var(--line); border-radius: 3px; padding: 9px 12px; }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+button { border: 1px solid var(--amber); border-radius: 3px; padding: 9px 18px; font-size: 15px; background: var(--amber); color: var(--ink); cursor: pointer; }
+button.ghost { background: transparent; color: var(--text); border-color: var(--line); }
+button:disabled { opacity: .5; cursor: wait; }
+a { color: var(--text); }
+.error { border-left: 3px solid #df6277; background: var(--bar); padding: 10px 12px; text-align: left; }
+.prism { display: flex; height: 4px; }
+.prism svg { flex: 1; height: 100%; }
+footer { padding: 10px 20px; background: var(--bar); color: var(--muted); font-size: 13px; text-align: right; }

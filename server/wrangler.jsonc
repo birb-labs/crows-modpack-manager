@@ -4,6 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "build": { "command": "node scripts/vendor.mjs", "cwd": ".", "watch_dir": "src" },
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "d1_databases": [
     { "binding": "DB", "database_name": "crows", "database_id": "4cac5f4e-0331-45be-a65f-aeb3bfe72b3a", "migrations_dir": "migrations" }

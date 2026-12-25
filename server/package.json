@@ -6,7 +6,7 @@
   "packageManager": "pnpm@12.25.1",
   "scripts": {
     "dev": "wrangler dev",
-    "test": "vitest run",
+    "test": "node scripts/vendor.mjs && node --test test-node/*.test.mjs && vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

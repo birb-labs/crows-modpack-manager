@@ -10,6 +10,7 @@ import { profile } from './routes/profile';
 import { token } from './routes/token';
 import { webLogin } from './routes/web-login';
 import type { AppEnv } from './types';
+import { pages } from './pages';
 import { ApiError } from './util';
 
 const app = new Hono<AppEnv>();
@@ -26,6 +27,7 @@ app.route('/web', webLinks);
 app.route('/api', admin);
 app.route('/api', profile);
 app.route('/api', friends);
+app.route('/', pages);
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((error, c) => {
   if (error instanceof ApiError) return c.json({ error: error.code }, error.status);
