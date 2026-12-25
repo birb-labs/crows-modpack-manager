@@ -11,8 +11,17 @@ public record Settings(Language language, Theme theme, Channel channel, boolean 
     }
 
     public static Settings load(Path file, Locale locale) {
+        return load(file, defaults(locale));
+    }
+
+    public static Settings load(Path file, Locale locale, Version running) {
+        var plain = defaults(locale);
+        return load(file, new Settings(plain.language, plain.theme, running.channel(), plain.autoUpdate,
+                plain.notifications));
+    }
+
+    private static Settings load(Path file, Settings fallback) {
         var stored = PropertiesFile.read(file);
-        var fallback = defaults(locale);
         return new Settings(
                 Language.fromTag(stored.getProperty("language")).orElse(fallback.language),
                 Arrays.stream(Theme.values())

@@ -80,8 +80,8 @@ public final class CrowsApp extends Application implements ViewActions {
     @Override
     public void start(Stage stage) {
         dirs = DataDirs.current();
-        settings = Settings.load(dirs.settings(), Locale.getDefault());
         running = Version.parse(System.getProperty(Protocol.VERSION, "0.0.0"));
+        settings = Settings.load(dirs.settings(), Locale.getDefault(), running);
         var fetcher = new HttpFetcher(Duration.ofSeconds(5), Duration.ofSeconds(30));
         var key = Keys.embedded();
         var base = URI.create(System.getenv().getOrDefault(Protocol.CHANNEL_BASE_VARIABLE, Protocol.CHANNEL_BASE));

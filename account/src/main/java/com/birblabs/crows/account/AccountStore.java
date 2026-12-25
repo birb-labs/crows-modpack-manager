@@ -9,8 +9,10 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.stream.Stream;
 
 public final class AccountStore {
     public record Stored(String token, Account account) {}
@@ -44,11 +46,16 @@ public final class AccountStore {
         try {
             var saved = GSON.fromJson(Files.readString(session), Saved.class);
             var usable = saved != null && saved.token() != null && server().equals(saved.server())
-                    && saved.account() != null && saved.account().role() != null && saved.account().username() != null;
+                    && complete(saved.account());
             return usable ? Optional.of(new Stored(saved.token(), saved.account())) : Optional.empty();
         } catch (IOException | RuntimeException e) {
             return Optional.empty();
         }
+    }
+
+    private static boolean complete(Account account) {
+        return account != null && Stream.of(account.id(), account.username(), account.email(), account.role(),
+                account.passkeys(), account.profile(), account.visibility(), account.kdf()).allMatch(Objects::nonNull);
     }
 
     public void save(Stored stored) {

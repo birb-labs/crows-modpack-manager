@@ -83,8 +83,12 @@ public final class AccountController implements AccountActions {
             background.execute(() -> {
                 try {
                     var fresh = service.refresh();
+                    var outdated = service.outdated();
                     ui.accept(() -> {
                         show(fresh);
+                        if (outdated) {
+                            messageKey = "error.update_required";
+                        }
                         onChange.run();
                     });
                 } catch (RuntimeException e) {
@@ -552,7 +556,7 @@ public final class AccountController implements AccountActions {
             try {
                 var value = task.get();
                 finish(() -> done.accept(value));
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 finish(() -> fail(e));
             }
         });
@@ -566,7 +570,7 @@ public final class AccountController implements AccountActions {
         });
     }
 
-    private void fail(RuntimeException error) {
+    private void fail(Throwable error) {
         switch (error) {
             case ApiException e when e.status() == 401 && e.code().equals("unauthorized") -> adopt(service::expire);
             case ApiException e -> {

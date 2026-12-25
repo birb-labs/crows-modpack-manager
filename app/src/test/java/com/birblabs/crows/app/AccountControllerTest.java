@@ -548,4 +548,25 @@ class AccountControllerTest {
 
         assertEquals("https://home.example.com", drafts.get("server.address"));
     }
+
+    @Test
+    void warnsAtStartThatTheServerNeedsANewerProgram() {
+        server.json("/api/info", 200, "{\"name\":\"Home\",\"api\":2,\"registrationOpen\":false}");
+
+        signedIn();
+
+        assertEquals("error.update_required", controller.state().messageKey());
+        assertTrue(controller.state().session() instanceof Session.SignedIn);
+    }
+
+    @Test
+    void doesNotStayBusyWhenAnActionBreaks() {
+        controller.run(() -> {
+            throw new StackOverflowError();
+        }, value -> {});
+        drain();
+
+        assertFalse(controller.state().busy());
+        assertEquals("error.server_error", controller.state().messageKey());
+    }
 }

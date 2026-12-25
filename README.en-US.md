@@ -70,7 +70,7 @@ downloaded version applies on the next start, and if it fails to open the progra
 previous one. Packages are signed and verified before they run.
 
 While there is no stable version, the first installation uses the latest beta or alpha.
-The default channel is Stable: switch to Alpha to receive the next alphas.
+Until you choose one, the channel is that of the installed version: an alpha keeps receiving alphas.
 
 ## Where data is stored
 

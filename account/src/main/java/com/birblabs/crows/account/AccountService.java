@@ -51,7 +51,11 @@ public final class AccountService {
     }
 
     public synchronized Session signIn(String code, String verifier) {
-        var login = clients.apply(store.server(), () -> null).exchange(code, verifier, device());
+        var client = clients.apply(store.server(), () -> null);
+        if (newer(client)) {
+            throw new ApiException(200, "update_required");
+        }
+        var login = client.exchange(code, verifier, device());
         store.save(new AccountStore.Stored(login.token(), login.account()));
         store.setGuest(false);
         return new Session.SignedIn(login.account(), false);
@@ -91,6 +95,18 @@ public final class AccountService {
         var session = signOut();
         store.setServer(server);
         return session;
+    }
+
+    public boolean outdated() {
+        return newer(clients.apply(store.server(), () -> null));
+    }
+
+    private static boolean newer(ApiClient client) {
+        try {
+            return client.info().api() > ApiClient.API;
+        } catch (ApiException | OfflineException e) {
+            return false;
+        }
     }
 
     private static String device() {

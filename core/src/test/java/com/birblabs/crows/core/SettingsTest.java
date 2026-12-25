@@ -47,4 +47,16 @@ class SettingsTest {
         settings.save(file);
         assertEquals(settings, Settings.load(file, PORTUGUESE));
     }
+
+    @Test
+    void followsTheChannelOfTheInstalledVersionUntilOneIsChosen() throws IOException {
+        var alpha = Version.parse("0.2.0-alpha.1");
+        var missing = dir.resolve("missing");
+
+        assertEquals(Channel.ALPHA, Settings.load(missing, PORTUGUESE, alpha).channel());
+        assertEquals(Channel.BETA, Settings.load(missing, PORTUGUESE, Version.parse("1.0.0-beta.2")).channel());
+        assertEquals(Channel.STABLE, Settings.load(missing, PORTUGUESE, Version.parse("1.0.0")).channel());
+        assertEquals(Channel.ALPHA, Settings.load(write("theme=DARK"), PORTUGUESE, alpha).channel());
+        assertEquals(Channel.STABLE, Settings.load(write("channel=stable"), PORTUGUESE, alpha).channel());
+    }
 }

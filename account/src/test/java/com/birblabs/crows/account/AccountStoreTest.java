@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystems;
@@ -74,5 +75,20 @@ class AccountStoreTest {
         assertEquals(URI.create("https://other.example"), new AccountStore(dir).server());
         Files.writeString(dir.resolve("account.properties"), "server=http://evil.example");
         assertEquals(ServerAddress.DEFAULT, new AccountStore(dir).server());
+    }
+
+    @Test
+    void treatsAnIncompleteAccountAsSignedOut() throws IOException {
+        var store = new AccountStore(dir);
+        store.save(new AccountStore.Stored("token", ACCOUNT));
+        var complete = Files.readString(dir.resolve("account.json"));
+
+        for (var field : new String[] {"id", "username", "email", "role", "passkeys", "profile", "visibility", "kdf"}) {
+            var json = JsonParser.parseString(complete).getAsJsonObject();
+            json.getAsJsonObject("account").remove(field);
+            Files.writeString(dir.resolve("account.json"), json.toString());
+
+            assertEquals(Optional.empty(), store.load(), field);
+        }
     }
 }

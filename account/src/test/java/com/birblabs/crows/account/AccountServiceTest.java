@@ -160,4 +160,27 @@ class AccountServiceTest {
         assertEquals(new Session.SignedIn(AccountStoreTest.ACCOUNT, true), service.refresh());
         assertTrue(store.load().isPresent());
     }
+
+    @Test
+    void refusesToSignInToANewerServer() {
+        server.json("/api/info", 200, INFO.replace("\"api\":1", "\"api\":2"));
+
+        var error = assertThrows(ApiException.class, () -> service.signIn("code", "verifier"));
+
+        assertEquals("update_required", error.code());
+        assertEquals("/api/info", server.last().path());
+        assertTrue(store.load().isEmpty());
+    }
+
+    @Test
+    void tellsWhenTheServerIsNewerThanTheProgram() {
+        server.json("/api/info", 200, INFO);
+        assertFalse(service.outdated());
+
+        server.json("/api/info", 200, INFO.replace("\"api\":1", "\"api\":2"));
+        assertTrue(service.outdated());
+
+        server.close();
+        assertFalse(service.outdated());
+    }
 }
