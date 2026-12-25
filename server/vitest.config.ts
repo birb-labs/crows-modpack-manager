@@ -6,7 +6,7 @@ export default defineConfig(async () => ({
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
-        bindings: { TEST_MIGRATIONS: await readD1Migrations(`${import.meta.dirname}/migrations`), PEPPER: 'test-pepper' },
+        bindings: { TEST_MIGRATIONS: await readD1Migrations(`${import.meta.dirname}/migrations`), PEPPER: 'test-pepper', SITE_ORIGIN: 'https://crows.birblabs.com' },
       },
     }),
   ],
