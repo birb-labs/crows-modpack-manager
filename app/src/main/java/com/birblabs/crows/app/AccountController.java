@@ -13,6 +13,7 @@ import com.birblabs.crows.account.OfflineException;
 import com.birblabs.crows.account.Person;
 import com.birblabs.crows.account.PersonProfile;
 import com.birblabs.crows.account.ProfileField;
+import com.birblabs.crows.account.Role;
 import com.birblabs.crows.account.Session;
 import com.birblabs.crows.account.SessionInfo;
 import com.birblabs.crows.account.Visibility;
@@ -24,6 +25,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -48,7 +50,7 @@ public final class AccountController implements AccountActions {
     private int pending;
     private String messageKey;
     private Friends friends;
-    private List<Person> results = List.of();
+    private List<Person> results;
     private PersonProfile viewing;
     private AdminUsers users;
     private String createdLink;
@@ -154,9 +156,15 @@ public final class AccountController implements AccountActions {
     public void opened(Tab tab) {
         forgetPanel();
         messageKey = null;
+        results = null;
+        viewing = null;
+        createdLink = null;
         onChange.run();
-        if (tab == Tab.PROFILE) {
-            reload();
+        switch (tab) {
+            case PROFILE -> reload();
+            case FRIENDS -> loadFriends();
+            case USERS -> loadUsers();
+            case HOME, SETTINGS -> {}
         }
     }
 
@@ -330,7 +338,142 @@ public final class AccountController implements AccountActions {
         }, loaded -> sessions = loaded);
     }
 
+    @Override
+    public void loadFriends() {
+        run(() -> service.api().friends(), loaded -> friends = loaded);
+    }
+
+    @Override
+    public void search() {
+        var query = drafts.get("friends.search").strip();
+        if (query.length() < 3) {
+            refuse("error.invalid_query");
+        } else {
+            run(() -> service.api().search(query), found -> results = found);
+        }
+    }
+
+    @Override
+    public void addFriend(String id) {
+        friendship(id, () -> service.api().addFriend(id));
+    }
+
+    @Override
+    public void removeFriend(String id) {
+        friendship(id, () -> service.api().removeFriend(id));
+    }
+
+    @Override
+    public void viewPerson(String id) {
+        if (viewing != null && viewing.person().id().equals(id)) {
+            viewing = null;
+            messageKey = null;
+            onChange.run();
+        } else {
+            run(() -> visit(id), this::show);
+        }
+    }
+
+    @Override
+    public void loadUsers() {
+        run(() -> service.api().adminUsers(), loaded -> users = loaded);
+    }
+
+    @Override
+    public void createUser() {
+        var username = drafts.get("users.username").strip();
+        var email = drafts.get("users.email").strip();
+        var chosen = drafts.get("users.role", Role.MEMBER.key());
+        var role = Role.valueOf(chosen.toUpperCase(Locale.ROOT));
+        createdLink = null;
+        run(() -> {
+            var link = service.api().createUser(username, email, role);
+            return new Created(link, service.api().adminUsers());
+        }, created -> {
+            drafts.clear("users.username", "users.email", "users.role");
+            createdLink = created.link();
+            users = created.users();
+        });
+    }
+
+    @Override
+    public void setRole(String id, Role role) {
+        administer(() -> service.api().updateUser(id, role, null));
+    }
+
+    @Override
+    public void setDisabled(String id, boolean disabled) {
+        administer(() -> service.api().updateUser(id, null, disabled));
+    }
+
+    @Override
+    public void deleteUser(String id) {
+        administer(() -> service.api().deleteUser(id));
+    }
+
+    @Override
+    public void resetMfa(String id) {
+        administer(() -> service.api().resetMfa(id));
+    }
+
+    @Override
+    public void userLink(String id) {
+        createdLink = null;
+        run(() -> service.api().userLink(id).link(), link -> createdLink = link);
+    }
+
+    @Override
+    public void setRegistration(boolean open) {
+        administer(() -> service.api().setRegistration(open));
+    }
+
     private record Reloaded(Session session, byte[] photo) {}
+
+    private record Visit(PersonProfile profile, byte[] photo) {}
+
+    private record Social(Session session, Friends friends, Visit visit) {}
+
+    private record Created(String link, AdminUsers users) {}
+
+    private Visit visit(String id) {
+        var profile = service.api().person(id);
+        var photo = profile.person().avatarVersion() == null ? null : service.api().avatar(id).orElse(null);
+        return new Visit(profile, photo);
+    }
+
+    private void show(Visit visit) {
+        viewing = visit.profile();
+        var id = viewing.person().id();
+        if (visit.photo() == null) {
+            photos.remove(id);
+        } else {
+            photos.put(id, visit.photo());
+        }
+    }
+
+    private void friendship(String id, Runnable request) {
+        var open = viewing != null && viewing.person().id().equals(id);
+        run(() -> {
+            request.run();
+            return new Social(service.refresh(), service.api().friends(), open ? visit(id) : null);
+        }, social -> {
+            show(social.session());
+            friends = social.friends();
+            if (social.visit() != null) {
+                show(social.visit());
+            }
+        });
+    }
+
+    private void administer(Runnable request) {
+        run(() -> {
+            request.run();
+            return service.api().adminUsers();
+        }, loaded -> {
+            users = loaded;
+            openPanel = null;
+        });
+    }
 
     private record Enabled(List<String> codes, Session session) {}
 
@@ -419,7 +562,12 @@ public final class AccountController implements AccountActions {
     private void fail(RuntimeException error) {
         switch (error) {
             case ApiException e when e.status() == 401 && e.code().equals("unauthorized") -> show(service.expire());
-            case ApiException e -> messageKey = "error." + e.code();
+            case ApiException e -> {
+                messageKey = "error." + e.code();
+                if (e.code().equals("forbidden")) {
+                    refreshRole();
+                }
+            }
             case OfflineException e -> messageKey = "error.offline";
             case IllegalArgumentException e when e.getMessage() != null && CODE.matcher(e.getMessage()).matches() ->
                     messageKey = "error." + e.getMessage();
@@ -428,6 +576,17 @@ public final class AccountController implements AccountActions {
                 messageKey = "error.server_error";
             }
         }
+    }
+
+    // unlike reload(), keeps the message that explains why the page changed
+    private void refreshRole() {
+        background.execute(() -> {
+            var fresh = service.refresh();
+            ui.accept(() -> {
+                show(fresh);
+                onChange.run();
+            });
+        });
     }
 
     private void answered(LoopbackLogin from, String code, Throwable error) {
@@ -455,7 +614,7 @@ public final class AccountController implements AccountActions {
         session = changed;
         if (!(changed instanceof Session.SignedIn)) {
             friends = null;
-            results = List.of();
+            results = null;
             viewing = null;
             users = null;
             createdLink = null;
@@ -464,6 +623,9 @@ public final class AccountController implements AccountActions {
             sessions = List.of();
             openPanel = null;
             photos.clear();
+        } else if (!((Session.SignedIn) changed).account().role().managesUsers()) {
+            users = null;
+            createdLink = null;
         }
     }
 }

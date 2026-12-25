@@ -1,6 +1,7 @@
 package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.account.ProfileField;
+import com.birblabs.crows.account.Role;
 import com.birblabs.crows.account.Visibility;
 import java.nio.file.Path;
 
@@ -50,4 +51,30 @@ public interface AccountActions {
     void loadSessions();
 
     void endSession(String id);
+
+    void loadFriends();
+
+    void search();
+
+    void addFriend(String id);
+
+    void removeFriend(String id);
+
+    void viewPerson(String id);
+
+    void loadUsers();
+
+    void createUser();
+
+    void setRole(String id, Role role);
+
+    void setDisabled(String id, boolean disabled);
+
+    void deleteUser(String id);
+
+    void userLink(String id);
+
+    void resetMfa(String id);
+
+    void setRegistration(boolean open);
 }

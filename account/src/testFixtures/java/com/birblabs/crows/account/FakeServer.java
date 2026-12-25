@@ -47,7 +47,8 @@ public final class FakeServer implements AutoCloseable {
                     exchange.getRequestHeaders().getFirst("Authorization"),
                     exchange.getRequestHeaders().getFirst("Content-Type"),
                     exchange.getRequestBody().readAllBytes()));
-            var reply = replies.getOrDefault(path, new Reply(204, "text/plain", new byte[0]));
+            var reply = replies.getOrDefault(exchange.getRequestMethod() + " " + path,
+                    replies.getOrDefault(path, new Reply(204, "text/plain", new byte[0])));
             exchange.getResponseHeaders().add("Content-Type", reply.contentType());
             exchange.sendResponseHeaders(reply.status(), reply.body().length == 0 ? -1 : reply.body().length);
             exchange.getResponseBody().write(reply.body());
@@ -62,6 +63,10 @@ public final class FakeServer implements AutoCloseable {
 
     public void json(String path, int status, String body) {
         replies.put(path, new Reply(status, "application/json", body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    public void json(String method, String path, int status, String body) {
+        json(method + " " + path, status, body);
     }
 
     public void reply(String path, int status, String contentType, byte[] body) {

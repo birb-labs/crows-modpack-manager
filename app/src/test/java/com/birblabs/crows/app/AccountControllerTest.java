@@ -11,7 +11,9 @@ import com.birblabs.crows.account.AccountService;
 import com.birblabs.crows.account.AccountStore;
 import com.birblabs.crows.account.ApiClient;
 import com.birblabs.crows.account.FakeServer;
+import com.birblabs.crows.account.Role;
 import com.birblabs.crows.account.Session;
+import com.birblabs.crows.app.view.Tab;
 import com.google.gson.Gson;
 import java.io.IOException;
 import java.net.URI;
@@ -325,5 +327,161 @@ class AccountControllerTest {
 
         assertEquals("error.wrong_password", controller.state().messageKey());
         assertNull(sent("/api/me/totp/disable"));
+    }
+
+    private static final String BRUNO = "{\"id\":\"u2\",\"username\":\"bruno\",\"role\":\"editor\",\"avatarVersion\":null}";
+
+    private static String friends(String friends, String incoming) {
+        return "{\"friends\":[" + friends + "],\"incoming\":[" + incoming + "],\"outgoing\":[]}";
+    }
+
+    private static String users(boolean open) {
+        return "{\"users\":[{\"id\":\"u2\",\"username\":\"bruno\",\"email\":\"b@example.com\",\"role\":\"editor\","
+                + "\"disabled\":false,\"pending\":false,\"lastLoginAt\":null}],\"registrationOpen\":" + open + "}";
+    }
+
+    private boolean requested(String method, String path) {
+        return server.requests.stream().anyMatch(request -> request.method().equals(method) && request.path().equals(path));
+    }
+
+    @Test
+    void selectingFriendsOrUsersLoadsIt() {
+        signedIn();
+        server.json("/api/friends", 200, friends(BRUNO, ""));
+        server.json("/api/admin/users", 200, users(true));
+
+        controller.opened(Tab.FRIENDS);
+        drain();
+        controller.opened(Tab.USERS);
+        drain();
+
+        assertEquals("bruno", controller.state().friends().friends().getFirst().username());
+        assertEquals("bruno", controller.state().users().users().getFirst().username());
+        assertTrue(controller.state().users().registrationOpen());
+    }
+
+    @Test
+    void searchesOnlyWithThreeLettersOrMore() {
+        signedIn();
+        server.json("/api/users/search?q=bru", 200, "[" + BRUNO + "]");
+        drafts.set("friends.search", " br ");
+        controller.search();
+        drain();
+
+        assertEquals("error.invalid_query", controller.state().messageKey());
+        assertNull(controller.state().results());
+        assertFalse(server.requests.stream().anyMatch(request -> request.path().startsWith("/api/users/search")));
+
+        drafts.set("friends.search", "bru");
+        controller.search();
+        drain();
+
+        assertEquals("bruno", controller.state().results().getFirst().username());
+    }
+
+    @Test
+    void friendActionsReloadTheListsAndTheBadge() {
+        signedIn();
+        server.json("/api/me", 200, FakeServer.ACCOUNT.replace("\"pendingRequests\":2", "\"pendingRequests\":0"));
+        server.json("/api/friends", 200, friends(BRUNO, ""));
+
+        controller.addFriend("u2");
+        drain();
+
+        assertTrue(requested("POST", "/api/friends/u2"));
+        assertEquals("bruno", controller.state().friends().friends().getFirst().username());
+        assertEquals(0, ((Session.SignedIn) controller.state().session()).account().pendingRequests());
+
+        server.json("/api/friends", 200, friends("", ""));
+        controller.removeFriend("u2");
+        drain();
+
+        assertTrue(requested("DELETE", "/api/friends/u2"));
+        assertEquals(List.of(), controller.state().friends().friends());
+    }
+
+    @Test
+    void opensAndClosesAPersonsProfile() {
+        signedIn();
+        server.json("/api/users/u2", 200, "{\"person\":" + BRUNO.replace("null", "\"v1\"")
+                + ",\"profile\":{\"bio\":\"hi\",\"gender\":\"\",\"pronouns\":\"\",\"phone\":\"\",\"firstName\":\"\","
+                + "\"middleName\":\"\",\"lastName\":\"\",\"country\":\"\",\"state\":\"\"}}");
+        server.reply("/api/users/u2/avatar", 200, "image/png", new byte[] {1, 2, 3});
+
+        controller.viewPerson("u2");
+        drain();
+
+        assertEquals("hi", controller.state().viewing().profile().bio());
+        assertEquals(3, controller.state().photos().get("u2").length);
+
+        controller.viewPerson("u2");
+        drain();
+
+        assertNull(controller.state().viewing());
+    }
+
+    @Test
+    void showsTheLinkOfANewOrRecoveredUser() {
+        signedIn();
+        server.json("GET", "/api/admin/users", 200, users(false));
+        server.json("POST", "/api/admin/users", 201, "{\"id\":\"u3\",\"link\":\"https://x/invite#a\"}");
+        server.json("/api/admin/users/u2/link", 200, "{\"link\":\"https://x/reset#b\",\"kind\":\"reset\"}");
+        drafts.set("users.username", " carla ");
+        drafts.set("users.email", "carla@example.com");
+
+        controller.createUser();
+        drain();
+
+        assertEquals("https://x/invite#a", controller.state().createdLink());
+        assertEquals("", drafts.get("users.username"));
+        var body = server.requests.stream().filter(request -> request.method().equals("POST")).reduce((a, b) -> b)
+                .orElseThrow().text();
+        assertEquals("{\"username\":\"carla\",\"email\":\"carla@example.com\",\"role\":\"member\"}", body);
+
+        controller.userLink("u2");
+        drain();
+        assertEquals("https://x/reset#b", controller.state().createdLink());
+
+        controller.opened(Tab.HOME);
+        assertNull(controller.state().createdLink());
+    }
+
+    @Test
+    void changesUsersAndReloadsTheList() {
+        signedIn();
+        server.json("/api/admin/users", 200, users(false));
+        server.json("PATCH", "/api/admin/users/u2", 204, "");
+        controller.openPanel("role-u2");
+
+        controller.setRole("u2", Role.ADMIN);
+        drain();
+
+        assertEquals("{\"role\":\"admin\"}", sent("/api/admin/users/u2"));
+        assertNull(controller.state().openPanel());
+
+        controller.setDisabled("u2", true);
+        controller.resetMfa("u2");
+        controller.deleteUser("u2");
+        controller.setRegistration(true);
+        drain();
+
+        assertTrue(requested("POST", "/api/admin/users/u2/reset-mfa"));
+        assertTrue(requested("DELETE", "/api/admin/users/u2"));
+        assertTrue(requested("PUT", "/api/admin/settings"));
+        assertNull(controller.state().messageKey());
+    }
+
+    @Test
+    void leavesTheUsersTabWhenTheRoleWasLost() {
+        signedIn();
+        server.json("/api/admin/users", 403, "{\"error\":\"forbidden\"}");
+        server.json("/api/me", 200, FakeServer.ACCOUNT.replace("\"role\":\"admin\"", "\"role\":\"member\""));
+
+        controller.opened(Tab.USERS);
+        drain();
+
+        assertFalse(Tab.visible(controller.state().session()).contains(Tab.USERS));
+        assertEquals("error.forbidden", controller.state().messageKey());
+        assertFalse(controller.state().busy());
     }
 }

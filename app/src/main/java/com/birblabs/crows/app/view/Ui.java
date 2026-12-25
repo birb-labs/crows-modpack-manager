@@ -47,6 +47,18 @@ final class Ui {
         return button;
     }
 
+    static Button confirmed(String id, String text, String confirm, String style, boolean busy, Runnable action) {
+        var button = button(id, text, style, busy, action);
+        button.setOnAction(event -> {
+            if (button.getText().equals(confirm)) {
+                action.run();
+            } else {
+                button.setText(confirm);
+            }
+        });
+        return button;
+    }
+
     static TextField field(String id, Drafts drafts, String prompt) {
         return bind(new TextField(), id, drafts, prompt);
     }
