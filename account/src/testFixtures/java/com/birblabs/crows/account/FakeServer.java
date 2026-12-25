@@ -20,7 +20,8 @@ public final class FakeServer implements AutoCloseable {
              "visibility":{"avatar":"all","firstName":"friends","somethingNew":"all"},
              "pendingRequests":2,"avatarVersion":null,"kdf":{"salt":"AAECAwQFBgcICQoLDA0ODw","iterations":600000},
              "addedLater":{"x":1}}""";
-    public record Request(String method, String path, String authorization, String contentType, byte[] body) {
+    public record Request(String method, String path, String authorization, String contentType, byte[] body,
+            String userAgent) {
         public String text() {
             return new String(body, StandardCharsets.UTF_8);
         }
@@ -46,9 +47,11 @@ public final class FakeServer implements AutoCloseable {
                     path,
                     exchange.getRequestHeaders().getFirst("Authorization"),
                     exchange.getRequestHeaders().getFirst("Content-Type"),
-                    exchange.getRequestBody().readAllBytes()));
+                    exchange.getRequestBody().readAllBytes(),
+                    exchange.getRequestHeaders().getFirst("User-Agent")));
             var reply = replies.getOrDefault(exchange.getRequestMethod() + " " + path,
-                    replies.getOrDefault(path, new Reply(204, "text/plain", new byte[0])));
+                    replies.getOrDefault(path,
+                            replies.getOrDefault(target.getRawPath(), new Reply(204, "text/plain", new byte[0]))));
             exchange.getResponseHeaders().add("Content-Type", reply.contentType());
             exchange.sendResponseHeaders(reply.status(), reply.body().length == 0 ? -1 : reply.body().length);
             exchange.getResponseBody().write(reply.body());

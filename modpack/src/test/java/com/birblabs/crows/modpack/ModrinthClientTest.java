@@ -1,0 +1,188 @@
+package com.birblabs.crows.modpack;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.birblabs.crows.account.FakeServer;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ModrinthClientTest {
+    static final String VERSION = """
+            {"id":"v2","project_id":"p1","name":"Two","version_number":"2.0","version_type":"beta",
+             "date_published":"2026-02-01T00:00:00Z","changelog":"new","loaders":["forge"],"game_versions":["1.20.1"],
+             "dependencies":[{"project_id":"dep","version_id":null,"dependency_type":"required"}],
+             "files":[{"url":"https://cdn.modrinth.com/a-sources.jar","filename":"a-sources.jar","primary":false,"size":1,
+                       "hashes":{"sha512":"00"}},
+                      {"url":"https://cdn.modrinth.com/a.jar","filename":"a.jar","primary":true,"size":2,
+                       "hashes":{"sha512":"ab"}}]}""";
+
+    private final FakeServer server = new FakeServer();
+    private final ModrinthClient client = new ModrinthClient(server.uri(), "tests/1.0");
+
+    @TempDir
+    Path dir;
+
+    @AfterEach
+    void stop() {
+        server.close();
+    }
+
+    private String decoded() {
+        return URLDecoder.decode(server.last().path(), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void searchesForTheInstanceVersionAndLoader() {
+        server.json("/search", 200, """
+                {"hits":[{"project_id":"p1","slug":"iris","title":"Iris","author":"coder","description":"shaders",
+                          "icon_url":"https://cdn.modrinth.com/i.webp","downloads":7,"follows":3}]}""");
+
+        var found = client.search(new SearchQuery("iris shaders", ContentKind.MOD, "1.20.1", Optional.of(Loader.FORGE), 20));
+
+        assertEquals("p1", found.getFirst().id());
+        assertEquals("coder", found.getFirst().author());
+        assertEquals(7, found.getFirst().downloads());
+        var path = decoded();
+        assertTrue(path.contains("facets=[[\"project_type:mod\"],[\"versions:1.20.1\"],[\"categories:forge\"]]"), path);
+        assertTrue(path.contains("query=iris shaders") && path.contains("offset=20") && path.contains("limit=20"), path);
+    }
+
+    @Test
+    void searchesPacksWithoutALoaderAndQuiltAlsoAcceptsFabric() {
+        server.json("/search", 200, "{\"hits\":[]}");
+
+        client.search(new SearchQuery("", ContentKind.RESOURCE_PACK, "1.20.1", Optional.of(Loader.FORGE), 0));
+        assertTrue(decoded().contains("facets=[[\"project_type:resourcepack\"],[\"versions:1.20.1\"]]"), decoded());
+
+        client.search(new SearchQuery("", ContentKind.MOD, "1.20.1", Optional.of(Loader.QUILT), 0));
+        assertTrue(decoded().contains("[\"categories:quilt\",\"categories:fabric\"]"), decoded());
+
+        assertEquals(List.of("quilt", "fabric"), ModrinthClient.loaderIds(ContentKind.MOD, Optional.of(Loader.QUILT)));
+        assertEquals(List.of("minecraft"), ModrinthClient.loaderIds(ContentKind.RESOURCE_PACK, Optional.empty()));
+        assertEquals(List.of("iris", "optifine", "canvas", "vanilla"),
+                ModrinthClient.loaderIds(ContentKind.SHADER, Optional.of(Loader.FORGE)));
+    }
+
+    @Test
+    void readsAProjectWithItsAuthorAndAVersionList() {
+        server.json("/project/p1", 200, """
+                {"id":"p1","slug":"iris","title":"Iris","description":"short","body":"# long","icon_url":null,
+                 "downloads":9,"followers":4,"license":{"id":"LGPL-3.0"},"categories":["optimization"],
+                 "gallery":[{"url":"https://cdn.modrinth.com/g.png","ordering":0}],"source_url":"https://example.org/src",
+                 "discord_url":null,"updated":"2026-01-01T00:00:00Z"}""");
+        server.json("/project/p1/members", 200, "[{\"role\":\"Member\",\"user\":{\"username\":\"b\"}},{\"role\":\"Owner\",\"user\":{\"username\":\"a\"}}]");
+        server.json("/project/p1/version", 200, "[" + VERSION + "]");
+
+        var project = client.project("p1");
+
+        assertEquals("a", project.author());
+        assertEquals("LGPL-3.0", project.license());
+        assertEquals(List.of("https://cdn.modrinth.com/g.png"), project.gallery());
+        assertEquals("https://example.org/src", project.links().get("source"));
+        assertEquals(1, project.links().size());
+        assertEquals("", project.iconUrl());
+
+        var version = client.versions("p1", List.of("forge"), Optional.of("1.20.1")).getFirst();
+
+        assertTrue(decoded().contains("loaders=[\"forge\"]") && decoded().contains("game_versions=[\"1.20.1\"]"), decoded());
+        assertEquals("a.jar", version.file().filename());
+        assertEquals("ab", version.file().sha512());
+        assertEquals("dep", version.dependencies().getFirst().projectId());
+        assertEquals("beta", version.type());
+    }
+
+    @Test
+    void identifiesItselfAndAsksForTheLatestCompatibleVersions() {
+        server.json("/version_files/update", 200, "{\"abc\":" + VERSION + "}");
+
+        var latest = client.latest(List.of("abc"), List.of("forge"), "1.20.1", List.of("release"));
+
+        assertEquals("v2", latest.get("abc").id());
+        assertEquals("tests/1.0", server.last().userAgent());
+        assertEquals("{\"hashes\":[\"abc\"],\"algorithm\":\"sha512\",\"loaders\":[\"forge\"],"
+                + "\"game_versions\":[\"1.20.1\"],\"version_types\":[\"release\"]}", server.last().text());
+    }
+
+    @Test
+    void asksNothingAboutNothing() {
+        assertTrue(client.byHashes(List.of()).isEmpty());
+        assertTrue(client.projects(List.of()).isEmpty());
+        assertTrue(client.latest(List.of(), List.of("forge"), "1.20.1", List.of("release")).isEmpty());
+        assertTrue(server.requests.isEmpty());
+    }
+
+    private static String sha512(byte[] content) throws NoSuchAlgorithmException {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(content));
+    }
+
+    @Test
+    void savesADownloadThatMatchesItsSum() throws Exception {
+        var content = "jar".getBytes();
+        server.reply("/files/a.jar", 200, "application/java-archive", content);
+        var target = dir.resolve("a.jar");
+
+        client.download(new FileRef(server.uri() + "/files/a.jar", "a.jar", sha512(content), 3), target);
+
+        assertEquals("jar", Files.readString(target));
+    }
+
+    @Test
+    void refusesAWrongSum() throws IOException {
+        server.reply("/files/a.jar", 200, "application/java-archive", "other".getBytes());
+
+        var error = assertThrows(ModrinthException.class,
+                () -> client.download(new FileRef(server.uri() + "/files/a.jar", "a.jar", "ab", 3), dir.resolve("a.jar")));
+
+        assertEquals("bad_download", error.code());
+        try (var left = Files.list(dir)) {
+            assertEquals(0, left.count());
+        }
+    }
+
+    @Test
+    void refusesPlainHttpOutsideThisMachine() {
+        for (var url : new String[] {"http://example.com/a.jar", "file:///etc/passwd", "not a url"}) {
+            var error = assertThrows(ModrinthException.class,
+                    () -> client.download(new FileRef(url, "a.jar", "ab", 1), dir.resolve("a.jar")), url);
+
+            assertEquals("bad_download", error.code());
+        }
+    }
+
+    @Test
+    void turnsOddRepliesIntoServerErrors() {
+        server.reply("/project/p1/version", 200, "text/html", "<html></html>".getBytes());
+        assertEquals("server_error", assertThrows(ModrinthException.class,
+                () -> client.versions("p1", List.of(), Optional.empty())).code());
+
+        server.json("/search", 500, "{}");
+        assertEquals("server_error", assertThrows(ModrinthException.class,
+                () -> client.search(new SearchQuery("", ContentKind.MOD, "1.20.1", Optional.empty(), 0))).code());
+
+        server.json("/version/v1", 200, "{\"id\":\"v1\"}");
+        assertEquals("server_error", assertThrows(ModrinthException.class, () -> client.version("v1")).code());
+    }
+
+    @Test
+    void reportsNoNetworkAsOffline() {
+        var closed = new ModrinthClient(URI.create("http://127.0.0.1:9"), "tests/1.0");
+
+        assertEquals("offline", assertThrows(ModrinthException.class, () -> closed.version("v1")).code());
+        assertFalse(server.requests.size() > 0);
+    }
+}
