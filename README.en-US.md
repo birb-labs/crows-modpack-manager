@@ -6,8 +6,9 @@ A Birb Labs program that runs as the pre-launch command of a
 [Prism Launcher](https://prismlauncher.org) instance to create, manage and share modpacks. Minecraft
 is never started: closing or killing the program aborts the launch.
 
-**Status:** alpha releases. So far it has the foundation: automatic updates, channels, themes and
-languages. Modpack creation, accounts and servers come in later phases.
+**Status:** alpha releases. It has the foundation (automatic updates, channels, themes and
+languages) and accounts (sign-in, profile, friends and user management). Modpack creation and servers
+come in later phases.
 
 ## Requirements
 
@@ -24,6 +25,37 @@ languages. Modpack creation, accounts and servers come in later phases.
 
 If Prism reports that the launch failed after you close the program, that is expected: it is how the
 game is kept from starting.
+
+## Accounts
+
+On the first start you can **sign in** or **continue as a guest**. A guest uses Home and Settings;
+profile, friends and users need an account.
+
+Signing in happens in the browser: the password, the two-step code and the passkey never go through
+the program. After the first sign-in the program keeps opening without internet.
+
+On the Birb Labs server accounts are created by an administrator, who sends an invite link.
+The password needs 8 to 128 characters and is transformed on your computer before it is sent.
+
+| Role | Can |
+| --- | --- |
+| Root | everything; there is only one and it cannot be deleted |
+| Admin | create and manage users |
+| Editor | use their own account; in later phases, edit the modpacks they are granted |
+| Member | use their own account and modpacks |
+
+In **Profile** you choose who sees each piece of information (everyone, friends or only you), change
+your username, e-mail and password, turn on two-step verification, register passkeys, end sessions
+and delete the account. To other people your username and role are always visible; only
+administrators see the e-mail.
+
+Forgot the password, or lost both the authenticator app and the recovery codes? Ask an administrator
+for a new link.
+
+### Your own server
+
+In **Settings > Server** you can point the program at another server. To host your own, see
+[server/README.en-US.md](server/README.en-US.md).
 
 ## Channels and updates
 
@@ -50,6 +82,9 @@ With Prism installed through Flatpak on Linux, the folder is
 
 The log is in `logs/crows.log`. The `CROWS_HOME` variable changes the folder.
 
+The account is kept in `account.json` (with the access token, readable only by your user on Linux)
+and `account.properties`. Signing out erases the token.
+
 ## Building
 
 Requires a JDK 21.
@@ -59,6 +94,8 @@ Requires a JDK 21.
 ./gradlew releaseAssets instanceZip
 CROWS_HOME=/tmp/crows-dev ./gradlew :app:run
 ```
+
+The server is in `server`: `pnpm install && pnpm test`.
 
 Distribution files are written to `build/dist`.
 

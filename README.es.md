@@ -6,8 +6,9 @@ Programa de Birb Labs que se ejecuta como comando de pre-lanzamiento de una inst
 [Prism Launcher](https://prismlauncher.org) para crear, gestionar y compartir modpacks. Minecraft
 nunca se abre: cerrar o finalizar el programa interrumpe el lanzamiento.
 
-**Estado:** versiones alfa. Por ahora está la base: actualización automática, canales, temas e
-idiomas. La creación de modpacks, las cuentas y los servidores llegan en las próximas fases.
+**Estado:** versiones alfa. Ya está la base (actualización automática, canales, temas e idiomas) y
+las cuentas (inicio de sesión, perfil, amigos y administración de usuarios). La creación de modpacks
+y los servidores llegan en las próximas fases.
 
 ## Requisitos
 
@@ -24,6 +25,37 @@ idiomas. La creación de modpacks, las cuentas y los servidores llegan en las pr
 
 Si Prism avisa que el lanzamiento falló después de cerrar el programa, es lo esperado: así se impide
 que el juego se abra.
+
+## Cuentas
+
+En el primer arranque puede **iniciar sesión** o **continuar como invitado**. El invitado usa Inicio
+y Configuración; perfil, amigos y usuarios requieren una cuenta.
+
+El inicio de sesión ocurre en el navegador: la contraseña, el código de dos pasos y la passkey nunca
+pasan por el programa. Después del primer inicio de sesión el programa sigue abriendo sin internet.
+
+En el servidor de Birb Labs las cuentas las crea un administrador, que envía un enlace de invitación.
+La contraseña necesita de 8 a 128 caracteres y se transforma en su equipo antes de enviarse.
+
+| Rol | Puede |
+| --- | --- |
+| Root | todo; es único y no se puede eliminar |
+| Admin | crear y administrar usuarios |
+| Editor | usar su propia cuenta; en las próximas fases, editar los modpacks autorizados |
+| Miembro | usar su propia cuenta y sus propios modpacks |
+
+En **Perfil** se elige quién ve cada dato (todos, amigos o solo usted), se cambia el nombre de
+usuario, el correo y la contraseña, se activa la verificación en dos pasos, se registran passkeys, se
+cierran sesiones y se elimina la cuenta. Para las demás personas el nombre de usuario y el rol son
+siempre visibles; el correo solo lo ven los administradores.
+
+¿Olvidó la contraseña, o perdió la aplicación de códigos y los códigos de recuperación? Pida un
+enlace nuevo a un administrador.
+
+### Servidor propio
+
+En **Configuración > Servidor** se puede apuntar el programa a otro servidor. Para alojar el suyo, vea
+[server/README.es.md](server/README.es.md).
 
 ## Canales y actualizaciones
 
@@ -50,6 +82,9 @@ Con Prism instalado por Flatpak en Linux, la carpeta es
 
 El registro está en `logs/crows.log`. La variable `CROWS_HOME` cambia la carpeta.
 
+La cuenta se guarda en `account.json` (con el token de acceso, legible solo por su usuario en Linux)
+y `account.properties`. Cerrar la sesión borra el token.
+
 ## Cómo compilar
 
 Necesita un JDK 21.
@@ -59,6 +94,8 @@ Necesita un JDK 21.
 ./gradlew releaseAssets instanceZip
 CROWS_HOME=/tmp/crows-dev ./gradlew :app:run
 ```
+
+El servidor está en `server`: `pnpm install && pnpm test`.
 
 Los archivos de distribución quedan en `build/dist`.
 
