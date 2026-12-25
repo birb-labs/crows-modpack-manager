@@ -1,0 +1,4 @@
+Accounts: sign in through the browser or continue as a guest
+Profile, photo, visibility and friends
+Two-step verification and passkeys
+User management for root and admins

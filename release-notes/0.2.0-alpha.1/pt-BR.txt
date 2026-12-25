@@ -1,0 +1,4 @@
+Contas: entre pelo navegador ou continue como convidado
+Perfil, foto, visibilidade e amigos
+Verificação em duas etapas e passkeys
+Administração de usuários para root e admins

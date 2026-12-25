@@ -1,0 +1,4 @@
+Cuentas: inicie sesión en el navegador o continúe como invitado
+Perfil, foto, visibilidad y amigos
+Verificación en dos pasos y passkeys
+Administración de usuarios para root y admins
