@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     }
 }
 
-include("core", "starter", "app", "release")
+include("core", "starter", "account", "app", "release")

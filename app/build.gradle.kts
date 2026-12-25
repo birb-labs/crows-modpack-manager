@@ -17,6 +17,7 @@ configurations.testImplementation { extendsFrom(hostJavafx) }
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":account"))
 }
 
 tasks.jar {
