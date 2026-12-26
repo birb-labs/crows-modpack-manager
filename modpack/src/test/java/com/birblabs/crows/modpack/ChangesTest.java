@@ -74,10 +74,10 @@ class ChangesTest {
     private InstallPlan.Item item(InstallPlan.Action action, String slug, String filename, Installed current) {
         var content = ("content of " + filename).getBytes(StandardCharsets.UTF_8);
         server.reply("/files/" + slug, 200, "application/java-archive", content);
-        var version = new ProjectVersion(slug + "2", slug, slug, "2", "release", "2026-01-02T00:00:00Z", "",
+        var version = new ProjectVersion(ModRecord.Source.MODRINTH, slug + "2", slug, slug, "2", "release", "2026-01-02T00:00:00Z", "",
                 List.of("forge"), List.of("1.20.1"), List.of(),
-                new FileRef(server.uri() + "/files/" + slug, filename, sha512(content), content.length));
-        var project = new Project(slug, slug, slug, "", "", "", "", 0, 0, "", List.of(), List.of(), Map.of(), "",
+                new FileRef(server.uri() + "/files/" + slug, filename, "sha512", sha512(content), content.length));
+        var project = new Project(ModRecord.Source.MODRINTH, slug, slug, slug, "", "", "", "", 0, 0, "", List.of(), List.of(), Map.of(), "",
                 "both");
         return new InstallPlan.Item(action, project, version, Optional.ofNullable(current));
     }
@@ -231,7 +231,7 @@ class ChangesTest {
         var bare = installed("b.jar");
         var found = item(InstallPlan.Action.INSTALL, "b", "b.jar", null);
         var identified = new Installed(bare.file(), true, false,
-                Optional.of(ModRecord.modrinth(found.project(), found.version(), "b.jar")), Optional.empty());
+                Optional.of(ModRecord.of(found.project(), found.version(), "b.jar")), Optional.empty());
         var before = snapshot();
 
         apply(new Change.Toggle(identified, false));
@@ -368,7 +368,7 @@ class ChangesTest {
         record("a", "a.jar", "modrinth");
         file("mods/b.jar", "b");
         var bare = installed("b.jar");
-        var found = ModRecord.modrinth(item(InstallPlan.Action.INSTALL, "b", "b.jar", null).project(),
+        var found = ModRecord.of(item(InstallPlan.Action.INSTALL, "b", "b.jar", null).project(),
                 item(InstallPlan.Action.INSTALL, "b", "b.jar", null).version(), "b.jar");
 
         changes.lock(instance, ContentKind.MOD, installed("a"), true);
@@ -493,5 +493,46 @@ class ChangesTest {
         changes.undo(instance);
 
         assertEquals(before, snapshot());
+    }
+
+    private InstallPlan.Item fromCurseForge(String filename, String sum) throws IOException {
+        var content = ("content of " + filename).getBytes(StandardCharsets.UTF_8);
+        server.reply("/files/cf", 200, "application/java-archive", content);
+        var right = Sums.of(Files.write(dir.resolve("expected"), content), "sha1");
+        var version = new ProjectVersion(ModRecord.Source.CURSEFORGE, "20", "1", filename, filename, "release",
+                "2026-01-02T00:00:00Z", "", List.of("forge"), List.of("1.20.1"), List.of(),
+                new FileRef(server.uri() + "/files/cf", filename, "sha1", sum == null ? right : sum, content.length));
+        var project = new Project(ModRecord.Source.CURSEFORGE, "1", "cf-mod", "cf-mod", "", "", "", "", 0, 0, "",
+                List.of(), List.of(), Map.of(), "", "");
+        return new InstallPlan.Item(InstallPlan.Action.INSTALL, project, version, Optional.empty());
+    }
+
+    @Test
+    void verifiesASha1Download() throws IOException {
+        apply(new Change.Put(fromCurseForge("cf.jar", null)));
+
+        assertEquals(List.of("mods/.index/cf-mod.pw.toml", "mods/cf.jar"), List.copyOf(snapshot().keySet()));
+        assertEquals(ModRecord.Source.CURSEFORGE, installed("cf-mod").record().orElseThrow().source());
+    }
+
+    @Test
+    void refusesAWrongSha1() throws IOException {
+        var wrong = fromCurseForge("cf.jar", "0".repeat(40));
+
+        var error = assertThrows(ModrinthException.class, () -> apply(new Change.Put(wrong)));
+
+        assertEquals("bad_download", error.code());
+        assertEquals(List.of(), List.copyOf(snapshot().keySet()));
+    }
+
+    @Test
+    void refusesAModThatCameMeanwhileFromCurseForge() throws IOException {
+        var item = fromCurseForge("cf.jar", null);
+        file("mods/other.jar", "other");
+        record("other", "other.jar", "curseforge");
+
+        var error = assertThrows(ModrinthException.class, () -> apply(new Change.Put(item)));
+
+        assertEquals("changed_outside", error.code());
     }
 }

@@ -31,7 +31,8 @@ public final class ModRecord {
         this.slug = slug;
     }
 
-    public static ModRecord modrinth(Project project, ProjectVersion version, String filename) {
+    public static ModRecord of(Project project, ProjectVersion version, String filename) {
+        var curseForge = version.source() == Source.CURSEFORGE;
         var config = TomlFormat.newConfig();
         config.set(List.of("filename"), filename);
         config.set(List.of("name"), project.title());
@@ -41,7 +42,8 @@ public final class ModRecord {
                 .toList());
         config.set(List.of("x-prismlauncher-mc-versions"), version.gameVersions());
         config.set(List.of("x-prismlauncher-release-type"), version.type());
-        config.set(List.of("x-prismlauncher-version-number"), version.number());
+        // Prism numbers a CurseForge file by its name.
+        config.set(List.of("x-prismlauncher-version-number"), curseForge ? filename : version.number());
         config.set(List.of("x-prismlauncher-dependencies"), version.dependencies().stream()
                 .filter(dependency -> dependency.projectId() != null)
                 .map(dependency -> {
@@ -52,13 +54,26 @@ public final class ModRecord {
                 })
                 .toList());
         config.set(List.of(LOCK), false);
-        config.set(List.of("download", "mode"), "url");
-        config.set(List.of("download", "url"), version.file().url());
-        config.set(List.of("download", "hash-format"), "sha512");
-        config.set(List.of("download", "hash"), version.file().sha512());
-        config.set(List.of("update", "modrinth", "mod-id"), version.projectId());
-        config.set(List.of("update", "modrinth", "version"), version.id());
+        config.set(List.of("download", "mode"), curseForge ? "metadata:curseforge" : "url");
+        config.set(List.of("download", "url"), curseForge ? "" : version.file().url());
+        config.set(List.of("download", "hash-format"), version.file().hashFormat());
+        config.set(List.of("download", "hash"), version.file().hash());
+        if (curseForge) {
+            config.set(List.of("update", "curseforge", "file-id"), number(version.id()));
+            config.set(List.of("update", "curseforge", "project-id"), number(version.projectId()));
+        } else {
+            config.set(List.of("update", "modrinth", "mod-id"), version.projectId());
+            config.set(List.of("update", "modrinth", "version"), version.id());
+        }
         return new ModRecord(config, project.slug());
+    }
+
+    private static long number(String id) {
+        try {
+            return Long.parseLong(id);
+        } catch (NumberFormatException e) {
+            throw new ModrinthException("server_error", e);
+        }
     }
 
     /** Name of the record file, without its extension. */
@@ -111,6 +126,10 @@ public final class ModRecord {
         return source() == Source.CURSEFORGE
                 ? text("update", "curseforge", "file-id")
                 : text("update", "modrinth", "version");
+    }
+
+    public ProjectRef ref() {
+        return new ProjectRef(source(), projectId());
     }
 
     public boolean locked() {

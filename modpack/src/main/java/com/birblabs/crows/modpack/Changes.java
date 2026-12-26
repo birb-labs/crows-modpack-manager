@@ -158,7 +158,7 @@ public final class Changes {
                 case Change.Put(var item) -> {
                     if (item.current().isPresent()) {
                         unchanged(folder, item.current().get());
-                    } else if (holds(folder, item.project().id())) {
+                    } else if (holds(folder, item.project().ref())) {
                         throw new ModrinthException("changed_outside");
                     }
                 }
@@ -176,7 +176,7 @@ public final class Changes {
         }
     }
 
-    private static boolean holds(Path folder, String projectId) throws IOException {
+    private static boolean holds(Path folder, ProjectRef project) throws IOException {
         var index = folder.resolve(".index");
         if (!Files.isDirectory(index)) {
             return false;
@@ -184,8 +184,7 @@ public final class Changes {
         try (var files = Files.list(index)) {
             return files.filter(file -> file.getFileName().toString().endsWith(RECORD))
                     .flatMap(file -> ModRecord.read(file).stream())
-                    .filter(record -> record.source() == ModRecord.Source.MODRINTH
-                            && record.projectId().equals(projectId))
+                    .filter(record -> record.ref().equals(project))
                     .anyMatch(record -> Files.exists(folder.resolve(record.filename()))
                             || Files.exists(folder.resolve(record.filename() + Installed.DISABLED)));
         }
@@ -224,7 +223,7 @@ public final class Changes {
     private void put(Map<Path, Path> target, Path folder, InstallPlan.Item item, Path staging) throws IOException {
         var name = SafeName.check(item.version().file().filename());
         var slug = SafeName.check(item.project().slug());
-        var record = ModRecord.modrinth(item.project(), item.version(), name);
+        var record = ModRecord.of(item.project(), item.version(), name);
         var enabled = item.current().map(Installed::enabled).orElse(true);
         if (item.current().isPresent()) {
             item.current().get().record().ifPresent(old -> record.setLocked(old.locked()));

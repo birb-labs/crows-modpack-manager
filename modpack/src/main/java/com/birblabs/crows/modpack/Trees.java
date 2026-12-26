@@ -58,7 +58,7 @@ final class Trees {
             return "link:" + Files.readSymbolicLink(root);
         }
         if (!Files.isDirectory(root)) {
-            return ModrinthClient.sha512(root);
+            return Sums.of(root, "sha512");
         }
         try {
             var digest = MessageDigest.getInstance("SHA-512");

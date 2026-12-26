@@ -17,12 +17,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,7 +91,7 @@ public final class ModrinthClient {
         Hits found = get("/search?query=" + encode(query.text()) + "&facets=" + encode(GSON.toJson(facets))
                 + "&offset=" + query.offset() + "&limit=" + PAGE, Hits.class);
         return required(found.hits()).stream()
-                .map(hit -> new Project(required(hit.projectId()), required(hit.slug()), required(hit.title()),
+                .map(hit -> new Project(ModRecord.Source.MODRINTH, required(hit.projectId()), required(hit.slug()), required(hit.title()),
                         text(hit.author()), text(hit.description()), "", text(hit.iconUrl()), hit.downloads(),
                         hit.follows(), "", list(hit.categories()), List.of(), Map.of(), text(hit.updated()),
                         side(hit.client(), hit.server())))
@@ -190,7 +187,7 @@ public final class ModrinthClient {
             if (response.statusCode() != 200) {
                 throw Web.refused(response.statusCode());
             }
-            if (!sha512(temporary).equalsIgnoreCase(file.sha512())) {
+            if (!Sums.of(temporary, file.hashFormat()).equalsIgnoreCase(file.hash())) {
                 throw new ModrinthException("bad_download");
             }
             AtomicFiles.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
@@ -211,19 +208,6 @@ public final class ModrinthClient {
             case RESOURCE_PACK -> List.of("minecraft");
             case SHADER -> List.of("iris", "optifine", "canvas", "vanilla");
         };
-    }
-
-    public static String sha512(Path file) throws IOException {
-        try (var input = Files.newInputStream(file)) {
-            var digest = MessageDigest.getInstance("SHA-512");
-            var buffer = new byte[1 << 16];
-            for (int read; (read = input.read(buffer)) > 0; ) {
-                digest.update(buffer, 0, read);
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static URI trusted(String url) {
@@ -266,7 +250,8 @@ public final class ModrinthClient {
         var gallery = list(detail.gallery()).stream()
                 .sorted(Comparator.comparingInt(Image::ordering))
                 .map(Image::url).filter(Objects::nonNull).toList();
-        return new Project(required(detail.id()), required(detail.slug()), required(detail.title()), author,
+        return new Project(ModRecord.Source.MODRINTH, required(detail.id()), required(detail.slug()),
+                required(detail.title()), author,
                 text(detail.description()), text(detail.body()), text(detail.iconUrl()), detail.downloads(),
                 detail.followers(), detail.license() == null ? "" : text(detail.license().id()),
                 list(detail.categories()), gallery, links, text(detail.updated()),
@@ -288,10 +273,12 @@ public final class ModrinthClient {
         var dependencies = list(raw.dependencies()).stream()
                 .map(entry -> new ProjectVersion.Dependency(entry.projectId(), entry.versionId(), text(entry.type())))
                 .toList();
-        return new ProjectVersion(required(raw.id()), required(raw.projectId()), text(raw.name()),
+        return new ProjectVersion(ModRecord.Source.MODRINTH, required(raw.id()), required(raw.projectId()),
+                text(raw.name()),
                 text(raw.number()), required(raw.type()), required(raw.published()), text(raw.changelog()),
                 list(raw.loaders()), list(raw.gameVersions()), dependencies,
                 new FileRef(required(file.url()), required(file.filename()),
+                        "sha512",
                         required(required(file.hashes()).sha512()), file.size()));
     }
 

@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -25,7 +24,7 @@ public final class Planner {
     private record Step(InstallPlan.Action action, ProjectVersion version, Optional<Installed> current) {}
 
     private final ModrinthClient client;
-    private final Map<String, String> sums = new ConcurrentHashMap<>();
+    private final Sums sums = new Sums();
 
     public Planner(ModrinthClient client) {
         this.client = client;
@@ -102,7 +101,7 @@ public final class Planner {
             var item = unknown.get(hash);
             var project = projects.get(version.projectId());
             if (item != null && project != null) {
-                records.put(item.file(), ModRecord.modrinth(project, version, item.filename()));
+                records.put(item.file(), ModRecord.of(project, version, item.filename()));
             }
         });
         return records;
@@ -357,22 +356,11 @@ public final class Planner {
         var hashes = new LinkedHashMap<String, Installed>();
         for (var item : items) {
             try {
-                hashes.put(sum(item.file()), item);
+                hashes.put(sums.cached(item.file(), "sha512"), item);
             } catch (IOException e) {
                 throw new ModrinthException("disk_error", e);
             }
         }
         return hashes;
-    }
-
-    // Hundreds of jars are read once per run unless they change.
-    private String sum(Path file) throws IOException {
-        var key = file + "|" + Files.size(file) + "|" + Files.getLastModifiedTime(file).toMillis();
-        var known = sums.get(key);
-        if (known == null) {
-            known = ModrinthClient.sha512(file);
-            sums.put(key, known);
-        }
-        return known;
     }
 }

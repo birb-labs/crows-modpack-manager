@@ -127,7 +127,7 @@ class PlannerTest {
     void warnsWhenAModFromElsewhereRejectsWhatIsBeingInstalled() throws IOException {
         var mods = Files.createDirectories(dir.resolve("minecraft/mods"));
         Files.writeString(mods.resolve("other.jar"), "other");
-        server.json("/version_files", 200, "{\"" + ModrinthClient.sha512(mods.resolve("other.jar")) + "\":"
+        server.json("/version_files", 200, "{\"" + Sums.of(mods.resolve("other.jar"), "sha512") + "\":"
                 + version("o1", "o", "release", "2026-01-01T00:00:00Z", "incompatible:a") + "}");
         available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z"));
         catalogue("a");
@@ -204,7 +204,7 @@ class PlannerTest {
         for (var name : new String[] {"a", "b", "c"}) {
             var file = mods.resolve(name + ".jar");
             if (Files.exists(file)) {
-                var hash = ModrinthClient.sha512(file);
+                var hash = Sums.of(file, "sha512");
                 currentByHash.add("\"" + hash + "\":" + current.replace("%", name));
                 latestByHash.add("\"" + hash + "\":" + latest.replace("%", name));
             }
@@ -254,7 +254,7 @@ class PlannerTest {
     void identifiesUnrecordedFilesByHash() throws IOException {
         var file = Files.writeString(
                 Files.createDirectories(dir.resolve("minecraft/mods")).resolve("renamed.jar"), "x");
-        server.json("/version_files", 200, "{\"" + ModrinthClient.sha512(file) + "\":"
+        server.json("/version_files", 200, "{\"" + Sums.of(file, "sha512") + "\":"
                 + version("a1", "a", "release", "2026-01-01T00:00:00Z") + "}");
         catalogue("a");
 
@@ -295,7 +295,7 @@ class PlannerTest {
     }
 
     private void modrinthKnows(String file, String project) throws IOException {
-        var hash = ModrinthClient.sha512(dir.resolve("minecraft/mods/" + file));
+        var hash = Sums.of(dir.resolve("minecraft/mods/" + file), "sha512");
         server.json("/version_files", 200,
                 "{\"" + hash + "\":" + version(project + "7", project, "release", "2026-01-01T00:00:00Z") + "}");
     }

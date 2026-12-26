@@ -14,6 +14,7 @@ import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModrinthClient;
+import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.Planner;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -224,7 +225,7 @@ class ModpacksControllerTest {
         openAlpha();
         var current = version("a", "a-1", "2026-01-01T00:00:00Z");
         var newer = version("a", "a-2", "2026-02-01T00:00:00Z");
-        var hash = ModrinthClient.sha512(mods("alpha").resolve("a-1.jar"));
+        var hash = Sums.of(mods("alpha").resolve("a-1.jar"), "sha512");
         server.json("/version_files", 200, "{\"%s\":%s}".formatted(hash, current));
         server.json("/version_files/update", 200, "{\"%s\":%s}".formatted(hash, newer));
         catalogue("a");
@@ -267,7 +268,7 @@ class ModpacksControllerTest {
     @Test
     void namesModsThatCameWithoutARecord() throws IOException {
         Files.writeString(mods("alpha").resolve("zz.jar"), "zz");
-        var hash = ModrinthClient.sha512(mods("alpha").resolve("zz.jar"));
+        var hash = Sums.of(mods("alpha").resolve("zz.jar"), "sha512");
         server.json("/version_files", 200, "{\"%s\":%s}".formatted(hash, version("z", "z-1", "2026-01-01T00:00:00Z")));
         catalogue("z");
 

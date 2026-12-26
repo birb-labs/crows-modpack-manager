@@ -102,7 +102,7 @@ class ModrinthClientTest {
 
         assertTrue(decoded().contains("loaders=[\"forge\"]") && decoded().contains("game_versions=[\"1.20.1\"]"), decoded());
         assertEquals("a.jar", version.file().filename());
-        assertEquals("ab", version.file().sha512());
+        assertEquals("ab", version.file().hash());
         assertEquals("dep", version.dependencies().getFirst().projectId());
         assertEquals("beta", version.type());
     }
@@ -137,14 +137,14 @@ class ModrinthClientTest {
         server.reply("/files/a.jar", 200, "application/java-archive", content);
         var target = dir.resolve("a.jar");
 
-        client.download(new FileRef(server.uri() + "/files/a.jar", "a.jar", sha512(content), 3), target);
+        client.download(new FileRef(server.uri() + "/files/a.jar", "a.jar", "sha512", sha512(content), 3), target);
 
         assertEquals("jar", Files.readString(target));
     }
 
     @Test
     void saysWhyADownloadWasRefused() throws IOException {
-        var file = new FileRef(server.uri() + "/busy.jar", "busy.jar", "ab", 1);
+        var file = new FileRef(server.uri() + "/busy.jar", "busy.jar", "sha512", "ab", 1);
         for (var reply : Map.of(429, "rate_limited", 503, "server_error", 404, "not_found").entrySet()) {
             server.json("/busy.jar", reply.getKey(), "no");
 
@@ -166,7 +166,7 @@ class ModrinthClientTest {
         server.reply("/files/a.jar", 200, "application/java-archive", "other".getBytes());
 
         var error = assertThrows(ModrinthException.class,
-                () -> client.download(new FileRef(server.uri() + "/files/a.jar", "a.jar", "ab", 3), dir.resolve("a.jar")));
+                () -> client.download(new FileRef(server.uri() + "/files/a.jar", "a.jar", "sha512", "ab", 3), dir.resolve("a.jar")));
 
         assertEquals("bad_download", error.code());
         try (var left = Files.list(dir)) {
@@ -178,7 +178,7 @@ class ModrinthClientTest {
     void refusesPlainHttpOutsideThisMachine() {
         for (var url : new String[] {"http://example.com/a.jar", "file:///etc/passwd", "not a url"}) {
             var error = assertThrows(ModrinthException.class,
-                    () -> client.download(new FileRef(url, "a.jar", "ab", 1), dir.resolve("a.jar")), url);
+                    () -> client.download(new FileRef(url, "a.jar", "sha512", "ab", 1), dir.resolve("a.jar")), url);
 
             assertEquals("bad_download", error.code());
         }

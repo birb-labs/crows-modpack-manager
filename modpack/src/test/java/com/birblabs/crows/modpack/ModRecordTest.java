@@ -76,14 +76,14 @@ class ModRecordTest {
 
     @Test
     void writesAModrinthRecordPrismUnderstands() throws IOException {
-        var project = new Project("p1", "iris", "Iris", "", "", "", "", 0, 0, "", List.of(), List.of(), java.util.Map.of(),
+        var project = new Project(ModRecord.Source.MODRINTH, "p1", "iris", "Iris", "", "", "", "", 0, 0, "", List.of(), List.of(), java.util.Map.of(),
                 "", "client");
-        var version = new ProjectVersion("v1", "p1", "One", "1.0", "beta", "2026-01-01T00:00:00Z", "",
+        var version = new ProjectVersion(ModRecord.Source.MODRINTH, "v1", "p1", "One", "1.0", "beta", "2026-01-01T00:00:00Z", "",
                 List.of("fabric", "iris"), List.of("1.20.1"),
                 List.of(new ProjectVersion.Dependency("dep", null, "required")),
-                new FileRef("https://cdn.modrinth.com/a.jar", "a.jar", "ab", 1));
+                new FileRef("https://cdn.modrinth.com/a.jar", "a.jar", "sha512", "ab", 1));
 
-        var text = ModRecord.modrinth(project, version, "a.jar").toToml();
+        var text = ModRecord.of(project, version, "a.jar").toToml();
         var record = read(text);
 
         assertEquals("Iris", record.name());
@@ -96,5 +96,40 @@ class ModRecordTest {
                 "x-prismlauncher-loaders = [\"fabric\"]", "x-prismlauncher-mc-versions = [\"1.20.1\"]"}) {
             assertTrue(text.contains(part), part + "\n" + text);
         }
+    }
+
+    @Test
+    void writesTheCurseForgeRecordPrismWrites() throws IOException {
+        var project = new Project(ModRecord.Source.CURSEFORGE, "1314021", "accelerated-rendering",
+                "Accelerated Rendering", "", "", "", "", 0, 0, "", List.of(), List.of(), java.util.Map.of(), "", "");
+        var version = new ProjectVersion(ModRecord.Source.CURSEFORGE, "8448250", "1314021", "Accelerated 1.0.14",
+                "Accelerated 1.0.14", "release", "2026-01-01T00:00:00Z", "", List.of("forge"), List.of("1.20.1"),
+                List.of(new ProjectVersion.Dependency("980731", null, "optional")),
+                new FileRef("", "ar-1.0.14.jar", "sha1", "4c38a700ea356ec1bb1f9eedab83d27342ac65d6", 1));
+
+        var text = ModRecord.of(project, version, "ar-1.0.14.jar").toToml();
+        var record = read(text);
+
+        assertEquals(new ProjectRef(ModRecord.Source.CURSEFORGE, "1314021"), record.ref());
+        assertEquals("8448250", record.versionId());
+        assertEquals("ar-1.0.14.jar", record.versionNumber());
+        for (var part : new String[] {"name = \"Accelerated Rendering\"", "side = \"\"",
+                "mode = \"metadata:curseforge\"", "url = \"\"", "hash-format = \"sha1\"",
+                "hash = \"4c38a700ea356ec1bb1f9eedab83d27342ac65d6\"", "file-id = 8448250", "project-id = 1314021",
+                "addonId = \"980731\"", "type = \"OPTIONAL\"", "x-prismlauncher-loaders = [\"forge\"]"}) {
+            assertTrue(text.contains(part), part + "\n" + text);
+        }
+    }
+
+    @Test
+    void keepsWhatPrismWroteInACurseForgeRecord() throws IOException {
+        var record = read(fixture("curseforge"));
+
+        record.setLocked(true);
+        var text = record.toToml();
+
+        assertTrue(text.contains("mode = \"metadata:curseforge\""), text);
+        assertTrue(text.contains("file-id = 4961775"), text);
+        assertTrue(read(text).locked());
     }
 }
