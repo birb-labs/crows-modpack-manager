@@ -260,6 +260,18 @@ public final class AccountController implements AccountActions {
     }
 
     @Override
+    public void openLink(String url) {
+        try {
+            var uri = URI.create(url);
+            if (List.of("https", "http", "mailto").contains(String.valueOf(uri.getScheme()))) {
+                openBrowser.accept(uri);
+            }
+        } catch (IllegalArgumentException e) {
+            // Not an address a browser could take.
+        }
+    }
+
+    @Override
     public void setVisibility(ProfileField field, Visibility level) {
         change(() -> service.api().updateProfile(Map.of(), Map.of(field, level)), () -> {});
     }

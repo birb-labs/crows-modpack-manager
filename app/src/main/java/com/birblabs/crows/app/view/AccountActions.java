@@ -22,6 +22,9 @@ public interface AccountActions {
 
     void saveProfile();
 
+    /** A link written in a profile; only web and mail addresses are followed. */
+    void openLink(String url);
+
     void setVisibility(ProfileField field, Visibility level);
 
     void chooseAvatar(Path image);

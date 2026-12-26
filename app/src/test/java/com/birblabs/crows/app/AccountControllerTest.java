@@ -96,6 +96,16 @@ class AccountControllerTest {
     }
 
     @Test
+    void onlyWebAndMailLinksOfAProfileAreOpened() {
+        for (var url : List.of("https://example.com/a", "mailto:a@example.com", "file:///etc/passwd",
+                "javascript:alert(1)", "not a url", "relative")) {
+            controller.openLink(url);
+        }
+
+        assertEquals(List.of(URI.create("https://example.com/a"), URI.create("mailto:a@example.com")), opened);
+    }
+
+    @Test
     void signsInThroughTheBrowser() throws Exception {
         server.json("/api/token", 200, "{\"token\":\"abc\",\"account\":" + FakeServer.ACCOUNT + "}");
         controller.start();

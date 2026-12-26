@@ -11,7 +11,7 @@ import java.util.Optional;
 
 public record ViewState(Messages messages, Settings settings, Version running, Tab tab, Optional<Notice> notice,
         boolean busy, Version notesVersion, List<String> notes, boolean reimport, String lastChecked,
-        AccountState account, Drafts drafts, UiPrefs prefs) {
+        AccountState account, Drafts drafts, UiPrefs prefs, boolean dark) {
     String upper(String key, Object... args) {
         return messages.get(key, args).toUpperCase(settings.language().locale());
     }

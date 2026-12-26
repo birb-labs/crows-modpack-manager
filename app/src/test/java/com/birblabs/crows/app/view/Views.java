@@ -60,7 +60,7 @@ final class Views {
 
     ViewState view(Tab tab, AccountState account, UiPrefs prefs) {
         return new ViewState(MESSAGES, Settings.defaults(Locale.US), Version.parse("1.0.0"), tab, Optional.empty(),
-                false, Version.parse("1.0.0"), List.of(), false, null, account, drafts, prefs);
+                false, Version.parse("1.0.0"), List.of(), false, null, account, drafts, prefs, true);
     }
 
     ViewState view(Tab tab, AccountState account) {

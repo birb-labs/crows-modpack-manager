@@ -308,15 +308,15 @@ public final class CrowsApp extends Application implements ViewActions {
         } else if (checking && manual) {
             notice = Optional.of(new Notice("update.checking", "", false));
         }
+        var theme = settings.theme() == Theme.SYSTEM ? systemTheme : settings.theme();
         var state = new ViewState(messages, settings, running, tab, notice, checking || percent != null,
                 release.map(m -> m.version()).orElse(running),
                 release.map(m -> notes(m, settings.language())).orElse(List.of()),
                 release.filter(m -> m.minStarter() > Protocol.STARTER).isPresent(),
-                lastChecked, signed, drafts, prefs);
-        var theme = settings.theme() == Theme.SYSTEM ? systemTheme : settings.theme();
+                lastChecked, signed, drafts, prefs, theme != Theme.LIGHT);
         scene.getStylesheets().setAll(resource("theme.css"), resource(theme == Theme.LIGHT ? "light.css" : "dark.css"));
         viewState = state;
-        modpacksView.dark(theme != Theme.LIGHT);
+        modpacksView.dark(state.dark());
         renderModpacks();
         show(new MainView(state, this, account, modpacksView));
     }

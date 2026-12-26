@@ -48,10 +48,13 @@ public final class PhoneNumbers {
     /** The same number under the calling code of another country; one with a code of its own stays. */
     public static String move(String from, String to, String typed) {
         var old = prefix(from);
-        if (from.equals(to) || prefix(to).isEmpty() || old.isEmpty() || !typed.startsWith(old)) {
+        if (from.equals(to) || prefix(to).isEmpty() || typed.isEmpty()) {
             return typed;
         }
-        return format(to, digits(typed.substring(old.length())));
+        if (!typed.startsWith("+")) {
+            return format(to, typed);
+        }
+        return old.isEmpty() || !typed.startsWith(old) ? typed : format(to, digits(typed.substring(old.length())));
     }
 
     private static int code(String country) {

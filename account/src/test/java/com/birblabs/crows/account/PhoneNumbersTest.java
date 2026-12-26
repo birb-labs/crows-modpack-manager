@@ -44,6 +44,8 @@ class PhoneNumbersTest {
         assertEquals("35111912345678", PhoneNumbers.move("BR", "PT", brazilian).replaceAll("[^0-9]", ""));
         assertEquals(brazilian, PhoneNumbers.move("BR", "BR", brazilian));
         assertEquals("", PhoneNumbers.move("BR", "PT", ""));
+        assertTrue(PhoneNumbers.move("", "BR", "11912345678").startsWith("+55 11"));
+        assertEquals("+55 11 91234-5678", PhoneNumbers.move("BR", "", brazilian));
     }
 
     @Test

@@ -60,6 +60,14 @@
 .notice.error { -fx-border-color: transparent transparent transparent #df6277; }
 
 .panel { -fx-spacing: 10; -fx-padding: 0 0 13 0; }
+.profile-card { -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 14; -fx-spacing: 10; }
+.bio-preview { -fx-border-color: -c-line; -fx-border-style: dashed; -fx-border-radius: 3; -fx-padding: 1; }
+.profile-name { -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 22px; }
+.button.photo-button { -fx-background-color: transparent; -fx-padding: 2; -fx-border-color: transparent; -fx-border-radius: 3; }
+.button.photo-button:focused, .button.photo-button:hover { -fx-border-color: -c-amber; }
+.photo-overlay { -fx-background-color: rgba(0, 0, 0, 0.55); -fx-opacity: 0; }
+.photo-button:hover .photo-overlay, .photo-button:focused .photo-overlay { -fx-opacity: 1; }
+.photo-overlay .icon { -fx-stroke: #ffffff; }
 .label.avatar { -fx-background-color: -c-teal; -fx-background-radius: 3; -fx-text-fill: -c-ink; -fx-font-family: "Barlow SemiBold"; -fx-alignment: center; }
 .button.danger { -fx-font-family: "Barlow Condensed ExtraBold"; -fx-font-size: 15px; -fx-background-color: transparent; -fx-background-radius: 3; -fx-border-color: #df6277; -fx-border-radius: 3; -fx-text-fill: #df6277; -fx-padding: 9 18; }
 .button.danger:hover, .button.danger:focused { -fx-background-color: -c-bg; }
@@ -67,6 +75,7 @@
 .combo-box:focused { -fx-border-color: -c-amber; }
 .combo-box .list-cell, .combo-box .arrow-button { -fx-background-color: transparent; -fx-text-fill: -c-text; }
 .combo-box .arrow { -fx-background-color: -c-muted; }
+.combo-box > .text-field, .combo-box > .text-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 3 6; }
 .combo-box-popup .list-view { -fx-background-color: -c-panel; -fx-border-color: -c-line; }
 .combo-box-popup .list-cell { -fx-background-color: -c-panel; -fx-text-fill: -c-text; -fx-padding: 5 10; }
 .combo-box-popup .list-cell:hover, .combo-box-popup .list-cell:selected { -fx-background-color: -c-teal; -fx-text-fill: -c-ink; }
