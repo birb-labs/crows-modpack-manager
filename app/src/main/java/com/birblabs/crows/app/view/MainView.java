@@ -74,11 +74,10 @@ public final class MainView extends BorderPane {
             case MODPACKS -> throw new IllegalStateException("The tab is placed without a page");
             case SETTINGS -> card(new SettingsPage(state, actions, account));
             case PROFILE -> {
-                content.setMaxWidth(1100);
                 if (state.account().session() instanceof Session.SignedIn(var signed, var offline) && offline) {
                     content.getChildren().add(Ui.notice(state.messages().get("profile.offline"), "error"));
                 }
-                yield columns(card(new ProfilePage(state, account)), card(new SecurityCard(state, account)));
+                yield card(new ProfilePage(state, account));
             }
             case FRIENDS -> {
                 content.setMaxWidth(1100);

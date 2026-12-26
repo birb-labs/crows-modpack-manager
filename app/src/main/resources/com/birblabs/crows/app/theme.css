@@ -107,3 +107,4 @@
 .segmented.icons .toggle-button:selected { -fx-background-color: -c-line; }
 .segmented.icons .toggle-button:selected .icon { -fx-stroke: -c-amber; }
 .segmented.icons .toggle-button:selected .icon.brand { -fx-stroke: transparent; }
+.button.danger .icon { -fx-stroke: #df6277; }

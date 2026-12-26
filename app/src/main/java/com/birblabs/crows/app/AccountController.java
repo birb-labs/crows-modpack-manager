@@ -159,6 +159,7 @@ public final class AccountController implements AccountActions {
 
     public void opened(Tab tab) {
         forgetPanel();
+        drafts.clear("profile.editing");
         messageKey = null;
         results = null;
         viewing = null;

@@ -582,4 +582,15 @@ class AccountControllerTest {
 
         assertArrayEquals(new byte[] {1, 2, 3}, controller.state().photos().get("u1"));
     }
+
+    @Test
+    void the_profile_opens_without_the_editor() {
+        signedIn();
+        drafts.set("profile.editing", "true");
+
+        controller.opened(Tab.PROFILE);
+        drain();
+
+        assertEquals("", drafts.get("profile.editing"));
+    }
 }

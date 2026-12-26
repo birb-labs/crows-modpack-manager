@@ -25,25 +25,24 @@ final class SecurityCard extends VBox {
         this.actions = actions;
         this.account = signedIn.account();
         this.offline = signedIn.offline();
-        getChildren().add(Ui.label(state.upper("profile.security"), "heading"));
-
-        section("username", "security.username", account.username(), "security.change", this::username);
-        section("email", "security.email", account.email(), "security.change", this::email);
+        section("username", "security.username", account.username(), Icon.PENCIL, "security.change", this::username);
+        section("email", "security.email", account.email(), Icon.PENCIL, "security.change", this::email);
         var changed = account.passwordChangedAt() == 0 ? null
                 : text("security.password.changed", date(account.passwordChangedAt()));
-        section("password", "security.password", changed, "security.change", this::password);
+        section("password", "security.password", changed, Icon.PENCIL, "security.change", this::password);
         var mfa = text(mfaHint(account), account.recoveryCodesLeft());
-        section("mfa", "security.mfa", mfa, "security.manage", this::twoSteps);
+        section("mfa", "security.mfa", mfa, Icon.GEAR, "security.manage", this::twoSteps);
         var names = account.passkeys().stream().map(Account.Passkey::name).collect(Collectors.joining(", "));
-        section("passkeys", "security.passkeys", names.isEmpty() ? text("security.passkeys.none") : names, "security.manage",
-                this::passkeys);
-        section("sessions", "security.sessions", null, "security.sessions.view", this::sessions);
+        section("passkeys", "security.passkeys", names.isEmpty() ? text("security.passkeys.none") : names, Icon.GEAR,
+                "security.manage", this::passkeys);
+        section("sessions", "security.sessions", null, Icon.EYE, "security.sessions.view", this::sessions);
 
-        var signOut = Ui.button("sign-out", state.upper("security.signOut"), "ghost", state.account().busy(), actions::signOut);
+        var signOut = icon("sign-out", Icon.SIGN_OUT, "security.signOut", actions::signOut);
         var row = new HBox(8, signOut);
         row.getStyleClass().add("row");
         if (!account.role().key().equals("root")) {
-            var delete = button("delete", "security.delete", "danger", () -> actions.openPanel("delete"));
+            var delete = Ui.icon("delete", Icon.TRASH, text("security.delete"), "danger", false,
+                    () -> actions.openPanel("delete"));
             delete.setDisable(offline || state.account().busy());
             row.getChildren().add(delete);
         }
@@ -64,8 +63,9 @@ final class SecurityCard extends VBox {
         VBox build();
     }
 
-    private void section(String id, String title, String hint, String action, Panel panel) {
-        var toggle = button("open-" + id, open(id) ? "security.close" : action, "ghost", () -> actions.openPanel(id));
+    private void section(String id, String title, String hint, Icon icon, String action, Panel panel) {
+        var toggle = icon("open-" + id, open(id) ? Icon.X : icon, open(id) ? "security.close" : action,
+                () -> actions.openPanel(id));
         toggle.setDisable(offline);
         getChildren().add(Ui.line(Ui.titled(text(title), hint), toggle));
         if (open(id)) {
@@ -98,7 +98,7 @@ final class SecurityCard extends VBox {
             area.setEditable(false);
             area.setPrefRowCount(codes.size());
             panel.getChildren().addAll(Ui.label(text("security.mfa.saveCodes")), area,
-                    button("copy-codes", "security.copy", "ghost", () -> Ui.copy(list)));
+                    icon("copy-codes", Icon.COPY, "security.copy", () -> Ui.copy(list)));
         }
         if (totp != null) {
             var secret = new TextField(totp.secret());
@@ -126,10 +126,11 @@ final class SecurityCard extends VBox {
         var panel = box(Ui.label(text("security.passkeys.hint"), "muted"), password("passkeys.password"));
         for (var passkey : account.passkeys()) {
             panel.getChildren().add(Ui.line(Ui.label(passkey.name()),
-                    button("remove-" + passkey.id(), "security.passkeys.remove", "ghost", () -> actions.removePasskey(passkey.id()))));
+                    icon("remove-" + passkey.id(), Icon.TRASH, "security.passkeys.remove",
+                            () -> actions.removePasskey(passkey.id()))));
         }
         panel.getChildren().add(new HBox(8, button("add-passkey", "security.passkeys.add", "primary", actions::addPasskey),
-                button("refresh-passkeys", "security.passkeys.refresh", "ghost", actions::reload)));
+                icon("refresh-passkeys", Icon.REFRESH, "security.passkeys.refresh", actions::reload)));
         return panel;
     }
 
@@ -140,7 +141,7 @@ final class SecurityCard extends VBox {
                     : text("security.sessions.lastUsed", time(session.lastUsedAt()));
             var title = Ui.titled(session.device(), used);
             panel.getChildren().add(session.current() ? title
-                    : Ui.line(title, button("end-" + session.id(), "security.sessions.end", "ghost",
+                    : Ui.line(title, icon("end-" + session.id(), Icon.X, "security.sessions.end",
                             () -> actions.endSession(session.id()))));
         }
         return panel;
@@ -174,6 +175,10 @@ final class SecurityCard extends VBox {
 
     private javafx.scene.control.Button button(String id, String key, String style, Runnable action) {
         return Ui.button(id, state.upper(key), style, state.account().busy(), action);
+    }
+
+    private javafx.scene.control.Button icon(String id, Icon icon, String key, Runnable action) {
+        return Ui.icon(id, icon, text(key), "ghost", state.account().busy(), action);
     }
 
     private javafx.scene.control.Button save(String id, Runnable action) {
