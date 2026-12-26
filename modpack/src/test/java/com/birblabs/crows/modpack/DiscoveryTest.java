@@ -9,10 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +46,110 @@ class DiscoveryTest {
 
     private static Discovery.Listing listing(Discovery.Results results, String slug) {
         return results.entries().stream().filter(entry -> entry.shown().slug().equals(slug)).findFirst().orElseThrow();
+    }
+
+    private static SearchQuery query(SearchFilters filters) {
+        return new SearchQuery("", ContentKind.MOD, filters, 0);
+    }
+
+    private static SearchQuery ordered(SearchSort sort) {
+        return query(QUERY.filters().withSort(sort));
+    }
+
+    private static Project counted(ModRecord.Source source, String slug, long downloads, long followers, String side) {
+        return new Project(source, source + ":" + slug, slug, slug, slug + " author", "", "", "", downloads, followers,
+                "", List.of(), List.of(), Map.of(), "", side);
+    }
+
+    private static Project[] pageOf(ModRecord.Source source, String prefix, int first, int step) {
+        return IntStream.range(0, 20)
+                .mapToObj(i -> counted(source, prefix + i, first - (long) i * step, 0, "both"))
+                .toArray(Project[]::new);
+    }
+
+    @Test
+    void interleavesTheSitesWithoutPassingAheadOfWhatIsStillToCome() {
+        modrinth.page(0, pageOf(MODRINTH, "m", 2000, 100));
+        curseforge.page(0, pageOf(CURSEFORGE, "c", 5000, 10));
+        curseforge.page(20, pageOf(CURSEFORGE, "d", 1500, 50));
+
+        var first = discovery.search(ordered(SearchSort.DOWNLOADS));
+
+        assertEquals(IntStream.range(0, 20).mapToObj(i -> "c" + i).toList(), names(first));
+        assertTrue(first.further());
+
+        var next = discovery.more(ordered(SearchSort.DOWNLOADS), first);
+
+        assertEquals(names(first), names(next).subList(0, 20));
+        assertEquals(55, next.entries().size());
+        assertEquals(55, names(next).stream().distinct().count());
+        var downloads = next.entries().stream().map(entry -> entry.shown().downloads()).toList();
+        assertEquals(downloads.stream().sorted(Comparator.reverseOrder()).toList(), downloads);
+        assertEquals(List.of(0), modrinth.offsets);
+        assertEquals(List.of(0, 20), curseforge.offsets);
+    }
+
+    @Test
+    void releasesTheRestOnceNoSiteHasMore() {
+        modrinth.page(0, counted(MODRINTH, "a", 1, 5, "both"), counted(MODRINTH, "b", 1, 2, "both"));
+        curseforge.page(0, counted(CURSEFORGE, "c", 900, 0, ""));
+
+        var results = discovery.search(ordered(SearchSort.FOLLOWS));
+
+        assertEquals(List.of("a", "b", "c"), names(results));
+        assertFalse(results.further());
+    }
+
+    @Test
+    void addsTheDownloadsOfBothSites() {
+        modrinth.page(0, counted(MODRINTH, "alone", 80, 0, "both"), counted(MODRINTH, "twice", 50, 0, "both"));
+        curseforge.page(0, counted(CURSEFORGE, "twice", 60, 0, ""));
+
+        assertEquals(List.of("twice", "alone"), names(discovery.search(ordered(SearchSort.DOWNLOADS))));
+        assertEquals(List.of("alone", "twice"), names(discovery.search(ordered(SearchSort.MODRINTH_DOWNLOADS))));
+    }
+
+    @Test
+    void keepsOnlyWhatModrinthSaysRunsThereWhenAnEnvironmentIsAsked() {
+        modrinth.page(0, counted(MODRINTH, "here", 1, 0, "client"));
+        curseforge.page(0, counted(CURSEFORGE, "lost", 1, 0, ""), counted(CURSEFORGE, "paired", 1, 0, ""),
+                counted(CURSEFORGE, "elsewhere", 1, 0, ""));
+        modrinth.address(counted(MODRINTH, "paired", 1, 0, "client"));
+        modrinth.address(counted(MODRINTH, "elsewhere", 1, 0, "server"));
+
+        var results = discovery.search(query(QUERY.filters().withEnvironment(Environment.CLIENT)));
+
+        assertEquals(List.of("here", "paired"), names(results).stream().sorted().toList());
+    }
+
+    @Test
+    void leavesOutASiteThatLacksOneOfTheTags() {
+        modrinth.page(0, onModrinth("a"));
+        curseforge.page(0, onCurseForge("b"));
+        var tags = Set.of(new SearchTag("Addons", null, 426));
+
+        var results = discovery.search(query(QUERY.filters().withTags(tags)));
+
+        assertEquals(List.of("b"), names(results));
+        assertEquals(List.of(), modrinth.offsets);
+        assertEquals(Map.of(), results.failures());
+        assertFalse(results.further());
+
+        curseforge.failure = new ModrinthException("offline");
+        assertEquals("offline",
+                assertThrows(ModrinthException.class, () -> discovery.search(query(QUERY.filters().withTags(tags)))).code());
+    }
+
+    @Test
+    void namesTheTagsOfBothSitesOnce() {
+        modrinth.tags = List.of(new SearchTag("Magic", "magic", null), new SearchTag("Worldgen", "worldgen", null));
+        curseforge.tags = List.of(new SearchTag("Addons", null, 426), new SearchTag("Magic", null, 419));
+
+        assertEquals(List.of(new SearchTag("Addons", null, 426), new SearchTag("Magic", "magic", 419),
+                new SearchTag("Worldgen", "worldgen", null)), discovery.tags(ContentKind.MOD));
+
+        curseforge.tags = null;
+        assertEquals(modrinth.tags, discovery.tags(ContentKind.MOD));
     }
 
     @Test
@@ -192,6 +298,7 @@ class DiscoveryTest {
         final List<Integer> offsets = new ArrayList<>();
         final List<List<String>> slugCalls = new ArrayList<>();
         ModrinthException failure;
+        List<SearchTag> tags = List.of();
 
         Stub(ModRecord.Source source) {
             this.source = source;
@@ -212,7 +319,10 @@ class DiscoveryTest {
 
         @Override
         public List<SearchTag> tags(ContentKind kind) {
-            return List.of();
+            if (tags == null) {
+                throw new ModrinthException("offline");
+            }
+            return tags;
         }
 
         @Override

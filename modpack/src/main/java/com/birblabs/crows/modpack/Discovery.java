@@ -1,8 +1,11 @@
 package com.birblabs.crows.modpack;
 
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,8 +13,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -24,14 +29,21 @@ public final class Discovery {
         }
     }
 
+    /**
+     * In an order other than relevance, what could still be passed by a result yet to come is held back.
+     * A floor is the key of the last project a site gave, and seen is every project met.
+     */
     public record Results(List<Listing> entries, int modrinthOffset, int curseforgeOffset,
-            boolean modrinthMore, boolean curseforgeMore, Map<String, String> failures) {
+            boolean modrinthMore, boolean curseforgeMore, Map<String, String> failures,
+            List<Listing> held, Map<ProjectRef, Project> seen, long modrinthFloor, long curseforgeFloor) {
         public boolean further() {
             return modrinthMore || curseforgeMore;
         }
     }
 
     private static final int PAGE = 20;
+    private static final int ROUNDS = 3;
+    private static final long NONE = Long.MIN_VALUE;
 
     private record Page(List<Project> projects, Optional<ModrinthException> failure, boolean asked) {
         boolean answered() {
@@ -52,9 +64,13 @@ public final class Discovery {
     }
 
     public Results search(SearchQuery query) {
-        var nothing = new Results(List.of(), query.offset(), query.offset(), true, true, Map.of());
+        var modrinthAsked = has(query, SearchTag::modrinth);
+        var curseforgeAsked = has(query, SearchTag::curseforge);
+        var nothing = new Results(List.of(), query.offset(), query.offset(), modrinthAsked, curseforgeAsked, Map.of(),
+                List.of(), Map.of(), Long.MAX_VALUE, Long.MAX_VALUE);
         var outcome = page(query, nothing);
-        if (outcome.results().failures().size() == 2) {
+        var asked = (modrinthAsked ? 1 : 0) + (curseforgeAsked ? 1 : 0);
+        if (asked > 0 && outcome.results().failures().size() == asked) {
             throw outcome.failure();
         }
         return outcome.results();
@@ -62,6 +78,27 @@ public final class Discovery {
 
     public Results more(SearchQuery query, Results shown) {
         return page(query, shown).results();
+    }
+
+    // A site that does not have one of the tags cannot say which of its projects have them all.
+    private static boolean has(SearchQuery query, Function<SearchTag, Object> id) {
+        return query.filters().tags().stream().allMatch(tag -> id.apply(tag) != null);
+    }
+
+    /** The categories of both sites under one set of names. */
+    public List<SearchTag> tags(ContentKind kind) {
+        var byName = new TreeMap<String, SearchTag>(String.CASE_INSENSITIVE_ORDER);
+        Stream.of(modrinth, curseforge).forEach(catalog -> {
+            try {
+                catalog.tags(kind).forEach(tag -> byName.merge(tag.name(), tag, (first, second) -> new SearchTag(
+                        first.name(),
+                        first.modrinth() != null ? first.modrinth() : second.modrinth(),
+                        first.curseforge() != null ? first.curseforge() : second.curseforge())));
+            } catch (ModrinthException e) {
+                // The other site's tags are still worth offering.
+            }
+        });
+        return List.copyOf(byName.values());
     }
 
     /** The same mod on the other site, looked up by its address there. */
@@ -89,37 +126,132 @@ public final class Discovery {
 
     private record Outcome(Results results, ModrinthException failure) {}
 
+    // In a given order, more is asked of the site that holds things back until enough can be shown.
     private Outcome page(SearchQuery query, Results shown) {
+        if (query.filters().sort() == SearchSort.RELEVANCE) {
+            return fetch(query, shown, true, true);
+        }
+        var outcome = new Outcome(release(query, shown), null);
+        for (var round = 0; round < ROUNDS; round++) {
+            var state = outcome.results();
+            if (!state.further() || state.entries().size() >= shown.entries().size() + PAGE / 2) {
+                break;
+            }
+            var both = state.seen().isEmpty();
+            var blocked = state.modrinthMore()
+                    && (!state.curseforgeMore() || state.modrinthFloor() >= state.curseforgeFloor());
+            outcome = fetch(query, state, both || blocked, both || !blocked);
+            if (outcome.failure() != null) {
+                break;
+            }
+        }
+        return outcome;
+    }
+
+    private Outcome fetch(SearchQuery query, Results shown, boolean askModrinth, boolean askCurseForge) {
         Page fromModrinth;
         Page fromCurseForge;
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = CompletableFuture.supplyAsync(
-                    () -> ask(modrinth, query, shown.modrinthOffset(), shown.modrinthMore()), executor);
-            var second = CompletableFuture.supplyAsync(
-                    () -> ask(curseforge, query, shown.curseforgeOffset(), shown.curseforgeMore()), executor);
+            var first = CompletableFuture.supplyAsync(() -> ask(modrinth, query, shown.modrinthOffset(),
+                    askModrinth && shown.modrinthMore()), executor);
+            var second = CompletableFuture.supplyAsync(() -> ask(curseforge, query, shown.curseforgeOffset(),
+                    askCurseForge && shown.curseforgeMore()), executor);
             fromModrinth = first.join();
             fromCurseForge = second.join();
         }
+        var seen = new HashMap<>(shown.seen());
+        Stream.concat(fromModrinth.projects().stream(), fromCurseForge.projects().stream())
+                .forEach(project -> seen.put(project.ref(), project));
+        var known = Stream.concat(shown.entries().stream(), shown.held().stream()).toList();
         var modrinthFirst = preferred.get() == ModRecord.Source.MODRINTH;
         var fresh = merge(modrinthFirst ? fromModrinth.projects() : fromCurseForge.projects(),
                 modrinthFirst ? fromCurseForge.projects() : fromModrinth.projects());
         if (fromModrinth.answered()) {
-            fresh = paired(fresh, shown.entries(), query.kind(), modrinthFirst);
+            fresh = paired(fresh, known, query.kind(), modrinthFirst, seen);
         }
+        fresh = running(fresh, seen, query.filters().environment());
+        var all = append(known, fresh);
         var failures = new LinkedHashMap<String, String>();
         note(failures, "modrinth", fromModrinth, shown);
         note(failures, "curseforge", fromCurseForge, shown);
-        var results = new Results(append(shown.entries(), fresh),
+        var relevance = query.filters().sort() == SearchSort.RELEVANCE;
+        var listed = relevance ? all.size() : shown.entries().size();
+        var results = new Results(List.copyOf(all.subList(0, listed)),
                 offset(shown.modrinthOffset(), fromModrinth), offset(shown.curseforgeOffset(), fromCurseForge),
-                further(shown.modrinthMore(), shown.entries(), fromModrinth),
-                further(shown.curseforgeMore(), shown.entries(), fromCurseForge),
-                Collections.unmodifiableMap(failures));
+                further(shown.modrinthMore(), known, fromModrinth),
+                further(shown.curseforgeMore(), known, fromCurseForge),
+                Collections.unmodifiableMap(failures), List.copyOf(all.subList(listed, all.size())),
+                Collections.unmodifiableMap(seen),
+                floor(shown.modrinthFloor(), fromModrinth, query), floor(shown.curseforgeFloor(), fromCurseForge, query));
         var failure = (modrinthFirst ? fromModrinth : fromCurseForge).failure()
                 .filter(found -> !found.code().equals("curseforge_off"))
                 .or(fromModrinth::failure)
                 .or(fromCurseForge::failure)
                 .orElse(null);
-        return new Outcome(results, failure);
+        return new Outcome(relevance ? results : release(query, results), failure);
+    }
+
+    private static Results release(SearchQuery query, Results results) {
+        var threshold = Math.max(results.modrinthMore() ? results.modrinthFloor() : NONE,
+                results.curseforgeMore() ? results.curseforgeFloor() : NONE);
+        var sort = query.filters().sort();
+        var ready = results.held().stream()
+                .filter(listing -> key(listing, results.seen(), sort) >= threshold)
+                .sorted(Comparator.comparingLong((Listing listing) -> key(listing, results.seen(), sort)).reversed())
+                .toList();
+        if (ready.isEmpty()) {
+            return results;
+        }
+        var held = results.held().stream().filter(listing -> !ready.contains(listing)).toList();
+        return new Results(Stream.concat(results.entries().stream(), ready.stream()).toList(),
+                results.modrinthOffset(), results.curseforgeOffset(), results.modrinthMore(), results.curseforgeMore(),
+                results.failures(), held, results.seen(), results.modrinthFloor(), results.curseforgeFloor());
+    }
+
+    private static long floor(long before, Page page, SearchQuery query) {
+        if (page.projects().isEmpty()) {
+            return before;
+        }
+        var last = page.projects().getLast();
+        return key(new Listing(last, Optional.empty()), Map.of(last.ref(), last), query.filters().sort());
+    }
+
+    // The figure an order goes by, higher first; what a listing lacks puts it at the end.
+    private static long key(Listing listing, Map<ProjectRef, Project> seen, SearchSort sort) {
+        var projects = listing.refs().map(seen::get).filter(Objects::nonNull).toList();
+        var modrinth = projects.stream().filter(project -> project.source() == ModRecord.Source.MODRINTH).findFirst();
+        var curseforge = projects.stream().filter(project -> project.source() == ModRecord.Source.CURSEFORGE).findFirst();
+        return switch (sort) {
+            case RELEVANCE -> 0;
+            case MODRINTH_DOWNLOADS -> modrinth.map(Project::downloads).orElse(NONE);
+            case CURSEFORGE_DOWNLOADS -> curseforge.map(Project::downloads).orElse(NONE);
+            case DOWNLOADS -> projects.isEmpty() ? NONE : projects.stream().mapToLong(Project::downloads).sum();
+            case FOLLOWS -> modrinth.map(Project::followers).orElse(NONE);
+            case UPDATED -> projects.stream().mapToLong(project -> time(project.updated())).max().orElse(NONE);
+            case CREATED -> projects.stream().mapToLong(project -> time(project.created())).max().orElse(NONE);
+        };
+    }
+
+    private static long time(String written) {
+        try {
+            return OffsetDateTime.parse(written).toInstant().toEpochMilli();
+        } catch (DateTimeParseException e) {
+            return NONE;
+        }
+    }
+
+    // CurseForge does not say where a mod runs, so only what Modrinth vouches for stays.
+    private static List<Listing> running(List<Listing> fresh, Map<ProjectRef, Project> seen, Environment wanted) {
+        if (wanted == Environment.ANY) {
+            return fresh;
+        }
+        var side = wanted.name().toLowerCase(Locale.ROOT);
+        return fresh.stream()
+                .filter(listing -> listing.refs()
+                        .filter(ref -> ref.source() == ModRecord.Source.MODRINTH)
+                        .map(seen::get)
+                        .anyMatch(project -> project != null && project.side().equals(side)))
+                .toList();
     }
 
     private static Page ask(Catalog catalog, SearchQuery query, int offset, boolean wanted) {
@@ -183,7 +315,8 @@ public final class Discovery {
     }
 
     // Modrinth takes many addresses in one request, so it is asked about what only CurseForge brought.
-    private List<Listing> paired(List<Listing> fresh, List<Listing> shown, ContentKind kind, boolean modrinthFirst) {
+    private List<Listing> paired(List<Listing> fresh, List<Listing> shown, ContentKind kind, boolean modrinthFirst,
+            Map<ProjectRef, Project> seen) {
         var alone = fresh.stream()
                 .filter(listing -> listing.shown().source() == ModRecord.Source.CURSEFORGE && listing.other().isEmpty()
                         && !listing.shown().slug().isBlank())
@@ -204,6 +337,7 @@ public final class Discovery {
                         .findFirst()
                         .map(project -> {
                             taken.add(project.ref());
+                            seen.put(project.ref(), project);
                             return modrinthFirst
                                     ? new Listing(signed(project, listing.shown().author()),
                                             Optional.of(listing.shown().ref()))
