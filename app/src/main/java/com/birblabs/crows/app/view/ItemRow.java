@@ -1,0 +1,24 @@
+package com.birblabs.crows.app.view;
+
+import com.birblabs.crows.modpack.ModRecord;
+import java.util.Comparator;
+import java.util.List;
+
+/** One line of a list, installed or found: what the columns show and what they are ordered by. */
+record ItemRow(String key, String title, String subtitle, String iconUrl, ModRecord.Source source,
+        ModRecord.Source otherSource, String version, List<String> loaders, List<String> creators, boolean enabled,
+        boolean locked, boolean update, List<String> warnings) {
+    static Comparator<ItemRow> by(Column column) {
+        Comparator<ItemRow> name = Comparator.comparing(ItemRow::title, String.CASE_INSENSITIVE_ORDER);
+        Comparator<ItemRow> order = switch (column) {
+            case PICTURE, NAME -> name;
+            case SOURCES -> Comparator.comparing(ItemRow::source);
+            case VERSION -> Comparator.comparing(ItemRow::version, Versions::compare);
+            case LOADER -> Comparator.comparing(row -> String.join(", ", row.loaders()), String.CASE_INSENSITIVE_ORDER);
+            case CREATOR -> Comparator.comparing(row -> String.join(", ", row.creators()), String.CASE_INSENSITIVE_ORDER);
+            case ACTIONS -> Comparator.comparing(row -> !row.update());
+            case ENABLED -> Comparator.comparing(row -> !row.enabled());
+        };
+        return order.thenComparing(name);
+    }
+}
