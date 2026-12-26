@@ -2,8 +2,10 @@ package com.birblabs.crows.modpack;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -64,6 +66,22 @@ class NewInstanceTest {
     void aNameOfOnlyForbiddenCharactersStillGetsAFolder() {
         assertEquals(dir.resolve("instance"),
                 NewInstance.create(dir, "..", "1.20.1", Optional.empty(), "").root());
+    }
+
+    @Test
+    void longNamesStillFitTheFileSystem() throws IOException {
+        var cjk = "\u6f22".repeat(90);
+        var emoji = "a".repeat(99) + "\ud83d\udc26 tail";
+
+        for (var name : List.of(cjk, emoji)) {
+            var created = NewInstance.create(dir, name, "1.20.1", Optional.empty(), "");
+
+            var folder = created.root().getFileName().toString();
+            assertEquals(name, created.name());
+            assertTrue(folder.getBytes(StandardCharsets.UTF_8).length <= 200, folder);
+            assertTrue(name.startsWith(folder) && !Character.isHighSurrogate(folder.charAt(folder.length() - 1)),
+                    folder);
+        }
     }
 
     @Test

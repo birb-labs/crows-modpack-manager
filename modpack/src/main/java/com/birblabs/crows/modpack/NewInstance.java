@@ -3,6 +3,7 @@ package com.birblabs.crows.modpack;
 import com.birblabs.crows.core.AtomicFiles;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -66,9 +67,17 @@ public final class NewInstance {
     private static String folderName(String name) {
         var plain = name.replaceAll("[/\\\\:*?\"<>|\\p{Cntrl}]", "")
                 .replaceAll("^[. ]+|[. ]+$", "");
-        if (plain.length() > 100) {
-            plain = plain.substring(0, 100).strip();
+        // File systems limit the bytes of a name, so it is cut on whole characters.
+        var shortened = new StringBuilder();
+        var bytes = 0;
+        for (var character : (Iterable<String>) plain.codePoints().mapToObj(Character::toString)::iterator) {
+            bytes += character.getBytes(StandardCharsets.UTF_8).length;
+            if (bytes > 200 || shortened.length() + character.length() > 100) {
+                break;
+            }
+            shortened.append(character);
         }
+        plain = shortened.toString().replaceAll("[. ]+$", "");
         try {
             return SafeName.check(plain);
         } catch (ModrinthException e) {
