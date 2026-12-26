@@ -163,7 +163,11 @@ public final class History {
     }
 
     private static Repository open(Instance instance) throws IOException {
-        return new FileRepositoryBuilder().setGitDir(instance.root().resolve(FOLDER).toFile()).setBare().build();
+        var folder = instance.root().resolve(FOLDER);
+        if (Files.exists(folder) && !Files.isDirectory(folder)) {
+            throw new IOException("not a repository: " + folder);
+        }
+        return new FileRepositoryBuilder().setGitDir(folder.toFile()).setBare().build();
     }
 
     private static Point point(RevCommit commit) {

@@ -3,6 +3,8 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Discovery;
+import com.birblabs.crows.modpack.History;
+import com.birblabs.crows.modpack.HistoryDiff;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
@@ -13,6 +15,7 @@ import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
+import com.birblabs.crows.modpack.Restore;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.nio.file.Path;
@@ -44,7 +47,14 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
             Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
-            Chooser chooser, Shelf shelf) {}
+            Chooser chooser, Shelf shelf, Past past) {}
+
+    /**
+     * The history of the open instance, newest first. Changes is what the selected point changed, or what is
+     * different now, and null for the oldest; plan is the way back awaiting confirmation.
+     */
+    public record Past(List<History.Point> points, String selected, boolean withNow, HistoryDiff.Changelog changes,
+            Restore.Plan plan) {}
 
     /** Other is the same mod on the other site. */
     public record Page(Project project, Optional<ProjectRef> other) {}

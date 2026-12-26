@@ -14,6 +14,7 @@ import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.ModCollection;
 import com.birblabs.crows.modpack.CurseForgeClient;
 import com.birblabs.crows.modpack.Discovery;
+import com.birblabs.crows.modpack.History;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Instances;
@@ -1543,5 +1544,124 @@ class ModpacksControllerTest {
 
         assertEquals(List.of("SK9RGFIA"), pendingTitles());
         assertEquals(List.of("A"), titles());
+    }
+
+    private ModpacksState.Past past() {
+        return open().past();
+    }
+
+    private List<History.Kind> kinds() {
+        return past().points().stream().map(History.Point::kind).toList();
+    }
+
+    private void removeAndShowHistory() {
+        openAlpha();
+        controller.remove(installed("A"));
+        drain();
+        controller.history();
+        drain();
+    }
+
+    private void restoreTheStart() {
+        catalogue("a");
+        server.json("/versions", 200, "[" + version("a", "a-1", "2026-01-01T00:00:00Z") + "]");
+        controller.restore(past().points().getLast().id());
+        drain();
+    }
+
+    @Test
+    void changesAreKeptInTheHistory() {
+        removeAndShowHistory();
+
+        assertEquals(List.of(History.Kind.CHANGE, History.Kind.START), kinds());
+        assertEquals("A", past().points().getFirst().detail());
+        assertEquals(past().points().getFirst().id(), past().selected());
+        assertEquals(List.of("A"), past().changes().removed());
+
+        controller.selectPoint(past().points().getLast().id());
+        drain();
+
+        assertNull(past().changes());
+
+        controller.compareWithNow(true);
+        drain();
+
+        assertEquals(List.of("A"), past().changes().removed());
+
+        controller.closeHistory();
+
+        assertNull(past());
+    }
+
+    @Test
+    void aSavedVersionIsNamedAndShowsWhatChangedOutside() throws IOException {
+        openAlpha();
+        controller.history();
+        drain();
+        mod("alpha", "c", "c-1.jar");
+
+        controller.saveVersion("  Before the trip  ");
+        drain();
+        controller.saveVersion("   ");
+        drain();
+
+        assertEquals(List.of(History.Kind.NAMED, History.Kind.START), kinds());
+        assertEquals("Before the trip", past().points().getFirst().detail());
+        assertEquals(List.of("C"), past().changes().added());
+    }
+
+    @Test
+    void goingBackWaitsForConfirmationAndCanBeUndone() {
+        removeAndShowHistory();
+
+        restoreTheStart();
+
+        assertEquals(List.of("A"), past().plan().install());
+        assertFalse(Files.exists(mods("alpha").resolve("a-1.jar")));
+
+        controller.confirm();
+        drain();
+
+        assertEquals(List.of("A"), titles());
+        assertTrue(Files.exists(mods("alpha").resolve("a-1.jar")));
+        assertNull(past().plan());
+        assertEquals(List.of(History.Kind.RESTORE, History.Kind.CHANGE, History.Kind.START), kinds());
+
+        controller.undo();
+        drain();
+
+        assertFalse(Files.exists(mods("alpha").resolve("a-1.jar")));
+        assertEquals(History.Kind.UNDO, kinds().getFirst());
+    }
+
+    @Test
+    void cancellingKeepsEverythingAsItIs() {
+        removeAndShowHistory();
+        restoreTheStart();
+
+        controller.cancel();
+        controller.confirm();
+        drain();
+
+        assertNull(past().plan());
+        assertFalse(Files.exists(mods("alpha").resolve("a-1.jar")));
+    }
+
+    @Test
+    void aBrokenHistoryNeverBlocksAChange() throws IOException {
+        Files.writeString(dir.resolve("instances/alpha/crows-history"), "not a folder");
+        openAlpha();
+
+        controller.remove(installed("A"));
+        drain();
+
+        assertNull(controller.state().messageKey());
+        assertEquals(List.of(), titles());
+
+        controller.history();
+        drain();
+
+        assertEquals("error.history_error", controller.state().messageKey());
+        assertNull(past());
     }
 }

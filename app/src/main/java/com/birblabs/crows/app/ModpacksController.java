@@ -11,6 +11,8 @@ import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.DownloadFolder;
 import com.birblabs.crows.modpack.FileRef;
+import com.birblabs.crows.modpack.History;
+import com.birblabs.crows.modpack.HistoryDiff;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
@@ -29,6 +31,7 @@ import com.birblabs.crows.modpack.Organization;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
+import com.birblabs.crows.modpack.Restore;
 import com.birblabs.crows.modpack.SearchQuery;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Tag;
@@ -39,6 +42,9 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -76,6 +82,7 @@ public final class ModpacksController implements ModpackActions {
     private final Instances instances;
     private final Planner planner;
     private final Changes changes;
+    private final History history;
     private final Discovery discovery;
     private final Map<ModRecord.Source, Catalog> catalogs;
     private final MetaClient meta;
@@ -121,9 +128,12 @@ public final class ModpacksController implements ModpackActions {
     private Organization organization = Organization.empty();
     private UserLibrary user = UserLibrary.empty();
     private ModpacksState.Draft draft;
+    private ModpacksState.Past past;
 
-    // A confirmed plan waiting for files only the user can download.
-    private List<InstallPlan.Item> held = List.of();
+    // A confirmed change waiting for files only the user can download.
+    private List<Changes.Step> held = List.of();
+    private History.Kind heldKind;
+    private String heldLabel;
     private List<ModpacksState.Waiting> blocked = List.of();
     private boolean scanning;
 
@@ -137,6 +147,7 @@ public final class ModpacksController implements ModpackActions {
         this.instances = instances;
         this.planner = planner;
         this.changes = changes;
+        this.history = new History(planner);
         this.discovery = discovery;
         this.catalogs = catalogs;
         this.meta = meta;
@@ -154,7 +165,7 @@ public final class ModpacksController implements ModpackActions {
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
-                new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind));
+                new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past);
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user, messageArg,
                 Map.copyOf(about));
     }
@@ -743,12 +754,29 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void confirm() {
-        if (plan == null || plan.items().isEmpty() || pending > 0) {
+        if (pending > 0) {
             return;
         }
-        held = plan.items();
-        plan = null;
-        blocked = held.stream()
+        if (plan != null && !plan.items().isEmpty()) {
+            var content = kind;
+            var items = plan.items();
+            plan = null;
+            hold(items.stream().map(item -> new Changes.Step(content, new Change.Put(item))).toList(),
+                    History.Kind.CHANGE, label(items.stream().map(item -> item.project().title()).toList()));
+        } else if (past != null && past.plan() != null && !past.plan().steps().isEmpty()) {
+            var steps = past.plan().steps();
+            var label = named(past, past.selected());
+            past = new ModpacksState.Past(past.points(), past.selected(), past.withNow(), past.changes(), null);
+            hold(steps, History.Kind.RESTORE, label);
+        }
+    }
+
+    private void hold(List<Changes.Step> steps, History.Kind after, String label) {
+        held = steps;
+        heldKind = after;
+        heldLabel = label;
+        blocked = steps.stream()
+                .flatMap(step -> step.change() instanceof Change.Put put ? Stream.of(put.item()) : Stream.empty())
                 .filter(item -> item.action() != InstallPlan.Action.ENABLE && item.version().file().url().isEmpty())
                 .map(item -> new ModpacksState.Waiting(item, Optional.empty()))
                 .toList();
@@ -823,14 +851,18 @@ public final class ModpacksController implements ModpackActions {
     }
 
     private void apply() {
-        var items = held;
         var local = new HashMap<InstallPlan.Item, Path>();
         blocked.forEach(waiting -> waiting.found().ifPresent(file -> local.put(waiting.item(), file)));
+        var steps = held.stream()
+                .map(step -> step.change() instanceof Change.Put put
+                        ? new Changes.Step(step.kind(), new Change.Put(put.item(),
+                                Optional.ofNullable(local.get(put.item())), put.enabled(), put.record()))
+                        : step)
+                .toList();
+        var after = heldKind;
+        var label = heldLabel;
         drop();
-        change(items.stream()
-                        .<Change>map(item -> new Change.Put(item, Optional.ofNullable(local.get(item))))
-                        .toList(),
-                label(items.stream().map(item -> item.project().title()).toList()));
+        change(steps, after, label);
     }
 
     private void drop() {
@@ -842,6 +874,9 @@ public final class ModpacksController implements ModpackActions {
     public void cancel() {
         draft = null;
         plan = null;
+        if (past != null) {
+            past = new ModpacksState.Past(past.points(), past.selected(), past.withNow(), past.changes(), null);
+        }
         closeChooser();
         drop();
         warnings = List.of();
@@ -896,7 +931,7 @@ public final class ModpacksController implements ModpackActions {
         }
         warnings = List.of();
         warned = null;
-        change(List.of(new Change.Remove(target)), target.title());
+        change(List.of(new Changes.Step(kind, new Change.Remove(target))), History.Kind.CHANGE, target.title());
     }
 
     @Override
@@ -904,7 +939,8 @@ public final class ModpacksController implements ModpackActions {
         if (instance == null || pending > 0) {
             return;
         }
-        change(List.of(new Change.Toggle(target, enabled)), target.title());
+        change(List.of(new Changes.Step(kind, new Change.Toggle(target, enabled))), History.Kind.CHANGE,
+                target.title());
     }
 
     @Override
@@ -914,8 +950,8 @@ public final class ModpacksController implements ModpackActions {
         }
         var changed = items.stream().filter(item -> !item.directory() && item.enabled() != enabled).toList();
         if (!changed.isEmpty()) {
-            change(changed.stream().<Change>map(item -> new Change.Toggle(item, enabled)).toList(),
-                    label(changed.stream().map(Installed::title).toList()));
+            change(changed.stream().map(item -> new Changes.Step(kind, new Change.Toggle(item, enabled))).toList(),
+                    History.Kind.CHANGE, label(changed.stream().map(Installed::title).toList()));
         }
     }
 
@@ -1201,7 +1237,8 @@ public final class ModpacksController implements ModpackActions {
         if (locked) {
             updates.remove(target.file());
         }
-        edit(() -> editing(edited, content, () -> changes.lock(edited, content, target, locked)));
+        edit(() -> editing(edited, content, () -> recorded(edited, History.Kind.CHANGE, target.title(),
+                () -> changes.lock(edited, content, target, locked))));
     }
 
     @Override
@@ -1212,10 +1249,105 @@ public final class ModpacksController implements ModpackActions {
         var edited = instance;
         var content = kind;
         updates.clear();
+        var label = undoable == null ? "" : undoable;
         edit(() -> {
-            changes.undo(edited);
+            recorded(edited, History.Kind.UNDO, label, () -> changes.undo(edited));
             return content(edited, content);
         });
+    }
+
+    @Override
+    public void history() {
+        if (instance == null || pending > 0) {
+            return;
+        }
+        var target = instance;
+        run(() -> {
+            mark(target, History.Kind.OTHER, "");
+            return read(target, null, false);
+        }, made -> past = made);
+    }
+
+    @Override
+    public void closeHistory() {
+        past = null;
+        onChange.run();
+    }
+
+    @Override
+    public void selectPoint(String id) {
+        if (past != null && pending == 0) {
+            showPast(id, past.withNow());
+        }
+    }
+
+    @Override
+    public void compareWithNow(boolean now) {
+        if (past != null && pending == 0) {
+            showPast(past.selected(), now);
+        }
+    }
+
+    @Override
+    public void saveVersion(String name) {
+        if (past == null || pending > 0 || name.isBlank()) {
+            return;
+        }
+        var target = instance;
+        run(() -> {
+            history.save(target, History.Kind.NAMED, name.strip());
+            return read(target, null, false);
+        }, made -> past = made);
+    }
+
+    @Override
+    public void restore(String id) {
+        if (past == null || pending > 0) {
+            return;
+        }
+        var target = instance;
+        var shown = past;
+        run(() -> Restore.plan(target, history.read(target, id), history, planner),
+                plan -> past = new ModpacksState.Past(shown.points(), id, shown.withNow(), shown.changes(), plan));
+    }
+
+    private void showPast(String selected, boolean withNow) {
+        var target = instance;
+        run(() -> read(target, selected, withNow), made -> past = made);
+    }
+
+    // The newest point where none is asked for.
+    private ModpacksState.Past read(Instance target, String selected, boolean withNow) {
+        var points = history.points(target);
+        if (points.isEmpty()) {
+            return new ModpacksState.Past(points, null, withNow, null, null);
+        }
+        var index = 0;
+        for (var number = 0; number < points.size(); number++) {
+            if (points.get(number).id().equals(selected)) {
+                index = number;
+            }
+        }
+        var snapshot = history.read(target, points.get(index).id());
+        HistoryDiff.Changelog found = null;
+        if (withNow) {
+            found = HistoryDiff.between(snapshot, history.current(target));
+        } else if (index + 1 < points.size()) {
+            found = HistoryDiff.between(history.read(target, points.get(index + 1).id()), snapshot);
+        }
+        return new ModpacksState.Past(points, points.get(index).id(), withNow, found, null);
+    }
+
+    // What the undo button says after going back: the name of the point, or else when it was made.
+    private static String named(ModpacksState.Past shown, String id) {
+        return shown.points().stream()
+                .filter(point -> point.id().equals(id))
+                .map(point -> point.kind() == History.Kind.NAMED
+                        ? point.detail()
+                        : DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+                                .format(point.at().atZone(ZoneId.systemDefault())))
+                .findFirst()
+                .orElse("");
     }
 
     /** Takes back changes that a crash or a kill left halfway, without waiting for the tab to be opened. */
@@ -1270,10 +1402,28 @@ public final class ModpacksController implements ModpackActions {
         return titles.size() < 3 ? String.join(", ", titles) : titles.getFirst() + " +" + (titles.size() - 1);
     }
 
-    private void change(List<Change> list, String label) {
+    private void change(List<Changes.Step> steps, History.Kind after, String label) {
         var edited = instance;
         var content = kind;
-        edit(() -> editing(edited, content, () -> changes.apply(edited, content, list, label)));
+        edit(() -> editing(edited, content,
+                () -> recorded(edited, after, label, () -> changes.apply(edited, steps, label))));
+    }
+
+    // A point before, in case something changed outside, and one after.
+    private void recorded(Instance target, History.Kind after, String label, Runnable change) {
+        mark(target, History.Kind.OTHER, "");
+        change.run();
+        mark(target, after, label);
+    }
+
+    // A history that cannot be written must not stop what the user asked for.
+    private void mark(Instance target, History.Kind kind, String detail) {
+        try {
+            var first = kind == History.Kind.OTHER && history.points(target).isEmpty();
+            history.save(target, first ? History.Kind.START : kind, detail);
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+        }
     }
 
     // A mod that changed outside means the list on screen is stale: it is read again and the reason shown.
@@ -1356,6 +1506,7 @@ public final class ModpacksController implements ModpackActions {
         warned = null;
         undoable = null;
         organization = Organization.empty();
+        past = null;
     }
 
     private void load() {
@@ -1552,7 +1703,12 @@ public final class ModpacksController implements ModpackActions {
 
     // What touched the files is reported even when the user has left the instance in the meantime.
     private void edit(Supplier<Content> work) {
-        run(work, this::loaded, content -> {
+        run(work, content -> {
+            loaded(content);
+            if (past != null) {
+                showPast(null, false);
+            }
+        }, content -> {
             if (content.messageKey() != null) {
                 messageKey = content.messageKey();
             }

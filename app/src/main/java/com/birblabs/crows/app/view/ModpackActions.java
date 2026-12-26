@@ -72,4 +72,18 @@ public interface ModpackActions extends OrganizeActions {
     void lock(Installed target, boolean locked);
 
     void undo();
+
+    void history();
+
+    void closeHistory();
+
+    void selectPoint(String id);
+
+    void compareWithNow(boolean now);
+
+    /** Keeps the instance as it is under a name. */
+    void saveVersion(String name);
+
+    /** Plans the way back to the point; confirm carries it out. */
+    void restore(String id);
 }

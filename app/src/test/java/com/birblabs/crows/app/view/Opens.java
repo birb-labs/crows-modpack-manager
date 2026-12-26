@@ -16,6 +16,7 @@ final class Opens {
     private ModpacksState.Page page;
     private ModpacksState.Panel panel;
     private ModpacksState.Chooser chooser;
+    private ModpacksState.Past past;
     private ContentKind kind = ContentKind.MOD;
 
     static Opens of() {
@@ -47,6 +48,11 @@ final class Opens {
         return this;
     }
 
+    Opens past(ModpacksState.Past value) {
+        past = value;
+        return this;
+    }
+
     Opens kind(ContentKind value) {
         kind = value;
         return this;
@@ -56,6 +62,6 @@ final class Opens {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.of(Loader.FORGE), "47.4.10");
         return new ModpacksState.Open(instance, kind, false, "", installed, Map.of(), List.of(), false,
                 Map.of(), page, null, List.of(), null, Map.of(), List.of(), facts, Map.of(), Map.of(), panel, chooser,
-                com.birblabs.crows.modpack.Shelf.EMPTY);
+                com.birblabs.crows.modpack.Shelf.EMPTY, past);
     }
 }
