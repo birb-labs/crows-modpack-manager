@@ -531,7 +531,12 @@ final class ItemTable extends VBox {
         var count = plain("(" + header.rows().size() + ")");
         count.getStyleClass().add("muted");
         count.setMinWidth(USE_PREF_SIZE);
-        var box = new HBox(8, arrow, title, count);
+        var icon = header.group().icon().node(20);
+        icon.setId("group-icon-" + header.group().key());
+        if (!header.group().color().isEmpty()) {
+            icon.lookup(".icon").setStyle("-fx-stroke: " + header.group().color() + ";");
+        }
+        var box = new HBox(8, arrow, icon, title, count);
         box.setId("group-" + header.group().key());
         box.setAlignment(Pos.CENTER_LEFT);
         box.setPadding(new Insets(0, 0, 0, header.depth() * INDENT));

@@ -12,9 +12,20 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 public enum Grouping {
     NONE, FOLDER, CREATOR, CATEGORY, TAG, NAME;
+
+    private static final Map<String, Icon> CATEGORIES = Map.ofEntries(
+            Map.entry("adventure", Icon.MAP), Map.entry("cursed", Icon.EYE), Map.entry("decoration", Icon.HOME),
+            Map.entry("economy", Icon.STAR), Map.entry("education", Icon.BOOK), Map.entry("equipment", Icon.SWORD),
+            Map.entry("food", Icon.FOOD), Map.entry("game mechanics", Icon.GEAR), Map.entry("library", Icon.BOOK),
+            Map.entry("magic", Icon.WAND), Map.entry("management", Icon.SHIELD), Map.entry("minigame", Icon.SPARKLE),
+            Map.entry("mobs", Icon.PAW), Map.entry("optimization", Icon.GAUGE), Map.entry("social", Icon.CHAT),
+            Map.entry("storage", Icon.CHEST), Map.entry("technology", Icon.BOLT),
+            Map.entry("transportation", Icon.CART), Map.entry("utility", Icon.WRENCH),
+            Map.entry("worldgen", Icon.GLOBE));
 
     /** The key of a group of this kind; the empty name is the one for what fits none. */
     String key(String name) {
@@ -27,7 +38,11 @@ public enum Grouping {
             case FOLDER -> folders(rows, shelf, folderByRow, messages);
             case CREATOR -> named(rows, ItemRow::creators, messages);
             case CATEGORY -> named(rows, ItemRow::categories, messages);
-            case TAG -> named(rows, row -> row.tags().stream().map(Tag::name).toList(), messages);
+            case TAG -> {
+                var colors = rows.stream().flatMap(row -> row.tags().stream())
+                        .collect(Collectors.toMap(Tag::name, Tag::shade, (first, second) -> first));
+                yield named(rows, row -> row.tags().stream().map(Tag::name).toList(), colors, messages);
+            }
             case NAME -> {
                 var families = Families.of(rows.stream()
                         .map(row -> new Families.Member(row.key(), row.title(), row.creators()))
@@ -38,11 +53,27 @@ public enum Grouping {
         };
     }
 
+    private Icon icon(String name) {
+        return switch (this) {
+            case CATEGORY -> CATEGORIES.getOrDefault(name.toLowerCase(Locale.ROOT), Icon.TAG);
+            case CREATOR -> Icon.USERS;
+            case TAG -> Icon.TAG;
+            case NAME -> Icon.GROUP;
+            case NONE, FOLDER -> Icon.FOLDER;
+        };
+    }
+
     private Group leftover(List<String> rows, Messages messages) {
-        return new Group(key(""), messages.get("group.none." + name().toLowerCase(Locale.ROOT)), List.of(), rows);
+        return new Group(key(""), messages.get("group.none." + name().toLowerCase(Locale.ROOT)), List.of(), rows,
+                icon(""), "");
     }
 
     private List<Group> named(List<ItemRow> rows, Function<ItemRow, List<String>> names, Messages messages) {
+        return named(rows, names, Map.of(), messages);
+    }
+
+    private List<Group> named(List<ItemRow> rows, Function<ItemRow, List<String>> names, Map<String, String> colors,
+            Messages messages) {
         var members = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
         var rest = new ArrayList<String>();
         for (var row : rows) {
@@ -53,7 +84,8 @@ public enum Grouping {
             found.forEach(name -> members.computeIfAbsent(name, ignored -> new ArrayList<>()).add(row.key()));
         }
         var groups = new ArrayList<Group>();
-        members.forEach((name, keys) -> groups.add(new Group(key(name), name, List.of(), keys)));
+        members.forEach((name, keys) -> groups.add(
+                new Group(key(name), name, List.of(), keys, icon(name), colors.getOrDefault(name, ""))));
         if (!rest.isEmpty()) {
             groups.add(leftover(rest, messages));
         }
@@ -81,12 +113,16 @@ public enum Grouping {
         return groups;
     }
 
+    private static Icon chosen(String name) {
+        return FolderDialog.ICONS.stream().filter(icon -> icon.name().equals(name)).findFirst().orElse(Icon.FOLDER);
+    }
+
     private List<Group> tree(Shelf shelf, String parent, Map<String, List<String>> members) {
         return shelf.folders().stream()
                 .filter(folder -> folder.parent().equals(parent))
                 .sorted(Comparator.comparing(Shelf.Folder::name, String.CASE_INSENSITIVE_ORDER))
                 .map(folder -> new Group(key(folder.id()), folder.name(), tree(shelf, folder.id(), members),
-                        members.getOrDefault(folder.id(), List.of())))
+                        members.getOrDefault(folder.id(), List.of()), chosen(folder.icon()), folder.color()))
                 .toList();
     }
 }

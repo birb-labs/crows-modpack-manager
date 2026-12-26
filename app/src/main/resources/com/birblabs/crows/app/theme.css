@@ -142,8 +142,8 @@
 .table-row-cell.viewing { -fx-border-color: -c-line transparent transparent -c-amber; -fx-border-width: 1 0 0 3; }
 .table-view:focused .table-row-cell:filled:selected { -fx-background-color: -c-bg; }
 .table-view .table-row-cell:filled:selected { -fx-background-color: -c-bg; -fx-border-color: -c-line transparent transparent -c-teal; -fx-border-width: 1 0 0 3; }
-.table-row-cell.group, .table-row-cell.group:filled:hover { -fx-background-color: -c-bar; -fx-cell-size: 38px; }
-.group-title { -fx-font-family: "Barlow SemiBold"; }
+.table-row-cell.group, .table-row-cell.group:filled:hover { -fx-background-color: -c-bar; -fx-cell-size: 64px; }
+.group-title { -fx-font-family: "Barlow SemiBold"; -fx-font-size: 15px; }
 .table-cell { -fx-alignment: center-left; -fx-border-color: transparent; -fx-padding: 0 6; }
 .button.row-action { -fx-padding: 4 4; -fx-border-color: transparent; }
 .button.row-action:hover, .button.row-action:focused { -fx-border-color: -c-line; }

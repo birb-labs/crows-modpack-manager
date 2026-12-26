@@ -6,6 +6,7 @@ import com.birblabs.crows.core.Language;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Shelf;
+import com.birblabs.crows.modpack.Tag;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -113,5 +114,46 @@ class GroupingTest {
                   b
                 [No folder 1]
                   c""", text(arrange(Grouping.FOLDER, rows, shelf, Map.of("d", "m"), Set.of(), false)));
+    }
+
+    private static List<String> looks(List<Group> groups) {
+        return groups.stream().map(group -> group.title() + " " + group.icon() + " " + group.color()).toList();
+    }
+
+    @Test
+    void foldersShowTheIconAndColorChosenForThem() {
+        var shelf = new Shelf(List.of(new Shelf.Folder("a", "Arcane", "", "WAND", "#aa00ff", null),
+                new Shelf.Folder("b", "Basic", ""), new Shelf.Folder("c", "Ciphered", "", "NO_SUCH", "", null)),
+                Map.of(), Set.of());
+
+        assertEquals(List.of("Arcane WAND #AA00FF", "Basic FOLDER ", "Ciphered FOLDER ", "No folder FOLDER "),
+                looks(Grouping.FOLDER.groups(List.of(), shelf, Map.of(), MESSAGES)));
+    }
+
+    @Test
+    void categoriesHaveIconsOfTheirOwn() {
+        var rows = List.of(row("a", List.of(), List.of("Magic", "Food", "Game mechanics", "Something odd")),
+                row("b", List.of(), List.of()));
+
+        assertEquals(List.of("Food FOOD ", "Game mechanics GEAR ", "Magic WAND ", "Something odd TAG ",
+                "No category TAG "), looks(Grouping.CATEGORY.groups(rows, null, null, MESSAGES)));
+    }
+
+    @Test
+    void tagGroupsTakeTheColorOfTheirTag() {
+        var tagged = new ItemRow("a", "a", "a.jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "", List.of(),
+                List.of(), true, false, false, List.of(), List.of(),
+                List.of(new Tag("t", "Magia", 5, ""), new Tag("u", "Own", 0, "", "#123456")), "");
+
+        assertEquals(List.of("Magia TAG #1F66B1", "Own TAG #123456"),
+                looks(Grouping.TAG.groups(List.of(tagged), null, null, MESSAGES)));
+    }
+
+    @Test
+    void otherGroupingsHaveAnIconOfTheirKind() {
+        var rows = List.of(row("a", List.of("mezz"), List.of()), row("b", List.of(), List.of()));
+
+        assertEquals(List.of("mezz USERS ", "No creator USERS "),
+                looks(Grouping.CREATOR.groups(rows, null, null, MESSAGES)));
     }
 }

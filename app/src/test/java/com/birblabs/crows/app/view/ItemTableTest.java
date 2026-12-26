@@ -6,6 +6,7 @@ import com.birblabs.crows.modpack.ModRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -103,8 +104,8 @@ class ItemTableTest {
     @Test
     void aRowShownInTwoGroupsIsChosenOnce() {
         FxToolkit.run(() -> {
-            var both = List.of(new Group("one", "one", List.of(), List.of("a")),
-                    new Group("two", "two", List.of(), List.of("a")));
+            var both = List.of(new Group("one", "one", List.of(), List.of("a"), Icon.TAG, ""),
+                    new Group("two", "two", List.of(), List.of("a"), Icon.TAG, ""));
             var table = table(both, Set.of());
             table.onSelection(keys -> {});
 
@@ -136,8 +137,8 @@ class ItemTableTest {
     @Test
     void aRedrawDoesNotChooseTheOtherCopyOfARow() {
         FxToolkit.run(() -> {
-            var both = List.of(new Group("one", "one", List.of(), List.of("a")),
-                    new Group("two", "two", List.of(), List.of("a")));
+            var both = List.of(new Group("one", "one", List.of(), List.of("a"), Icon.TAG, ""),
+                    new Group("two", "two", List.of(), List.of("a"), Icon.TAG, ""));
             var table = table(both, Set.of());
             table.onSelection(keys -> {});
             var second = lines(table).lastIndexOf("a");
@@ -145,7 +146,7 @@ class ItemTableTest {
 
             var more = new ArrayList<>(ROWS);
             more.add(row("d", "mezz"));
-            table.group(List.of(new Group("one", "one", List.of(), List.of("a", "d")), both.get(1)), Set.of());
+            table.group(List.of(new Group("one", "one", List.of(), List.of("a", "d"), Icon.TAG, ""), both.get(1)), Set.of());
             table.update(Views.MESSAGES, more, Column.defaults(), "", row -> List.of());
 
             assertEquals(List.of(lines(table).lastIndexOf("a")),
@@ -166,6 +167,23 @@ class ItemTableTest {
 
             var mark = FxToolkit.find(table, javafx.scene.layout.StackPane.class, "note-n");
             assertEquals("keep this", mark.getAccessibleText());
+        });
+    }
+
+    @Test
+    void aHeadingShowsItsIconInItsColor() {
+        FxToolkit.run(() -> {
+            var groups = List.of(new Group("one", "one", List.of(), List.of("a"), Icon.WAND, "#AA00FF"),
+                    new Group("two", "two", List.of(), List.of("b"), Icon.TAG, ""));
+            var table = table(groups, Set.of());
+            table.applyCss();
+            table.layout();
+
+            var painted = FxToolkit.find(table, Node.class, "group-icon-one").lookup(".icon");
+            var plain = FxToolkit.find(table, Node.class, "group-icon-two").lookup(".icon");
+
+            assertEquals("-fx-stroke: #AA00FF;", painted.getStyle());
+            assertEquals("", plain.getStyle());
         });
     }
 }
