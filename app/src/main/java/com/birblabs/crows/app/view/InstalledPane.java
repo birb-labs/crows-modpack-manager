@@ -6,13 +6,17 @@ import com.birblabs.crows.modpack.Categories;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.ItemKeys;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.Shelf;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -20,6 +24,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -32,13 +42,41 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     private Messages messages;
     private ModpacksState.Open open;
     private boolean busy;
+    private final NameBar nameBar = new NameBar();
+    private final SelectionBar selectionBar = new SelectionBar();
+    private final MenuButton groupMenu = new MenuButton();
+    private final Button newFolder = new Button();
+    private Grouping grouping = Grouping.NONE;
+    private Consumer<Grouping> onGrouping = chosen -> {};
+    private Object scope;
+    private Object groupShape;
 
     InstalledPane(ModpackActions actions, Function<String, Image> images) {
         this.actions = actions;
         this.table = new ItemTable("installed-list", true, images);
         table.onOpen(key -> actions.details(files.get(key).file()));
+        table.onOpenGroup(actions::openGroup);
+        table.onSelection(this::selection);
         VBox.setVgrow(table, Priority.ALWAYS);
-        getChildren().add(table);
+        setSpacing(8);
+        getChildren().addAll(nameBar, selectionBar, table);
+        groupMenu.setId("group-menu");
+        groupMenu.getStyleClass().add("tool");
+        groupMenu.setGraphic(Icon.GROUP.node(18));
+        newFolder.setId("new-folder");
+        newFolder.getStyleClass().addAll("ghost", "icon-button");
+        newFolder.setGraphic(Icon.FOLDER_PLUS.node(18));
+        newFolder.setMinWidth(USE_PREF_SIZE);
+        newFolder.setOnAction(event -> ask("folder.name", "", name -> actions.createFolder("", name)));
+        table.tools().getChildren().addAll(0, List.of(groupMenu, newFolder));
+    }
+
+    void grouping(Grouping chosen) {
+        grouping = chosen;
+    }
+
+    void onGrouping(Consumer<Grouping> listener) {
+        onGrouping = listener;
     }
 
     HBox tools() {
@@ -73,9 +111,168 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             rows.add(row);
         }
         var panel = open.panel();
-        table.scope(List.of(open.instance().root(), open.kind()));
+        var shown = List.of(open.instance().root(), open.kind());
+        if (!shown.equals(scope)) {
+            scope = shown;
+            nameBar.close();
+            table.unselect();
+        }
+        tools(messages);
+        var folderByRow = new HashMap<String, String>();
+        files.forEach((key, item) -> folderByRow.put(key,
+                open.shelf().folderOf(ItemKeys.read(item, twin(item)))));
+        table.group(grouping.groups(rows, open.shelf(), folderByRow, messages), open.shelf().closed());
+        table.scope(shown);
         table.viewing(panel == null || panel.file() == null ? null : panel.file().toString());
         table.update(messages, rows, columns, messages.get(emptyKey(busy, open.installed().size())), this);
+        selection(table.selected());
+    }
+
+    private void tools(Messages messages) {
+        newFolder.setVisible(grouping == Grouping.FOLDER);
+        newFolder.setManaged(grouping == Grouping.FOLDER);
+        newFolder.setAccessibleText(messages.get("folder.new"));
+        newFolder.setTooltip(Ui.tip(messages.get("folder.new")));
+        var shape = List.of(messages, grouping);
+        if (shape.equals(groupShape)) {
+            return;
+        }
+        groupShape = shape;
+        groupMenu.setText(messages.get(grouping == Grouping.NONE ? "group.by" : "group." + grouping.name()));
+        groupMenu.setAccessibleText(messages.get("group.by"));
+        groupMenu.setTooltip(Ui.tip(messages.get("group.by")));
+        var toggles = new ToggleGroup();
+        var entries = new ArrayList<MenuItem>();
+        for (var value : Grouping.values()) {
+            var entry = new RadioMenuItem(messages.get("group." + value.name()));
+            entry.setId("group-" + value.name());
+            entry.setToggleGroup(toggles);
+            entry.setSelected(value == grouping);
+            entry.setOnAction(event -> onGrouping.accept(value));
+            entries.add(entry);
+        }
+        groupMenu.getItems().setAll(entries);
+    }
+
+    private void ask(String prompt, String initial, Consumer<String> answer) {
+        nameBar.ask(messages, messages.get(prompt), initial, answer);
+    }
+
+    private List<Installed> items(List<String> keys) {
+        return keys.stream().map(files::get).filter(Objects::nonNull).toList();
+    }
+
+    private void selection(List<String> keys) {
+        if (messages == null) {
+            return;
+        }
+        var items = items(keys);
+        var move = new MenuButton(messages.get("folder.move"));
+        move.setId("selection-move");
+        move.getStyleClass().add("tool");
+        move.getItems().setAll(targets(items));
+        selectionBar.update(messages, items.size(), List.of(move), table::unselect);
+    }
+
+    // Folders in the order of their paths, then the top and a new one.
+    private List<MenuItem> targets(List<Installed> items) {
+        var entries = new ArrayList<MenuItem>();
+        paths(open.shelf()).forEach((id, path) -> entries.add(entry("menu-move-" + id, path,
+                () -> actions.moveToFolder(items, id))));
+        entries.add(entry("menu-move-", messages.get("group.none.folder"), () -> actions.moveToFolder(items, "")));
+        entries.add(entry("menu-move-new", messages.get("folder.new"),
+                () -> ask("folder.name", "", name -> actions.moveToNewFolder(items, name))));
+        return entries;
+    }
+
+    private static Map<String, String> paths(Shelf shelf) {
+        var names = new HashMap<String, Shelf.Folder>();
+        shelf.folders().forEach(folder -> names.put(folder.id(), folder));
+        return shelf.folders().stream()
+                .map(folder -> {
+                    var path = folder.name();
+                    for (var up = names.get(folder.parent()); up != null; up = names.get(up.parent())) {
+                        path = up.name() + " / " + path;
+                    }
+                    return Map.entry(folder.id(), path);
+                })
+                .sorted(Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (first, second) -> first,
+                        LinkedHashMap::new));
+    }
+
+    private static MenuItem entry(String id, String text, Runnable action) {
+        var entry = new MenuItem(text);
+        entry.setId(id);
+        entry.setMnemonicParsing(false);
+        entry.setOnAction(event -> action.run());
+        return entry;
+    }
+
+    @Override
+    public Node header(Line.Header header) {
+        var items = items(header.rows()).stream().filter(item -> !item.directory()).toList();
+        if (items.isEmpty()) {
+            return null;
+        }
+        var on = items.stream().allMatch(Installed::enabled);
+        var toggle = new ToggleSwitch("group-toggle-" + header.group().key(),
+                messages.get("group.enabled", header.group().title()), on, value -> actions.enableAll(items, value));
+        toggle.setDisable(busy);
+        toggle.setMinWidth(USE_PREF_SIZE);
+        return toggle;
+    }
+
+    @Override
+    public ContextMenu menu(List<String> keys, Line.Header header) {
+        if (header != null) {
+            return folder(header).map(this::folderMenu).orElse(null);
+        }
+        var items = items(keys);
+        if (items.isEmpty()) {
+            return null;
+        }
+        var move = new Menu(messages.get("folder.move"));
+        move.getItems().setAll(targets(items));
+        return new ContextMenu(move);
+    }
+
+    private Optional<Shelf.Folder> folder(Line.Header header) {
+        return grouping != Grouping.FOLDER ? Optional.empty() : open.shelf().folders().stream()
+                .filter(folder -> grouping.key(folder.id()).equals(header.group().key()))
+                .findFirst();
+    }
+
+    private ContextMenu folderMenu(Shelf.Folder folder) {
+        var move = new Menu(messages.get("folder.move"));
+        var paths = paths(open.shelf());
+        var own = paths.get(folder.id());
+        paths.forEach((id, path) -> {
+            if (!path.equals(own) && !path.startsWith(own + " / ")) {
+                move.getItems().add(entry("menu-folder-move-" + id, path, () -> actions.moveFolder(folder.id(), id)));
+            }
+        });
+        move.getItems().add(entry("menu-folder-move-", messages.get("folder.top"),
+                () -> actions.moveFolder(folder.id(), "")));
+        return new ContextMenu(
+                entry("menu-new-sub", messages.get("folder.new_sub"),
+                        () -> ask("folder.name", "", name -> actions.createFolder(folder.id(), name))),
+                entry("menu-rename", messages.get("folder.rename"),
+                        () -> ask("folder.name", folder.name(), name -> actions.renameFolder(folder.id(), name))),
+                move,
+                entry("menu-delete", messages.get("folder.delete"), () -> actions.deleteFolder(folder.id())));
+    }
+
+    @Override
+    public boolean accepts(Line.Header header) {
+        return grouping == Grouping.FOLDER && !busy;
+    }
+
+    @Override
+    public void drop(Line.Header header, List<String> keys) {
+        if (accepts(header)) {
+            actions.moveToFolder(items(keys), folder(header).map(Shelf.Folder::id).orElse(""));
+        }
     }
 
     // The placeholder shows with nothing on screen: either there is nothing, or the filter hides it all.

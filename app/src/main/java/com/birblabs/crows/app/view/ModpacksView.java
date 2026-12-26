@@ -88,6 +88,7 @@ public final class ModpacksView extends VBox {
         var images = new RemoteImages(Platform::runLater, this::imagesArrived);
         this.installed = new InstalledPane(actions, images::get);
         installed.onColumns(columns -> prefs.accept(view.prefs().withInstalled(columns)));
+        installed.onGrouping(grouping -> prefs.accept(view.prefs().withGrouping(grouping)));
         this.results = new SearchPane(actions, images::get);
         results.onColumns(columns -> prefs.accept(view.prefs().withSearch(columns)));
         this.page = new ModPage(actions, openLink, images);
@@ -209,6 +210,7 @@ public final class ModpacksView extends VBox {
         header(open, modpacks.busy());
         choices(open, relabel);
         warning(open);
+        installed.grouping(view.prefs().grouping());
         installed.update(messages, open, view.prefs().installed(), modpacks.busy());
         filter.setPromptText(messages.count("modpacks.filter", open.installed().size()));
         search.setPromptText(messages.get("modpacks.search_hint"));

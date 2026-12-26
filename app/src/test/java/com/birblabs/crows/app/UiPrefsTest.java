@@ -32,7 +32,8 @@ class UiPrefsTest {
     void what_is_saved_is_read_back() {
         var file = dir.resolve("ui.properties");
         var changed = UiPrefs.defaults().withSidebar(false).withInstalled(Set.of(NAME, LOADER))
-                .withSearch(Set.of());
+                .withSearch(Set.of())
+                .withGrouping(com.birblabs.crows.app.view.Grouping.CREATOR);
 
         changed.save(file);
 

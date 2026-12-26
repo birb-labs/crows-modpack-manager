@@ -742,6 +742,19 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
+    public void moveToNewFolder(List<Installed> items, String name) {
+        organize(shelf -> {
+            var made = shelf.create("", name);
+            var folder = made.folders().getLast().id();
+            for (var item : items) {
+                var twin = Optional.ofNullable(twins.get(item.file()));
+                made = made.assign(ItemKeys.read(item, twin), "").assign(ItemKeys.written(item, twin), folder);
+            }
+            return made;
+        });
+    }
+
+    @Override
     public void renameFolder(String id, String name) {
         organize(shelf -> shelf.rename(id, name));
     }

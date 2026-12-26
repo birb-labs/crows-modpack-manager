@@ -7,6 +7,9 @@ import java.util.List;
 public interface OrganizeActions {
     void createFolder(String parent, String name);
 
+    /** A new folder at the top holding the items. */
+    void moveToNewFolder(List<Installed> items, String name);
+
     void renameFolder(String id, String name);
 
     void deleteFolder(String id);

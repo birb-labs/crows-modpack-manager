@@ -1,6 +1,7 @@
 package com.birblabs.crows.app;
 
 import com.birblabs.crows.app.view.Column;
+import com.birblabs.crows.app.view.Grouping;
 import com.birblabs.crows.core.PropertiesFile;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -10,20 +11,21 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> search) {
+public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> search, Grouping grouping) {
     public UiPrefs {
         installed = fixed(installed);
         search = fixed(search);
     }
 
     public static UiPrefs defaults() {
-        return new UiPrefs(true, Column.defaults(), Column.defaults());
+        return new UiPrefs(true, Column.defaults(), Column.defaults(), Grouping.NONE);
     }
 
     public static UiPrefs load(Path file) {
         var stored = PropertiesFile.read(file);
         return new UiPrefs(!"closed".equals(stored.getProperty("sidebar")),
-                columns(stored.getProperty("columns.installed")), columns(stored.getProperty("columns.search")));
+                columns(stored.getProperty("columns.installed")), columns(stored.getProperty("columns.search")),
+                grouping(stored.getProperty("group")));
     }
 
     public void save(Path file) {
@@ -31,19 +33,29 @@ public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> se
         stored.setProperty("sidebar", sidebarOpen ? "open" : "closed");
         stored.setProperty("columns.installed", names(installed));
         stored.setProperty("columns.search", names(search));
+        stored.setProperty("group", grouping.name());
         PropertiesFile.write(file, stored);
     }
 
     public UiPrefs withSidebar(boolean open) {
-        return new UiPrefs(open, installed, search);
+        return new UiPrefs(open, installed, search, grouping);
     }
 
     public UiPrefs withInstalled(Set<Column> columns) {
-        return new UiPrefs(sidebarOpen, columns, search);
+        return new UiPrefs(sidebarOpen, columns, search, grouping);
     }
 
     public UiPrefs withSearch(Set<Column> columns) {
-        return new UiPrefs(sidebarOpen, installed, columns);
+        return new UiPrefs(sidebarOpen, installed, columns, grouping);
+    }
+
+    public UiPrefs withGrouping(Grouping chosen) {
+        return new UiPrefs(sidebarOpen, installed, search, chosen);
+    }
+
+    private static Grouping grouping(String stored) {
+        return Arrays.stream(Grouping.values()).filter(value -> value.name().equals(stored)).findFirst()
+                .orElse(Grouping.NONE);
     }
 
     private static Set<Column> fixed(Set<Column> columns) {

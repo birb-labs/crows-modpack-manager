@@ -3,6 +3,7 @@ package com.birblabs.crows.app.view;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.modpack.Catalog;
@@ -12,6 +13,7 @@ import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.Shelf;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -31,6 +33,8 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -224,6 +228,132 @@ class InstalledPaneTest {
 
             assertEquals(2, table(pane).getItems().size());
             assertTrue(((RadioMenuItem) item(pane, "table-filter", "filter-source-all")).isSelected());
+        });
+    }
+
+    private static ModpacksState.Open shelved(List<Installed> installed, Shelf shelf,
+            Map<ProjectRef, Catalog.About> about) {
+        var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
+        return new ModpacksState.Open(instance, ContentKind.MOD, false, "", installed, Map.of(), List.of(), false,
+                Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), about, Map.of(), null, null,
+                shelf);
+    }
+
+    private InstalledPane grouped(Grouping grouping, ModpacksState.Open open) {
+        var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+        pane.grouping(grouping);
+        pane.update(Views.MESSAGES, open, Column.defaults(), false);
+        new Scene(new VBox(pane, pane.tools()), 1000, 600);
+        pane.getScene().getRoot().applyCss();
+        pane.getScene().getRoot().layout();
+        return pane;
+    }
+
+    private static Line.Header heading(InstalledPane pane, String key) {
+        return table(pane).getItems().stream()
+                .filter(line -> line instanceof Line.Header header && header.group().key().equals(key))
+                .map(Line.Header.class::cast).findFirst().orElseThrow();
+    }
+
+    private static Map<ProjectRef, Catalog.About> by(String creator, String... ids) {
+        var about = new java.util.HashMap<ProjectRef, Catalog.About>();
+        for (var id : ids) {
+            about.put(new ProjectRef(MODRINTH, id),
+                    new Catalog.About(id, "", List.of(creator), false, List.of()));
+        }
+        return about;
+    }
+
+    private String last(String method) {
+        return views.calls.reversed().stream().filter(call -> call.startsWith(method + " ")).findFirst()
+                .orElseThrow(() -> new AssertionError(views.calls.toString()));
+    }
+
+    @Test
+    void the_group_switch_enables_what_is_listed_under_it() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", false, false));
+            var pane = grouped(Grouping.CREATOR, shelved(mods, Shelf.EMPTY, by("mezz", "a", "b")));
+
+            var mixed = FxToolkit.find(pane, ToggleButton.class, "group-toggle-creator:mezz");
+            assertFalse(mixed.isSelected());
+            mixed.fire();
+            assertTrue(last("enableAll").endsWith(" true"));
+            assertTrue(last("enableAll").contains("a.jar") && last("enableAll").contains("b.jar"));
+
+            pane.filter("a.jar");
+            pane.getScene().getRoot().layout();
+            var narrowed = FxToolkit.find(pane, ToggleButton.class, "group-toggle-creator:mezz");
+            assertTrue(narrowed.isSelected());
+            narrowed.fire();
+            assertTrue(last("enableAll").endsWith(" false"));
+            assertFalse(last("enableAll").contains("b.jar"));
+        });
+    }
+
+    @Test
+    void a_group_of_folders_only_has_no_switch() {
+        FxToolkit.run(() -> {
+            var pack = new Installed(dir.resolve("pack"), true, true, Optional.empty(), Optional.empty());
+            var pane = grouped(Grouping.FOLDER, shelved(List.of(pack), Shelf.EMPTY, Map.of()));
+
+            var found = pane.lookupAll(".switch");
+
+            assertTrue(found.isEmpty(), found.toString());
+        });
+    }
+
+    @Test
+    void dropping_on_a_folder_moves_there() {
+        FxToolkit.run(() -> {
+            var shelf = new Shelf(List.of(new Shelf.Folder("p", "Perf", "")), Map.of(), Set.of());
+            var mods = List.of(mod("a", "modrinth", true, false));
+            var pane = grouped(Grouping.FOLDER, shelved(mods, shelf, Map.of()));
+            var key = mods.getFirst().file().toString();
+
+            assertTrue(pane.accepts(heading(pane, "folder:p")));
+            pane.drop(heading(pane, "folder:p"), List.of(key));
+            assertTrue(last("moveToFolder").endsWith(" p"), last("moveToFolder"));
+
+            pane.drop(heading(pane, "folder:"), List.of(key));
+            assertTrue(last("moveToFolder").endsWith(" "), last("moveToFolder"));
+        });
+    }
+
+    @Test
+    void two_chosen_rows_show_the_bar() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
+            var bar = pane.lookup("#selection-bar");
+
+            table(pane).getSelectionModel().select(0);
+            assertFalse(bar.isVisible());
+            table(pane).getSelectionModel().select(1);
+            assertTrue(bar.isVisible());
+        });
+    }
+
+    @Test
+    void the_name_bar_makes_a_folder_and_forgets_the_other_instance() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false));
+            var pane = grouped(Grouping.FOLDER, shelved(mods, Shelf.EMPTY, Map.of()));
+
+            FxToolkit.find(pane.tools(), Button.class, "new-folder").fire();
+            var bar = pane.lookup("#name-bar");
+            assertTrue(bar.isVisible());
+            FxToolkit.find(pane, TextField.class, "name-field").setText("Perf");
+            FxToolkit.find(pane, Button.class, "name-ok").fire();
+            assertEquals("createFolder  Perf", last("createFolder"));
+            assertFalse(bar.isVisible());
+
+            FxToolkit.find(pane.tools(), Button.class, "new-folder").fire();
+            var other = new Instance(Path.of("beta"), "Beta", "", "1.20.1", Optional.empty(), "");
+            pane.update(Views.MESSAGES, new ModpacksState.Open(other, ContentKind.MOD, false, "", mods, Map.of(),
+                    List.of(), false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(),
+                    Map.of(), null, null, Shelf.EMPTY), Column.defaults(), false);
+            assertFalse(bar.isVisible());
         });
     }
 }
