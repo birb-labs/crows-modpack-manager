@@ -310,7 +310,7 @@ class ChangesTest {
                 put(InstallPlan.Action.INSTALL, "c", "c.jar", null));
         server.json("/files/b", 500, "no");
 
-        assertEquals("bad_download", code(() -> changes.apply(instance, ContentKind.MOD, list, "second")));
+        assertEquals("server_error", code(() -> changes.apply(instance, ContentKind.MOD, list, "second")));
 
         assertEquals(before, snapshot());
         assertEquals(Optional.of("first"), changes.undoable(instance));

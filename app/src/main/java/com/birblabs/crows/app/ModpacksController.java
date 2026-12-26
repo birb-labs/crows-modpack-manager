@@ -198,6 +198,12 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         query = text;
+        if (kind == ContentKind.MOD && instance.loader().isEmpty()) {
+            results = List.of();
+            messageKey = "error.no_loader";
+            onChange.run();
+            return;
+        }
         var wanted = new SearchQuery(text, kind, instance.minecraft(), instance.loader(), 0);
         run(() -> client.search(wanted), found -> results = found);
     }

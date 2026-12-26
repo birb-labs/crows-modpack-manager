@@ -33,6 +33,7 @@ public final class Planner {
 
     public InstallPlan install(Instance instance, ContentKind kind, String projectId, Optional<String> versionId,
             List<Installed> installed) {
+        requireLoader(instance, kind);
         var version = versionId.map(client::version).or(() -> newest(instance, kind, projectId));
         if (version.isEmpty()) {
             var title = title(projects(List.of(projectId)), projectId);
@@ -51,12 +52,14 @@ public final class Planner {
     /** Adds what the chosen versions require and is not there yet. */
     public InstallPlan complete(Instance instance, ContentKind kind, List<InstallPlan.Item> chosen,
             List<Installed> installed) {
+        requireLoader(instance, kind);
         return resolve(instance, kind,
                 chosen.stream().map(item -> new Step(item.action(), item.version(), item.current())).toList(),
                 new Present(installed));
     }
 
     public List<InstallPlan.Item> updates(Instance instance, ContentKind kind, List<Installed> installed) {
+        requireLoader(instance, kind);
         var candidates = hashed(installed.stream()
                 .filter(item -> !item.directory() && item.record()
                         .filter(record -> record.source() == ModRecord.Source.MODRINTH && !record.locked())
@@ -111,6 +114,12 @@ public final class Planner {
                         && item.record().filter(record -> record.requiredProjects().contains(projectId)).isPresent())
                 .map(Installed::title)
                 .toList();
+    }
+
+    private static void requireLoader(Instance instance, ContentKind kind) {
+        if (kind == ContentKind.MOD && instance.loader().isEmpty()) {
+            throw new ModrinthException("no_loader");
+        }
     }
 
     private InstallPlan resolve(Instance instance, ContentKind kind, List<Step> roots, Present present) {
@@ -175,6 +184,9 @@ public final class Planner {
             }
         }
         optional.removeAll(steps.keySet());
+        if (kind == ContentKind.MOD) {
+            conflicts.addAll(present.rejecting(steps.values()));
+        }
         var projects = projects(Stream.of(steps.keySet(), optional, unavailable)
                 .flatMap(Collection::stream)
                 .toList());
@@ -298,6 +310,28 @@ public final class Planner {
         String versionOf(Installed item) {
             var known = recognised.get(item.file());
             return known != null ? known.id() : item.record().orElseThrow().versionId();
+        }
+
+        // A mod already there may be the one that declares it cannot live with a new one.
+        List<String> rejecting(Collection<Step> steps) {
+            var projects = steps.stream().map(step -> step.version().projectId()).collect(Collectors.toSet());
+            var versions = steps.stream().map(step -> step.version().id()).collect(Collectors.toSet());
+            var listed = new HashMap<String, Installed>();
+            byRecord.forEach((project, item) -> listed.put(item.record().orElseThrow().versionId(), item));
+            var others = new LinkedHashMap<ProjectVersion, Installed>();
+            client.versionsById(List.copyOf(listed.keySet()))
+                    .forEach(version -> others.put(version, listed.get(version.id())));
+            bySum().values().forEach(item -> others.put(recognised.get(item.file()), item));
+            return others.entrySet().stream()
+                    .filter(entry -> entry.getValue() != null && entry.getValue().enabled()
+                            && !projects.contains(entry.getKey().projectId()))
+                    .filter(entry -> entry.getKey().dependencies().stream()
+                            .anyMatch(dependency -> dependency.type().equals("incompatible")
+                                    && (projects.contains(dependency.projectId())
+                                            || versions.contains(dependency.versionId()))))
+                    .map(entry -> entry.getValue().title())
+                    .sorted()
+                    .toList();
         }
 
         private Map<String, Installed> bySum() {

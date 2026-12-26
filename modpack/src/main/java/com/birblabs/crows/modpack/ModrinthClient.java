@@ -145,6 +145,17 @@ public final class ModrinthClient {
         return version(this.<RawVersion>get("/version/" + encode(id), RawVersion.class));
     }
 
+    public List<ProjectVersion> versionsById(List<String> ids) {
+        var versions = new ArrayList<ProjectVersion>();
+        for (var start = 0; start < ids.size(); start += BATCH) {
+            var batch = ids.subList(start, Math.min(ids.size(), start + BATCH));
+            List<RawVersion> found = get("/versions?ids=" + encode(GSON.toJson(batch)),
+                    new TypeToken<List<RawVersion>>() {}.getType());
+            found.forEach(raw -> versions.add(version(raw)));
+        }
+        return versions;
+    }
+
     public Map<String, ProjectVersion> byHashes(List<String> sha512) {
         if (sha512.isEmpty()) {
             return Map.of();
@@ -176,7 +187,10 @@ public final class ModrinthClient {
             temporary = Files.createTempFile(target.toAbsolutePath().getParent(), "download", ".part");
             var request = web.request(source).build();
             var response = web.await(request, BodyHandlers.ofFile(temporary), DOWNLOAD);
-            if (response.statusCode() != 200 || !sha512(temporary).equalsIgnoreCase(file.sha512())) {
+            if (response.statusCode() != 200) {
+                throw Web.refused(response.statusCode());
+            }
+            if (!sha512(temporary).equalsIgnoreCase(file.sha512())) {
                 throw new ModrinthException("bad_download");
             }
             AtomicFiles.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);

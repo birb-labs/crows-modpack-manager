@@ -50,6 +50,7 @@ class ModpacksControllerTest {
         controller = new ModpacksController(new Instances(dir.resolve("instances"), dir.resolve("own")),
                 new Planner(client), new Changes(dir.resolve("undo"), client, target -> running), client,
                 new MetaClient(server.uri(), "tests"), Runnable::run, ui::add, () -> {});
+        server.json("/versions", 200, "[]");
     }
 
     @AfterEach
@@ -361,7 +362,7 @@ class ModpacksControllerTest {
         server.json("/files/b-1", 500, "no");
         controller.confirm();
         drain();
-        assertEquals("error.bad_download", controller.state().messageKey());
+        assertEquals("error.server_error", controller.state().messageKey());
 
         server.reply("/search", 200, "text/html", "<html>".getBytes(StandardCharsets.UTF_8));
         controller.search("x");
@@ -436,6 +437,20 @@ class ModpacksControllerTest {
         drain();
 
         assertEquals(2, controller.state().instances().size());
+    }
+
+    @Test
+    void doesNotSearchModsForAnInstanceWithoutALoader() throws IOException {
+        Files.writeString(dir.resolve("instances/alpha/mmc-pack.json"),
+                "{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\"1.20.1\"}]}");
+        openAlpha();
+
+        controller.searching(true);
+        drain();
+
+        assertEquals("error.no_loader", controller.state().messageKey());
+        assertEquals(List.of(), open().results());
+        assertTrue(server.requests.stream().noneMatch(request -> request.toString().contains("/search")));
     }
 
     @Test

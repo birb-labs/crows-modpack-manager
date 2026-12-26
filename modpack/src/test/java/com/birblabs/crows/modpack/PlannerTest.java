@@ -1,6 +1,7 @@
 package com.birblabs.crows.modpack;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.account.FakeServer;
@@ -13,6 +14,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -22,6 +24,11 @@ class PlannerTest {
 
     @TempDir
     Path dir;
+
+    @BeforeEach
+    void noDetails() {
+        server.json("/versions", 200, "[]");
+    }
 
     @AfterEach
     void stop() {
@@ -101,6 +108,45 @@ class PlannerTest {
 
         assertEquals(List.of("INSTALL a a1", "INSTALL b b1", "INSTALL c c1"), summary(plan.items()));
         assertEquals("a", plan.items().getFirst().project().id());
+    }
+
+    @Test
+    void warnsWhenAnInstalledModRejectsWhatIsBeingInstalled() throws IOException {
+        installed("b", "b1", "release", true, false);
+        installed("c", "c1", "release", false, false);
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z"));
+        server.json("/versions", 200, "["
+                + version("b1", "b", "release", "2026-01-01T00:00:00Z", "incompatible:a") + ","
+                + version("c1", "c", "release", "2026-01-01T00:00:00Z", "incompatible:a") + "]");
+        catalogue("a");
+
+        assertEquals(List.of("B"), install("a").conflicts());
+    }
+
+    @Test
+    void warnsWhenAModFromElsewhereRejectsWhatIsBeingInstalled() throws IOException {
+        var mods = Files.createDirectories(dir.resolve("minecraft/mods"));
+        Files.writeString(mods.resolve("other.jar"), "other");
+        server.json("/version_files", 200, "{\"" + ModrinthClient.sha512(mods.resolve("other.jar")) + "\":"
+                + version("o1", "o", "release", "2026-01-01T00:00:00Z", "incompatible:a") + "}");
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z"));
+        catalogue("a");
+
+        assertEquals(List.of("other.jar"), install("a").conflicts());
+    }
+
+    @Test
+    void refusesModsForAnInstanceWithoutALoader() {
+        var vanilla = new Instance(dir, "A", "default", "1.20.1", Optional.empty(), "");
+
+        var refused = assertThrows(ModrinthException.class,
+                () -> planner.install(vanilla, ContentKind.MOD, "a", Optional.empty(), List.of()));
+        var updates = assertThrows(ModrinthException.class,
+                () -> planner.updates(vanilla, ContentKind.MOD, List.of()));
+
+        assertEquals("no_loader", refused.code());
+        assertEquals("no_loader", updates.code());
+        assertTrue(server.requests.isEmpty());
     }
 
     @Test

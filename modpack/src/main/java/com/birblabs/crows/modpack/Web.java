@@ -34,7 +34,7 @@ final class Web {
     <T> T json(HttpRequest request, Type type) {
         var response = await(request, HttpResponse.BodyHandlers.ofByteArray(), CALL);
         if (response.statusCode() / 100 != 2) {
-            throw new ModrinthException(response.statusCode() == 404 ? "not_found" : "server_error");
+            throw refused(response.statusCode());
         }
         try {
             T value = GSON.fromJson(new String(response.body(), StandardCharsets.UTF_8), type);
@@ -45,6 +45,14 @@ final class Web {
         } catch (JsonParseException e) {
             throw new ModrinthException("server_error", e);
         }
+    }
+
+    static ModrinthException refused(int status) {
+        return new ModrinthException(switch (status) {
+            case 404 -> "not_found";
+            case 429 -> "rate_limited";
+            default -> "server_error";
+        });
     }
 
     <T> HttpResponse<T> await(HttpRequest request, HttpResponse.BodyHandler<T> handler, Duration limit) {

@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -139,6 +140,25 @@ class ModrinthClientTest {
         client.download(new FileRef(server.uri() + "/files/a.jar", "a.jar", sha512(content), 3), target);
 
         assertEquals("jar", Files.readString(target));
+    }
+
+    @Test
+    void saysWhyADownloadWasRefused() throws IOException {
+        var file = new FileRef(server.uri() + "/busy.jar", "busy.jar", "ab", 1);
+        for (var reply : Map.of(429, "rate_limited", 503, "server_error", 404, "not_found").entrySet()) {
+            server.json("/busy.jar", reply.getKey(), "no");
+
+            var error = assertThrows(ModrinthException.class, () -> client.download(file, dir.resolve("busy.jar")));
+
+            assertEquals(reply.getValue(), error.code());
+        }
+    }
+
+    @Test
+    void reportsTooManyRequests() {
+        server.json("/version/a", 429, "no");
+
+        assertEquals("rate_limited", assertThrows(ModrinthException.class, () -> client.version("a")).code());
     }
 
     @Test
