@@ -1,0 +1,107 @@
+package com.birblabs.crows.app.view;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.birblabs.crows.modpack.ModRecord;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import javafx.scene.Scene;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+class ItemTableTest {
+    private static final List<ItemRow> ROWS = List.of(row("b", "mezz"), row("a", "mezz"), row("c", "snownee"));
+
+    @BeforeAll
+    static void toolkit() {
+        FxToolkit.require();
+    }
+
+    private static ItemRow row(String key, String creator) {
+        return new ItemRow(key, key, key + ".jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "", List.of(),
+                List.of(creator), true, false, false, List.of(), List.of());
+    }
+
+    private static ItemTable table(List<Group> groups, Set<String> closed) {
+        var table = new ItemTable("t", true, url -> null);
+        table.group(groups, closed);
+        table.update(Views.MESSAGES, ROWS, Column.defaults(), "", row -> List.of());
+        new Scene(table, 900, 600);
+        return table;
+    }
+
+    private static List<Group> creators() {
+        return Grouping.CREATOR.groups(ROWS, null, null, Views.MESSAGES);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static TableView<Line> view(ItemTable table) {
+        return (TableView<Line>) FxToolkit.find(table, TableView.class, "t");
+    }
+
+    private static List<String> lines(ItemTable table) {
+        return view(table).getItems().stream().map(line -> switch (line) {
+            case Line.Header header -> "[" + header.group().title() + "]";
+            case Line.Item item -> item.row().key();
+        }).toList();
+    }
+
+    @Test
+    void headersStayPutWhenAColumnIsSorted() {
+        FxToolkit.run(() -> {
+            var table = table(creators(), Set.of());
+            var name = view(table).getColumns().stream().filter(column -> column.getId().equals("NAME"))
+                    .findFirst().orElseThrow();
+
+            view(table).getSortOrder().setAll(List.of(name));
+            assertEquals(List.of("[mezz]", "a", "b", "[snownee]", "c"), lines(table));
+
+            name.setSortType(TableColumn.SortType.DESCENDING);
+            assertEquals(List.of("[mezz]", "b", "a", "[snownee]", "c"), lines(table));
+
+            view(table).getSortOrder().clear();
+            assertEquals(List.of("[mezz]", "b", "a", "[snownee]", "c"), lines(table));
+        });
+    }
+
+    @Test
+    void openingAHeaderAsksForTheOppositeState() {
+        var asked = new ArrayList<String>();
+        FxToolkit.run(() -> {
+            var table = table(creators(), Set.of("creator:snownee"));
+            table.onOpenGroup((key, open) -> asked.add(key + " " + open));
+
+            assertEquals(List.of("[mezz]", "b", "a", "[snownee]"), lines(table));
+            table.activate(view(table).getItems().get(0));
+            table.activate(view(table).getItems().get(3));
+
+            assertEquals(List.of("creator:mezz false", "creator:snownee true"), asked);
+        });
+    }
+
+    @Test
+    void theSelectionSurvivesARedraw() {
+        var selections = new ArrayList<List<String>>();
+        FxToolkit.run(() -> {
+            var table = table(List.of(), Set.of());
+            table.onSelection(selections::add);
+            view(table).getSelectionModel().select(0);
+            view(table).getSelectionModel().select(2);
+            assertEquals(List.of("b", "c"), table.selected());
+
+            table.group(creators(), Set.of());
+            table.update(Views.MESSAGES, ROWS, Column.defaults(), "", row -> List.of());
+
+            assertEquals(List.of("b", "c"), table.selected());
+            assertEquals(List.of("b", "c"), selections.getLast());
+        });
+    }
+
+    @Test
+    void aFlatListKeepsTheOrderItWasGiven() {
+        FxToolkit.run(() -> assertEquals(List.of("b", "a", "c"), lines(table(List.of(), Set.of()))));
+    }
+}

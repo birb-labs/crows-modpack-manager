@@ -84,7 +84,7 @@ class InstalledPaneTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static TableView<ItemRow> table(InstalledPane pane) {
+    private static TableView<Line> table(InstalledPane pane) {
         return FxToolkit.find(pane, TableView.class, "installed-list");
     }
 
@@ -181,7 +181,7 @@ class InstalledPaneTest {
 
             ((RadioMenuItem) item(pane, "table-filter", "filter-source-CURSEFORGE")).setSelected(true);
 
-            assertEquals(List.of("B"), table(pane).getItems().stream().map(ItemRow::title).toList());
+            assertEquals(List.of("B"), table(pane).getItems().stream().map(line -> ((Line.Item) line).row().title()).toList());
             pane.filter("nothing");
             assertTrue(table(pane).getItems().isEmpty());
         });

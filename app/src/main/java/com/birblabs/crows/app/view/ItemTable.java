@@ -3,32 +3,36 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ModRecord;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import javafx.beans.property.ReadOnlyObjectWrapper;
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
-import javafx.collections.transformation.FilteredList;
-import javafx.collections.transformation.SortedList;
+import javafx.collections.ListChangeListener;
 import javafx.event.EventTarget;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
@@ -36,7 +40,10 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
@@ -50,14 +57,30 @@ final class ItemTable extends VBox {
         default Node toggle(ItemRow row) {
             return null;
         }
+
+        default Node header(Line.Header header) {
+            return null;
+        }
+
+        /** For items the keys chosen, for a heading the heading and no keys. */
+        default ContextMenu menu(List<String> keys, Line.Header header) {
+            return null;
+        }
+
+        default boolean accepts(Line.Header header) {
+            return false;
+        }
+
+        default void drop(Line.Header header, List<String> keys) {
+        }
     }
+
+    private static final double INDENT = 16;
 
     private final boolean toggles;
     private final Function<String, Image> images;
-    private final ObservableList<ItemRow> items = FXCollections.observableArrayList();
-    private final FilteredList<ItemRow> shown = new FilteredList<>(items);
-    private final TableView<ItemRow> table = new TableView<>();
-    private final Map<Column, TableColumn<ItemRow, ItemRow>> columns = new LinkedHashMap<>();
+    private final TableView<Line> table = new TableView<>();
+    private final Map<Column, TableColumn<Line, Line>> columns = new LinkedHashMap<>();
     private final MenuButton filterMenu = new MenuButton();
     private final MenuButton columnMenu = new MenuButton();
     private final HBox tools = new HBox(6, filterMenu, columnMenu);
@@ -68,6 +91,15 @@ final class ItemTable extends VBox {
     private String viewing;
     private Consumer<Set<Column>> onColumns = chosen -> {};
     private Consumer<String> onOpen = key -> {};
+    private BiConsumer<String, Boolean> onOpenGroup = (key, open) -> {};
+    private Consumer<List<String>> onSelection = keys -> {};
+    private List<ItemRow> rows = List.of();
+    private List<Group> groups = List.of();
+    private Set<String> closed = Set.of();
+    private List<String> dragged = List.of();
+    private List<String> reported = List.of();
+    private ContextMenu menu;
+    private boolean arranging;
     private Object filterShape;
     private Object columnShape;
     private Object scope;
@@ -76,9 +108,11 @@ final class ItemTable extends VBox {
         this.toggles = toggles;
         this.images = images;
         table.setId(id);
-        var sorted = new SortedList<>(shown);
-        sorted.comparatorProperty().bind(table.comparatorProperty());
-        table.setItems(sorted);
+        // Sorting happens inside the groups, so headings stay where they are.
+        table.setSortPolicy(view -> {
+            arrange();
+            return true;
+        });
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         for (var column : Column.values()) {
             if (column != Column.ENABLED || toggles) {
@@ -90,9 +124,10 @@ final class ItemTable extends VBox {
         table.setOnKeyPressed(event -> {
             var selected = table.getSelectionModel().getSelectedItem();
             if (event.getCode() == KeyCode.ENTER && selected != null) {
-                onOpen.accept(selected.key());
+                activate(selected);
             }
         });
+        table.getSelectionModel().getSelectedItems().addListener((ListChangeListener<Line>) change -> report());
         filterMenu.setId("table-filter");
         columnMenu.setId("table-columns");
         for (var menu : List.of(filterMenu, columnMenu)) {
@@ -119,6 +154,40 @@ final class ItemTable extends VBox {
         onOpen = listener;
     }
 
+    void onOpenGroup(BiConsumer<String, Boolean> listener) {
+        onOpenGroup = listener;
+    }
+
+    /** Only a table with a listener lets several rows be chosen. */
+    void onSelection(Consumer<List<String>> listener) {
+        onSelection = listener;
+        table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+    }
+
+    List<String> selected() {
+        return table.getSelectionModel().getSelectedItems().stream()
+                .filter(Line.Item.class::isInstance)
+                .map(line -> ((Line.Item) line).row().key())
+                .toList();
+    }
+
+    void unselect() {
+        table.getSelectionModel().clearSelection();
+    }
+
+    /** Takes effect with the next update. */
+    void group(List<Group> groups, Set<String> closed) {
+        this.groups = groups;
+        this.closed = closed;
+    }
+
+    void activate(Line line) {
+        switch (line) {
+            case Line.Header header -> onOpenGroup.accept(header.group().key(), !header.open());
+            case Line.Item item -> onOpen.accept(item.row().key());
+        }
+    }
+
     void update(Messages messages, List<ItemRow> rows, Set<Column> visible, String placeholder, Cells cells) {
         this.messages = messages;
         this.cells = cells;
@@ -129,15 +198,61 @@ final class ItemTable extends VBox {
                     : messages.get("column." + column.name().toLowerCase(Locale.ROOT)));
         });
         fit();
-        if (!items.equals(rows)) {
-            items.setAll(rows);
-        }
+        this.rows = List.copyOf(rows);
+        arrange();
         menus();
         refresh();
     }
 
     void filter(String text) {
         apply(filter.withText(text));
+    }
+
+    private void arrange() {
+        if (arranging) {
+            return;
+        }
+        arranging = true;
+        try {
+            var matching = rows.stream()
+                    .filter(row -> filter.equals(ItemFilter.NONE) || filter.matches(row))
+                    .collect(Collectors.toCollection(ArrayList::new));
+            order().ifPresent(matching::sort);
+            var lines = Line.arrange(matching, groups, closed, !filter.equals(ItemFilter.NONE));
+            if (!lines.equals(table.getItems())) {
+                var chosen = Set.copyOf(selected());
+                table.getSelectionModel().clearSelection();
+                table.getItems().setAll(lines);
+                for (var i = 0; i < lines.size(); i++) {
+                    if (lines.get(i) instanceof Line.Item item && chosen.contains(item.row().key())) {
+                        table.getSelectionModel().select(i);
+                    }
+                }
+            }
+        } finally {
+            arranging = false;
+        }
+        report();
+    }
+
+    private Optional<Comparator<ItemRow>> order() {
+        return table.getSortOrder().stream()
+                .map(column -> {
+                    var order = ItemRow.by(Column.valueOf(column.getId()));
+                    return column.getSortType() == TableColumn.SortType.DESCENDING ? order.reversed() : order;
+                })
+                .reduce(Comparator::thenComparing);
+    }
+
+    private void report() {
+        if (arranging) {
+            return;
+        }
+        var chosen = selected();
+        if (!chosen.equals(reported)) {
+            reported = chosen;
+            onSelection.accept(chosen);
+        }
     }
 
     void viewing(String key) {
@@ -197,7 +312,7 @@ final class ItemTable extends VBox {
 
     private void apply(ItemFilter changed) {
         filter = changed;
-        shown.setPredicate(changed.equals(ItemFilter.NONE) ? null : changed::matches);
+        arrange();
         var narrowed = !changed.withText("").equals(ItemFilter.NONE);
         filterMenu.getStyleClass().remove("active");
         if (narrowed) {
@@ -205,14 +320,13 @@ final class ItemTable extends VBox {
         }
     }
 
-    private TableColumn<ItemRow, ItemRow> column(Column column) {
-        var table = new TableColumn<ItemRow, ItemRow>();
+    private TableColumn<Line, Line> column(Column column) {
+        var table = new TableColumn<Line, Line>();
         table.setId(column.name());
         table.setReorderable(false);
         table.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue()));
         table.setCellFactory(view -> cell(column));
         table.setSortable(column != Column.PICTURE);
-        table.setComparator(ItemRow.by(column));
         switch (column) {
             case PICTURE -> fixed(table, 46);
             case NAME -> table.setMinWidth(150);
@@ -238,23 +352,77 @@ final class ItemTable extends VBox {
         column.setMaxWidth(preferred * 1.6);
     }
 
-    private TableRow<ItemRow> row() {
-        var row = new TableRow<ItemRow>() {
+    private TableRow<Line> row() {
+        var row = new TableRow<Line>() {
             @Override
-            protected void updateItem(ItemRow item, boolean empty) {
-                super.updateItem(item, empty);
-                getStyleClass().remove("viewing");
-                if (!empty && item != null && item.key().equals(viewing)) {
+            protected void updateItem(Line line, boolean empty) {
+                super.updateItem(line, empty);
+                getStyleClass().removeAll("viewing", "group");
+                if (empty || line == null) {
+                    return;
+                }
+                if (line instanceof Line.Header) {
+                    getStyleClass().add("group");
+                } else if (((Line.Item) line).row().key().equals(viewing)) {
                     getStyleClass().add("viewing");
                 }
             }
         };
         row.setOnMouseClicked(event -> {
-            if (!row.isEmpty() && !onControl(event.getTarget(), row)) {
-                onOpen.accept(row.getItem().key());
+            // Ctrl and Shift only choose.
+            if (event.getButton() == MouseButton.PRIMARY && !row.isEmpty() && !event.isShortcutDown()
+                    && !event.isShiftDown() && !onControl(event.getTarget(), row)) {
+                activate(row.getItem());
+            }
+        });
+        row.setOnContextMenuRequested(event -> {
+            if (menu != null) {
+                menu.hide();
+            }
+            menu = row.isEmpty() || cells == null ? null : row.getItem() instanceof Line.Header header
+                    ? cells.menu(List.of(), header)
+                    : cells.menu(chosen(row.getItem()), null);
+            if (menu != null) {
+                menu.show(row, event.getScreenX(), event.getScreenY());
+                event.consume();
+            }
+        });
+        row.setOnDragDetected(event -> {
+            if (!row.isEmpty() && row.getItem() instanceof Line.Item) {
+                dragged = chosen(row.getItem());
+                var content = new ClipboardContent();
+                content.putString(String.join("\n", dragged));
+                row.startDragAndDrop(TransferMode.MOVE).setContent(content);
+                event.consume();
+            }
+        });
+        row.setOnDragOver(event -> {
+            if (takes(row, event.getGestureSource())) {
+                event.acceptTransferModes(TransferMode.MOVE);
+                event.consume();
+            }
+        });
+        row.setOnDragDropped(event -> {
+            if (takes(row, event.getGestureSource())) {
+                cells.drop((Line.Header) row.getItem(), dragged);
+                event.setDropCompleted(true);
+                event.consume();
             }
         });
         return row;
+    }
+
+    // Only rows of this table may be dropped on it.
+    private boolean takes(TableRow<Line> row, Object source) {
+        return source instanceof TableRow<?> from && from.getTableView() == table && !row.isEmpty()
+                && row.getItem() instanceof Line.Header header && cells.accepts(header);
+    }
+
+    // A row that is part of the selection stands for all of it.
+    private List<String> chosen(Line line) {
+        var key = ((Line.Item) line).row().key();
+        var selected = selected();
+        return selected.contains(key) ? selected : List.of(key);
     }
 
     private static boolean onControl(EventTarget target, Node row) {
@@ -267,21 +435,52 @@ final class ItemTable extends VBox {
         return false;
     }
 
-    private TableCell<ItemRow, ItemRow> cell(Column column) {
+    private TableCell<Line, Line> cell(Column column) {
         return new TableCell<>() {
             @Override
-            protected void updateItem(ItemRow item, boolean empty) {
-                super.updateItem(item, empty);
+            protected void updateItem(Line line, boolean empty) {
+                super.updateItem(line, empty);
                 setText(null);
-                setGraphic(empty || item == null ? null : draw(column, item));
+                setGraphic(empty || line == null ? null : switch (line) {
+                    case Line.Header header -> draw(column, header);
+                    case Line.Item item -> draw(column, item);
+                });
             }
         };
     }
 
-    private Node draw(Column column, ItemRow row) {
+    private Node draw(Column column, Line.Header header) {
+        return switch (column) {
+            case NAME -> heading(header);
+            case ENABLED -> cells.header(header);
+            default -> null;
+        };
+    }
+
+    private Node heading(Line.Header header) {
+        var arrow = (header.open() ? Icon.CHEVRON_DOWN : Icon.CHEVRON_RIGHT).node(14);
+        var title = plain(header.group().title());
+        title.getStyleClass().add("group-title");
+        var count = plain("(" + header.rows().size() + ")");
+        count.getStyleClass().add("muted");
+        count.setMinWidth(USE_PREF_SIZE);
+        var box = new HBox(8, arrow, title, count);
+        box.setId("group-" + header.group().key());
+        box.setAlignment(Pos.CENTER_LEFT);
+        box.setPadding(new Insets(0, 0, 0, header.depth() * INDENT));
+        box.setAccessibleText(header.group().title());
+        return box;
+    }
+
+    private Node draw(Column column, Line.Item line) {
+        var row = line.row();
         return switch (column) {
             case PICTURE -> dimmed(row, Pictures.tile(row.title(), images.apply(row.iconUrl()), 30));
-            case NAME -> dimmed(row, name(row));
+            case NAME -> {
+                var name = name(row);
+                name.setStyle("-fx-padding: 0 0 0 " + line.depth() * INDENT + ";");
+                yield dimmed(row, name);
+            }
             case SOURCES -> sources(row);
             case VERSION -> plain(row.version());
             case LOADER -> plain(String.join(", ", row.loaders()));
@@ -360,7 +559,7 @@ final class ItemTable extends VBox {
         }
         var loaders = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         var creators = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-        items.forEach(row -> {
+        rows.forEach(row -> {
             loaders.addAll(row.loaders());
             creators.addAll(row.creators());
         });

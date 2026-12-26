@@ -113,7 +113,7 @@ class SearchPaneTest {
             new Scene(new VBox(pane, pane.tools()), 900, 600);
             pane.getScene().getRoot().applyCss();
             pane.getScene().getRoot().layout();
-            var table = (TableView<ItemRow>) FxToolkit.find(pane, TableView.class, "search-results");
+            var table = (TableView<Line>) FxToolkit.find(pane, TableView.class, "search-results");
             var curseforge = FxToolkit.find(pane.tools(), MenuButton.class, "table-filter").getItems().stream()
                     .filter(Menu.class::isInstance).flatMap(menu -> ((Menu) menu).getItems().stream())
                     .filter(entry -> "filter-source-CURSEFORGE".equals(entry.getId())).findFirst().orElseThrow();
