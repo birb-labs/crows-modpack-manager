@@ -146,6 +146,10 @@ final class ItemTable extends VBox {
         }
     }
 
+    void top() {
+        table.scrollTo(0);
+    }
+
     void refresh() {
         holdFocus();
         table.refresh();
@@ -386,10 +390,7 @@ final class ItemTable extends VBox {
                     value -> messages.get(value ? "filter.yes" : "filter.no"), filter.enabled(),
                     ItemFilter::withEnabled));
         }
-        for (var flag : ItemFilter.Flag.values()) {
-            if (!toggles && flag != ItemFilter.Flag.UPDATE) {
-                continue;
-            }
+        for (var flag : toggles ? ItemFilter.Flag.values() : new ItemFilter.Flag[0]) {
             var entry = new CheckMenuItem(messages.get("filter." + flag.name().toLowerCase(Locale.ROOT)));
             entry.setId("filter-flag-" + flag.name());
             entry.setSelected(filter.flags().contains(flag));

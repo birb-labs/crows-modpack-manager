@@ -54,6 +54,8 @@ public final class ModpacksController implements ModpackActions {
     private final Supplier<ModRecord.Source> preferred;
     private final Path downloads;
     private final Executor background;
+    // Lookups nobody is waiting on, kept apart so they never delay a click.
+    private final Executor details;
     private final Consumer<Runnable> ui;
     private final Runnable onChange;
 
@@ -75,6 +77,8 @@ public final class ModpacksController implements ModpackActions {
     private final Map<ProjectRef, Catalog.About> about = new ConcurrentHashMap<>();
     private final Map<ProjectRef, List<ProjectVersion.Dependency>> declared = new ConcurrentHashMap<>();
     private Discovery.Results found;
+    private final Map<ProjectRef, ProjectVersion> latest = new LinkedHashMap<>();
+    private volatile int searchRequest;
     private ModpacksState.Page page;
     private InstallPlan plan;
     private List<String> warnings = List.of();
@@ -93,7 +97,7 @@ public final class ModpacksController implements ModpackActions {
 
     public ModpacksController(Instances instances, Planner planner, Changes changes, Discovery discovery,
             Map<ModRecord.Source, Catalog> catalogs, MetaClient meta, Supplier<ModRecord.Source> preferred,
-            Path downloads, Executor background, Consumer<Runnable> ui, Runnable onChange) {
+            Path downloads, Executor background, Executor details, Consumer<Runnable> ui, Runnable onChange) {
         this.instances = instances;
         this.planner = planner;
         this.changes = changes;
@@ -103,6 +107,7 @@ public final class ModpacksController implements ModpackActions {
         this.preferred = preferred;
         this.downloads = downloads;
         this.background = background;
+        this.details = details;
         this.ui = ui;
         this.onChange = onChange;
     }
@@ -111,7 +116,8 @@ public final class ModpacksController implements ModpackActions {
         var open = instance == null ? null : new ModpacksState.Open(instance, kind, searching, filter, installed,
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
-                undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about));
+                undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
+                new LinkedHashMap<>(latest));
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite);
     }
 
@@ -234,7 +240,10 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         var wanted = wanted(text);
-        run(() -> discovery.search(wanted), results -> found = results);
+        run(() -> discovery.search(wanted), results -> {
+            found = results;
+            latestVersions();
+        });
     }
 
     @Override
@@ -244,7 +253,48 @@ public final class ModpacksController implements ModpackActions {
         }
         var shown = found;
         var wanted = wanted(query);
-        run(() -> discovery.more(wanted, shown), results -> found = results);
+        run(() -> discovery.more(wanted, shown), results -> {
+            found = results;
+            latestVersions();
+        });
+    }
+
+    // Results show at once; their versions follow, all together where a site can answer that way.
+    private void latestVersions() {
+        var request = ++searchRequest;
+        var token = generation;
+        var target = instance;
+        var content = kind;
+        var refs = found.entries().stream()
+                .map(entry -> entry.shown().ref())
+                .filter(ref -> !latest.containsKey(ref))
+                .toList();
+        catalogs.forEach((source, catalog) -> {
+            var ids = refs.stream().filter(ref -> ref.source() == source).map(ProjectRef::id).toList();
+            if (ids.isEmpty()) {
+                return;
+            }
+            details.execute(() -> {
+                var versions = new LinkedHashMap<ProjectRef, ProjectVersion>();
+                var step = source == ModRecord.Source.CURSEFORGE ? ids.size() : 1;
+                try {
+                    for (var start = 0; start < ids.size() && request == searchRequest; start += step) {
+                        catalog.latestCompatible(ids.subList(start, start + step), content, target.loader(),
+                                        target.minecraft())
+                                .forEach((id, version) -> versions.put(new ProjectRef(source, id), version));
+                    }
+                } catch (RuntimeException e) {
+                    // The column stays empty for what could not be asked.
+                    e.printStackTrace();
+                }
+                ui.accept(() -> {
+                    if (token == generation && !versions.isEmpty()) {
+                        latest.putAll(versions);
+                        onChange.run();
+                    }
+                });
+            });
+        });
     }
 
     private SearchQuery wanted(String text) {
@@ -715,6 +765,8 @@ public final class ModpacksController implements ModpackActions {
         twins.clear();
         facts = Map.of();
         found = null;
+        latest.clear();
+        searchRequest++;
         page = null;
         plan = null;
         drop();

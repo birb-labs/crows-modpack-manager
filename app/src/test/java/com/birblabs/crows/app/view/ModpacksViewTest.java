@@ -31,15 +31,6 @@ class ModpacksViewTest {
     }
 
     @Test
-    void aMergedEntryCarriesBothBadges() {
-        var alone = new Discovery.Listing(project(CURSEFORGE, null), Optional.empty());
-        var both = new Discovery.Listing(project(CURSEFORGE, null), Optional.of(new ProjectRef(MODRINTH, "jade")));
-
-        assertEquals(List.of(CURSEFORGE), SearchPane.badges(alone));
-        assertEquals(List.of(MODRINTH, CURSEFORGE), SearchPane.badges(both));
-    }
-
-    @Test
     void aNoticeAboutOneSiteNamesIt() {
         assertEquals(SearchPane.notice(messages, "curseforge", "offline"),
                 ModpacksView.noticeText(messages, "error.offline", CURSEFORGE));

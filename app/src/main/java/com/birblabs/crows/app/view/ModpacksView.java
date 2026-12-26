@@ -86,7 +86,8 @@ public final class ModpacksView extends VBox {
         var images = new RemoteImages(Platform::runLater, this::imagesArrived);
         this.installed = new InstalledPane(actions, images::get);
         installed.onColumns(columns -> prefs.accept(view.prefs().withInstalled(columns)));
-        this.results = new SearchPane(actions, images);
+        this.results = new SearchPane(actions, images::get);
+        results.onColumns(columns -> prefs.accept(view.prefs().withSearch(columns)));
         this.page = new ModPage(actions, openLink, images);
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
@@ -203,7 +204,9 @@ public final class ModpacksView extends VBox {
         installed.update(messages, open, view.prefs().installed(), modpacks.busy());
         filter.setPromptText(messages.count("modpacks.filter", open.installed().size()));
         search.setPromptText(messages.get("modpacks.search_hint"));
-        set(options, open.searching() ? List.of(choices, search) : List.of(choices, filter, installed.tools()));
+        set(options, open.searching()
+                ? List.of(choices, search, results.tools())
+                : List.of(choices, filter, installed.tools()));
         visible(options, open.pending() == null && open.blocked().isEmpty());
         body(open);
         show(instance);
@@ -280,7 +283,8 @@ public final class ModpacksView extends VBox {
             page.update(messages, language.locale(), open, busy, dark, !open.searching());
         }
         if (open.searching()) {
-            results.update(messages, language.locale(), open, busy, open.page() == null ? null : page);
+            results.update(messages, language.locale(), open, view.prefs().search(), busy,
+                    open.page() == null ? null : page);
             set(content, List.of(results));
         } else {
             set(content, List.of(open.page() == null ? installed : page));

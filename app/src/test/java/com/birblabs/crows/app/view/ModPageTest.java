@@ -51,7 +51,7 @@ class ModPageTest {
                 Optional.of(new ProjectRef(MODRINTH, "jade")), changelogs);
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
         return new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(), Map.of(), List.of(), false,
-                Map.of(), page, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of());
+                Map.of(), page, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of());
     }
 
     private ModPage page(Map<String, Optional<String>> changelogs) {

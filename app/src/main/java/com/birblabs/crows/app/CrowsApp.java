@@ -78,6 +78,11 @@ public final class CrowsApp extends Application implements ViewActions {
         thread.setDaemon(true);
         return thread;
     });
+    private final ExecutorService detailsWorker = Executors.newSingleThreadExecutor(task -> {
+        var thread = new Thread(task, "details");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final Drafts drafts = new Drafts();
 
     private AccountController account;
@@ -269,7 +274,7 @@ public final class CrowsApp extends Application implements ViewActions {
                 Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, curseforge),
                 new MetaClient(MetaClient.DEFAULT, agent), preferred,
                 DownloadFolder.locate(env, Os.current(), Path.of(System.getProperty("user.home"))),
-                modpacksWorker, Platform::runLater, this::renderModpacks);
+                modpacksWorker, detailsWorker, Platform::runLater, this::renderModpacks);
     }
 
     private static void browse(URI url) {

@@ -4,91 +4,104 @@ import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
-import java.text.NumberFormat;
+import com.birblabs.crows.modpack.ProjectVersion;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Stream;
-import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
-import javafx.scene.input.KeyCode;
+import javafx.scene.image.Image;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /** Results on the left; the page of the chosen one on the right. What is already installed is dimmed. */
-final class SearchPane extends HBox {
+final class SearchPane extends HBox implements ItemTable.Cells {
     private final ModpackActions actions;
-    private final RemoteImages images;
-    private final ListView<Discovery.Listing> list = new ListView<>();
+    private final ItemTable table;
     private final Button more = new Button();
     private final VBox missing = new VBox(8);
-    private final VBox left = new VBox(8, missing, list, more);
+    private final VBox left;
+    private final Map<String, Discovery.Listing> found = new HashMap<>();
     private Messages messages;
-    private Locale locale;
     private List<Discovery.Listing> results = List.of();
     private Map<ProjectRef, ModRecord.Source> installed = Map.of();
-    private ProjectRef viewing;
-    private boolean narrow;
+    private boolean busy;
 
-    SearchPane(ModpackActions actions, RemoteImages images) {
+    SearchPane(ModpackActions actions, Function<String, Image> images) {
         super(14);
         this.actions = actions;
-        this.images = images;
-        list.setId("search-results");
-        list.setCellFactory(view -> new Row());
-        list.setOnKeyPressed(event -> {
-            if (event.getCode() == KeyCode.ENTER) {
-                choose(list.getSelectionModel().getSelectedItem());
-            }
-        });
+        this.table = new ItemTable("search-results", false, images);
+        table.onOpen(key -> page(found.get(key)));
         more.setId("search-more");
         more.getStyleClass().add("ghost");
         more.setOnAction(event -> actions.more());
-        VBox.setVgrow(list, Priority.ALWAYS);
+        VBox.setVgrow(table, Priority.ALWAYS);
+        left = new VBox(8, missing, table, more);
         left.setPrefWidth(1);
         left.setMinWidth(260);
         HBox.setHgrow(left, Priority.ALWAYS);
         getChildren().add(left);
     }
 
-    void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, ModPage page) {
+    HBox tools() {
+        return table.tools();
+    }
+
+    void onColumns(Consumer<Set<Column>> listener) {
+        table.onColumns(listener);
+    }
+
+    void update(Messages messages, Locale locale, ModpacksState.Open open, Set<Column> columns, boolean busy,
+            ModPage page) {
         this.messages = messages;
-        this.locale = locale;
+        this.busy = busy;
         installed = installed(open);
-        viewing = open.page() == null ? null : open.page().project().ref();
-        narrow = page != null;
         missing.getChildren().setAll(open.missing().entrySet().stream()
                 .map(site -> Ui.notice(notice(messages, site.getKey(), site.getValue()), "error"))
                 .toList());
         missing.setVisible(!open.missing().isEmpty());
         missing.setManaged(!open.missing().isEmpty());
-        list.setPlaceholder(Ui.label(messages.get(busy ? "modpacks.loading" : "modpacks.no_results"), "muted"));
-        if (!results.equals(open.results())) {
-            // Asking for more keeps the place; a new search starts at the top.
-            var appended = !results.isEmpty() && open.results().size() >= results.size()
-                    && shown(open.results().subList(0, results.size())).equals(shown(results));
-            results = open.results();
-            list.getItems().setAll(results);
-            if (!appended) {
-                list.scrollTo(0);
-            }
+        // Asking for more keeps the place; a new search starts at the top.
+        var appended = !results.isEmpty() && open.results().size() >= results.size()
+                && shown(open.results().subList(0, results.size())).equals(shown(results));
+        var changed = !results.equals(open.results());
+        results = open.results();
+        found.clear();
+        var rows = results.stream().map(entry -> {
+            var version = open.latest().get(entry.shown().ref());
+            var row = row(entry, version, from(entry).isPresent());
+            found.put(row.key(), entry);
+            return row;
+        }).toList();
+        table.viewing(open.page() == null ? null : key(open.page().project().ref()));
+        table.update(messages, rows, columns, messages.get(busy ? "modpacks.loading" : "modpacks.no_results"), this);
+        if (changed && !appended) {
+            table.top();
         }
-        list.refresh();
         more.setVisible(open.further());
         more.setManaged(open.further());
         more.setText(messages.get("modpacks.more").toUpperCase(locale));
         more.setDisable(busy);
-        var columns = page == null ? List.of(left) : List.of(left, page);
-        if (!getChildren().equals(columns)) {
-            getChildren().setAll(columns);
+        var parts = page == null ? List.of(left) : List.of(left, page);
+        if (!getChildren().equals(parts)) {
+            getChildren().setAll(parts);
         }
+    }
+
+    static ItemRow row(Discovery.Listing entry, ProjectVersion latest, boolean present) {
+        var project = entry.shown();
+        return new ItemRow(key(project.ref()), project.title(), project.description(), project.iconUrl(),
+                project.source(), entry.other().map(ProjectRef::source).orElse(ModRecord.Source.NONE),
+                latest == null ? "" : latest.number(), latest == null ? List.of() : latest.loaders(),
+                project.author().isBlank() ? List.of() : List.of(project.author()), !present, false, false, List.of());
     }
 
     static String notice(Messages messages, String site, String code) {
@@ -101,10 +114,35 @@ final class SearchPane extends HBox {
                 : messages.get("modpacks.no_answer", Badges.name(source)) + " " + messages.get("error." + code);
     }
 
-    static List<ModRecord.Source> badges(Discovery.Listing entry) {
-        return Stream.concat(Stream.of(entry.shown().source()), entry.other().map(ProjectRef::source).stream())
-                .sorted()
-                .toList();
+    @Override
+    public List<Node> actions(ItemRow row) {
+        var entry = found.get(row.key());
+        var slug = entry.shown().slug();
+        var view = icon("page-" + slug, Icon.PAGE, messages.get("mod.page"), busy, () -> page(entry));
+        var from = from(entry);
+        if (from.isPresent()) {
+            var name = entry.other().isPresent()
+                    ? messages.get("modpacks.installed_from", Badges.name(from.get()))
+                    : messages.get("modpacks.installed_already");
+            return List.of(view, icon("present-" + slug, Icon.CHECK, name, true, () -> {}));
+        }
+        return List.of(view, icon("install-" + slug, Icon.DOWN, messages.get("modpacks.install"), busy,
+                () -> actions.install(entry.shown().ref(), null)));
+    }
+
+    void imagesArrived() {
+        table.refresh();
+    }
+
+    private Button icon(String id, Icon icon, String name, boolean disabled, Runnable action) {
+        var button = Ui.icon(id, icon, name, "ghost", disabled, action);
+        button.getStyleClass().add("row-action");
+        return button;
+    }
+
+    private Optional<ModRecord.Source> from(Discovery.Listing entry) {
+        return Stream.concat(Stream.of(entry.shown().ref()), entry.other().stream())
+                .map(installed::get).filter(Objects::nonNull).findFirst();
     }
 
     // Each project the instance has, with the site it was installed from.
@@ -120,67 +158,17 @@ final class SearchPane extends HBox {
         return found;
     }
 
-    void imagesArrived() {
-        list.refresh();
+    private static String key(ProjectRef ref) {
+        return ref.source() + ":" + ref.id();
     }
 
     private static List<ProjectRef> shown(List<Discovery.Listing> entries) {
         return entries.stream().map(entry -> entry.shown().ref()).toList();
     }
 
-    private void choose(Discovery.Listing entry) {
+    private void page(Discovery.Listing entry) {
         if (entry != null) {
             actions.view(entry.shown().ref(), entry.other());
-        }
-    }
-
-    private final class Row extends ListCell<Discovery.Listing> {
-        Row() {
-            setPrefWidth(0);
-            setOnMouseClicked(event -> choose(getItem()));
-        }
-
-        @Override
-        protected void updateItem(Discovery.Listing entry, boolean empty) {
-            super.updateItem(entry, empty);
-            setText(null);
-            getStyleClass().remove("viewing");
-            if (empty || entry == null) {
-                setGraphic(null);
-                return;
-            }
-            var project = entry.shown();
-            var refs = Stream.concat(Stream.of(project.ref()), entry.other().stream()).toList();
-            var from = refs.stream().map(installed::get).filter(Objects::nonNull).findFirst();
-            var present = from.isPresent();
-            // Beside the name, the badges would leave no room for it in the narrow list.
-            var sites = new HBox(8);
-            sites.setAlignment(Pos.CENTER_LEFT);
-            sites.getChildren().addAll(Badges.of(badges(entry)));
-            var name = new Label(project.title());
-            Pane title = narrow ? new VBox(2, name, sites) : new HBox(8, name, sites);
-            if (title instanceof HBox line) {
-                line.setAlignment(Pos.CENTER_LEFT);
-            }
-            var summary = new Label(project.description());
-            summary.getStyleClass().addAll("muted", "small");
-            var numbers = new Label(messages.get("modpacks.downloads",
-                    NumberFormat.getIntegerInstance(locale).format(project.downloads()))
-                    + from.map(source -> " | " + (entry.other().isPresent()
-                                    ? messages.get("modpacks.installed_from", Badges.name(source))
-                                    : messages.get("modpacks.installed_already")))
-                            .orElse(""));
-            numbers.getStyleClass().addAll("muted", "small");
-            var text = new VBox(title, summary, numbers);
-            text.setMinWidth(0);
-            HBox.setHgrow(text, Priority.ALWAYS);
-            var row = new HBox(12, Pictures.tile(project.title(), images.get(project.iconUrl()), 36), text);
-            row.setAlignment(Pos.CENTER_LEFT);
-            row.setOpacity(present ? 0.45 : 1);
-            if (refs.contains(viewing)) {
-                getStyleClass().add("viewing");
-            }
-            setGraphic(row);
         }
     }
 }

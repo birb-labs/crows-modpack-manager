@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,7 @@ import java.util.stream.Stream;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +49,7 @@ class ModpacksControllerTest {
     private final LinkedBlockingQueue<Runnable> ui = new LinkedBlockingQueue<>();
     private ModpacksController controller;
     private boolean running;
+    private Executor details = Runnable::run;
     private ModRecord.Source preferred = ModRecord.Source.MODRINTH;
 
     @TempDir
@@ -63,7 +66,7 @@ class ModpacksControllerTest {
                 new Discovery(client, forge, () -> preferred),
                 Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, forge),
                 new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), Runnable::run,
-                ui::add, () -> {});
+                task -> details.execute(task), ui::add, () -> {});
         server.json("/versions", 200, "[]");
     }
 
@@ -966,5 +969,49 @@ class ModpacksControllerTest {
         assertEquals("lib", facts.missing().getFirst().title());
         assertTrue(open().about().isEmpty());
         assertNull(controller.state().messageKey());
+    }
+
+    private void findsOneMod() {
+        server.json("/search", 200, "{\"hits\":[{\"project_id\":\"b\",\"slug\":\"b\",\"title\":\"B\"}]}");
+        server.json("/api/curseforge/search", 200, "{\"data\":[]}");
+        server.json("/project/b/version", 200, "[" + version("b", "b-9", "2026-01-01T00:00:00Z") + "]");
+    }
+
+    @Test
+    void resultsShowBeforeTheirVersions() {
+        openAlpha();
+        findsOneMod();
+        var later = new ArrayList<Runnable>();
+        details = later::add;
+
+        controller.searching(true);
+        drain();
+
+        assertEquals(1, open().results().size());
+        assertTrue(open().latest().isEmpty());
+
+        later.forEach(Runnable::run);
+        drain();
+
+        assertEquals("b-9", open().latest().get(onModrinth("b")).number());
+    }
+
+    @Test
+    void versionsAskedForAListThatWasLeftAreDropped() {
+        openAlpha();
+        findsOneMod();
+        var later = new ArrayList<Runnable>();
+        details = later::add;
+        controller.searching(true);
+        drain();
+
+        controller.close();
+        drain();
+        later.forEach(Runnable::run);
+        drain();
+
+        controller.open(controller.state().instances().getFirst().instance());
+        drain();
+        assertTrue(open().latest().isEmpty());
     }
 }

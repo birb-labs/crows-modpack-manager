@@ -301,4 +301,20 @@ class CurseForgeClientTest {
                 about.get("1"));
         assertFalse(about.get("2").library());
     }
+
+    @Test
+    void readsTheNewestCompatibleFileOfManyModsInTwoRequests() {
+        server.json("POST", API + "/mods", 200, list(
+                mod(1, "a", ",\"latestFilesIndexes\":[" + index(11, 2, 1) + "," + index(10, 1, 1) + ","
+                        + index(12, 1, 4) + "]"),
+                mod(2, "b", ",\"latestFilesIndexes\":[" + index(20, 1, 4) + "]")));
+        server.json("POST", API + "/files", 200, list(
+                file(10, 1, 1, "2026-01-01T00:00:00Z", null), file(11, 1, 2, "2026-02-01T00:00:00Z", null)));
+
+        var latest = client.latestCompatible(List.of("1", "2"), ContentKind.MOD, Optional.of(Loader.FORGE), "1.20.1");
+
+        assertEquals(List.of("1"), List.copyOf(latest.keySet()));
+        assertEquals("11", latest.get("1").id());
+        assertEquals(2, server.requests.stream().filter(request -> request.path().startsWith(API)).count());
+    }
 }

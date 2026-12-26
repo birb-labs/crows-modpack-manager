@@ -201,14 +201,8 @@ public final class CurseForgeClient implements Catalog {
                 .filter(item -> !item.directory() && item.record()
                         .filter(record -> record.source() == ModRecord.Source.CURSEFORGE).isPresent())
                 .toList();
-        var loaders = ModrinthClient.loaderIds(kind, loader).stream().map(CurseForgeClient::loaderNumber).toList();
-        var candidates = mods(ours.stream().map(item -> item.record().orElseThrow().projectId()).toList()).stream()
-                .collect(Collectors.toMap(mod -> Long.toString(mod.id()), mod -> list(mod.latestFilesIndexes()).stream()
-                        .filter(index -> minecraft.equals(index.gameVersion()) && (kind != ContentKind.MOD
-                                || index.modLoader() != null && loaders.contains(index.modLoader())))
-                        .map(index -> Long.toString(index.fileId()))
-                        .distinct()
-                        .toList(), (first, second) -> first));
+        var candidates = candidates(ours.stream().map(item -> item.record().orElseThrow().projectId()).toList(),
+                kind, loader, minecraft);
         var wanted = ours.stream()
                 .flatMap(item -> Stream.concat(Stream.of(item.record().orElseThrow().versionId()),
                         candidates.getOrDefault(item.record().orElseThrow().projectId(), List.of()).stream()))
@@ -233,6 +227,34 @@ public final class CurseForgeClient implements Catalog {
                     .ifPresent(best -> newer.put(item.file(), best));
         }
         return newer;
+    }
+
+    // The list of files is long, so the index that comes with each mod picks the ones worth asking about.
+    private Map<String, List<String>> candidates(List<String> projectIds, ContentKind kind, Optional<Loader> loader,
+            String minecraft) {
+        var loaders = ModrinthClient.loaderIds(kind, loader).stream().map(CurseForgeClient::loaderNumber).toList();
+        return mods(projectIds).stream()
+                .collect(Collectors.toMap(mod -> Long.toString(mod.id()), mod -> list(mod.latestFilesIndexes()).stream()
+                        .filter(index -> minecraft.equals(index.gameVersion()) && (kind != ContentKind.MOD
+                                || index.modLoader() != null && loaders.contains(index.modLoader())))
+                        .map(index -> Long.toString(index.fileId()))
+                        .distinct()
+                        .toList(), (first, second) -> first));
+    }
+
+    @Override
+    public Map<String, ProjectVersion> latestCompatible(List<String> projectIds, ContentKind kind,
+            Optional<Loader> loader, String minecraft) {
+        var candidates = candidates(projectIds, kind, loader, minecraft);
+        var files = versionsById(candidates.values().stream().flatMap(List::stream).distinct().toList()).stream()
+                .collect(Collectors.toMap(ProjectVersion::id, Function.identity(), (first, second) -> first));
+        var latest = new LinkedHashMap<String, ProjectVersion>();
+        candidates.forEach((project, ids) -> ids.stream()
+                .map(files::get)
+                .filter(Objects::nonNull)
+                .max(Comparator.comparing(ProjectVersion::publishedAt))
+                .ifPresent(best -> latest.put(project, best)));
+        return latest;
     }
 
     private List<Project> found(String path) {

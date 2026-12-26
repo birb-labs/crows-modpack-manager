@@ -35,7 +35,7 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             List<Installed> installed, Map<Path, InstallPlan.Item> updates, List<Discovery.Listing> results,
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
-            Map<ProjectRef, Catalog.About> about) {}
+            Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest) {}
 
     /**
      * Other is the same mod on the other site; changelogs holds those fetched one version at a time, empty

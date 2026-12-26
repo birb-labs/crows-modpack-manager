@@ -69,7 +69,7 @@ class InstalledPaneTest {
             Map<ProjectRef, Catalog.About> about) {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
         return new ModpacksState.Open(instance, ContentKind.MOD, false, "", installed, Map.of(), List.of(), false,
-                Map.of(), null, null, List.of(), null, Map.of(), List.of(), facts, about);
+                Map.of(), null, null, List.of(), null, Map.of(), List.of(), facts, about, Map.of());
     }
 
     private InstalledPane shown(ModpacksState.Open open, Set<Column> columns) {

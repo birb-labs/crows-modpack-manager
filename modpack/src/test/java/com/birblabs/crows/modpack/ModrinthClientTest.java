@@ -234,4 +234,14 @@ class ModrinthClientTest {
 
         assertEquals(new Catalog.About("Api", "", List.of(), false), client.about(List.of("p1")).get("p1"));
     }
+
+    @Test
+    void readsTheNewestCompatibleVersion() {
+        server.json("/project/p1/version", 200, "[" + VERSION.replace("\"id\":\"v2\"", "\"id\":\"old\"")
+                .replace("2026-02-01", "2026-01-01") + "," + VERSION + "]");
+
+        var latest = client.latestCompatible(List.of("p1"), ContentKind.MOD, Optional.of(Loader.FORGE), "1.20.1");
+
+        assertEquals("v2", latest.get("p1").id());
+    }
 }

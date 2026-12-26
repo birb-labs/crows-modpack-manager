@@ -1,6 +1,8 @@
 package com.birblabs.crows.modpack;
 
 import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,6 +27,16 @@ public interface Catalog {
     List<Project> bySlug(List<String> slugs, ContentKind kind);
 
     List<ProjectVersion> versions(String projectId, ContentKind kind, Optional<Loader> loader, String minecraft);
+
+    /** The newest version of each project that fits, for those that have one. */
+    default Map<String, ProjectVersion> latestCompatible(List<String> projectIds, ContentKind kind,
+            Optional<Loader> loader, String minecraft) {
+        var latest = new LinkedHashMap<String, ProjectVersion>();
+        projectIds.forEach(id -> versions(id, kind, loader, minecraft).stream()
+                .max(Comparator.comparing(ProjectVersion::publishedAt))
+                .ifPresent(version -> latest.put(id, version)));
+        return latest;
+    }
 
     /** The project may be null where the site finds a version by its own id. */
     ProjectVersion version(String projectId, String versionId);
