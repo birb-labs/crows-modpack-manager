@@ -1,7 +1,9 @@
 package com.birblabs.crows.app.view;
 
+import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Discovery;
+import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
@@ -32,7 +34,8 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
     public record Open(Instance instance, ContentKind kind, boolean searching, String filter,
             List<Installed> installed, Map<Path, InstallPlan.Item> updates, List<Discovery.Listing> results,
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
-            String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked) {}
+            String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
+            Map<ProjectRef, Catalog.About> about) {}
 
     /**
      * Other is the same mod on the other site; changelogs holds those fetched one version at a time, empty

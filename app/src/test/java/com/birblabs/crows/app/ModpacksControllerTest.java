@@ -939,4 +939,32 @@ class ModpacksControllerTest {
 
         assertNull(controller.state().messageSite());
     }
+
+    @Test
+    void theListKnowsWhoMadeEachModAndWhatIsMissing() throws IOException {
+        mod("alpha", "c", "c-1.jar", "lib");
+        server.json("/projects", 200, "[{\"id\":\"a\",\"title\":\"A\",\"team\":\"t\"},"
+                + "{\"id\":\"lib\",\"title\":\"Some Library\",\"categories\":[\"library\"]}]");
+        server.json("/teams", 200, "[[{\"team_id\":\"t\",\"role\":\"Owner\",\"user\":{\"username\":\"maker\"}}]]");
+
+        openAlpha();
+
+        var facts = open().facts().get(installed("C").file());
+        assertEquals("Some Library", facts.missing().getFirst().title());
+        assertEquals(List.of("maker"), open().about().get(onModrinth("a")).creators());
+    }
+
+    @Test
+    void withTheSitesDownTheListStillWarnsFromTheRecords() throws IOException {
+        mod("alpha", "c", "c-1.jar", "lib");
+        server.json("/versions", 500, "{}");
+        server.json("/projects", 500, "{}");
+
+        openAlpha();
+
+        var facts = open().facts().get(installed("C").file());
+        assertEquals("lib", facts.missing().getFirst().title());
+        assertTrue(open().about().isEmpty());
+        assertNull(controller.state().messageKey());
+    }
 }

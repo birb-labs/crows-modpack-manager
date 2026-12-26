@@ -9,6 +9,7 @@ import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.DownloadFolder;
 import com.birblabs.crows.modpack.FileRef;
+import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
@@ -32,10 +33,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public final class ModpacksController implements ModpackActions {
     private record Content(List<Installed> installed, String undoable, String messageKey) {}
@@ -67,6 +70,10 @@ public final class ModpacksController implements ModpackActions {
     private List<Installed> installed = List.of();
     private final Map<Path, InstallPlan.Item> updates = new LinkedHashMap<>();
     private final Map<Path, ProjectRef> twins = new LinkedHashMap<>();
+    private Map<Path, Insight.Facts> facts = Map.of();
+    // What the sites told, kept while the program is open so a reload asks only for what is new.
+    private final Map<ProjectRef, Catalog.About> about = new ConcurrentHashMap<>();
+    private final Map<ProjectRef, List<ProjectVersion.Dependency>> declared = new ConcurrentHashMap<>();
     private Discovery.Results found;
     private ModpacksState.Page page;
     private InstallPlan plan;
@@ -104,7 +111,7 @@ public final class ModpacksController implements ModpackActions {
         var open = instance == null ? null : new ModpacksState.Open(instance, kind, searching, filter, installed,
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
-                undoable, new LinkedHashMap<>(twins), blocked);
+                undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about));
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite);
     }
 
@@ -706,6 +713,7 @@ public final class ModpacksController implements ModpackActions {
         installed = List.of();
         updates.clear();
         twins.clear();
+        facts = Map.of();
         found = null;
         page = null;
         plan = null;
@@ -738,26 +746,96 @@ public final class ModpacksController implements ModpackActions {
         identify();
     }
 
-    // Names files that have no record and finds which are on both sites, without holding the screen.
+    // Names files without a record, finds which are on both sites and reads what each one needs, in that order,
+    // without holding the screen.
     private void identify() {
         var listed = installed;
         var token = generation;
+        facts = insight(listed, Map.copyOf(twins));
         if (listed.stream().allMatch(Installed::directory)) {
             return;
         }
         background.execute(() -> {
+            var named = listed;
+            Map<Path, ProjectRef> found = null;
             try {
                 var identified = planner.identify(listed);
+                named = named(listed, identified.records());
+                found = identified.twins();
+            } catch (RuntimeException e) {
+                // Offline or unreadable: these files keep their own names.
+            }
+            var shown = named;
+            var elsewhere = found;
+            if (elsewhere != null) {
                 ui.accept(() -> {
                     if (token == generation && installed == listed) {
-                        installed = named(listed, identified.records());
+                        installed = shown;
                         twins.clear();
-                        twins.putAll(identified.twins());
+                        twins.putAll(elsewhere);
+                        facts = insight(shown, twins);
                         onChange.run();
                     }
                 });
+            }
+            try {
+                describe(shown, elsewhere == null ? Map.of() : elsewhere);
             } catch (RuntimeException e) {
-                // Offline or unreadable: these files keep their own names.
+                e.printStackTrace();
+            }
+            ui.accept(() -> {
+                if (token == generation && installed == (elsewhere == null ? listed : shown)) {
+                    facts = insight(installed, twins);
+                    onChange.run();
+                }
+            });
+        });
+    }
+
+    private Map<Path, Insight.Facts> insight(List<Installed> list, Map<Path, ProjectRef> elsewhere) {
+        var needs = new HashMap<ProjectRef, List<ProjectVersion.Dependency>>();
+        list.forEach(item -> item.record().ifPresent(record -> {
+            var known = declared.get(new ProjectRef(record.source(), record.versionId()));
+            if (known != null) {
+                needs.put(record.ref(), known);
+            }
+        }));
+        return Insight.of(list, needs, about, elsewhere);
+    }
+
+    // A site that does not answer leaves its mods with what their records say.
+    private void describe(List<Installed> list, Map<Path, ProjectRef> elsewhere) {
+        var records = list.stream()
+                .flatMap(item -> item.record().stream())
+                .filter(record -> record.source() != ModRecord.Source.NONE)
+                .toList();
+        catalogs.forEach((source, catalog) -> {
+            var versions = records.stream()
+                    .filter(record -> record.source() == source
+                            && !declared.containsKey(new ProjectRef(source, record.versionId())))
+                    .map(ModRecord::versionId)
+                    .toList();
+            try {
+                if (!versions.isEmpty()) {
+                    catalog.versionsById(versions).forEach(version ->
+                            declared.put(new ProjectRef(source, version.id()), version.dependencies()));
+                }
+                var projects = Stream.concat(
+                                Stream.concat(records.stream().map(ModRecord::ref), elsewhere.values().stream()),
+                                records.stream().filter(record -> record.source() == source)
+                                        .flatMap(record -> declared.getOrDefault(
+                                                new ProjectRef(source, record.versionId()), List.of()).stream())
+                                        .filter(dependency -> dependency.projectId() != null)
+                                        .map(dependency -> new ProjectRef(source, dependency.projectId())))
+                        .filter(ref -> ref.source() == source && !about.containsKey(ref))
+                        .map(ProjectRef::id)
+                        .distinct()
+                        .toList();
+                if (!projects.isEmpty()) {
+                    catalog.about(projects).forEach((id, known) -> about.put(new ProjectRef(source, id), known));
+                }
+            } catch (RuntimeException e) {
+                e.printStackTrace();
             }
         });
     }
