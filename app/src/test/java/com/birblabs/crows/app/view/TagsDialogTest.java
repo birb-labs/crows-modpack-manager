@@ -40,7 +40,7 @@ class TagsDialogTest {
             FxToolkit.find(dialog, TextField.class, "tag-new-name").setText("Visual");
             FxToolkit.find(dialog, TextField.class, "tag-new-group").setText("Kind");
             FxToolkit.find(dialog, Button.class, "tag-add").fire();
-            assertEquals("saveTag Tag[id=, name=Visual, color=1, group=Kind]", views.calls.getLast());
+            assertEquals("saveTag Tag[id=, name=Visual, color=1, group=Kind, hex=]", views.calls.getLast());
 
             var delete = FxToolkit.find(dialog, Button.class, "tag-delete-" + id);
             var before = views.calls.size();

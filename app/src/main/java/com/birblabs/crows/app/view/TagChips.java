@@ -60,6 +60,11 @@ final class TagChips {
     static Label chip(Tag tag) {
         var chip = new Label(tag.name());
         chip.getStyleClass().addAll("tag-chip", "tag-" + tag.color());
+        if (!tag.hex().isEmpty()) {
+            var light = ColorMath.light(ColorMath.parse(tag.hex()).orElse(0));
+            chip.setStyle("-fx-background-color: " + tag.hex() + "; -fx-text-fill: " + (light ? "#141414" : "white")
+                    + ";");
+        }
         chip.setMinWidth(0);
         return chip;
     }

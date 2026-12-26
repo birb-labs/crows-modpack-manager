@@ -11,9 +11,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.MenuButton;
-import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
@@ -25,6 +24,7 @@ import javafx.scene.layout.VBox;
 final class TagsDialog extends VBox {
     private final OrganizeActions actions;
     private final Runnable close;
+    private final ColorChooser colors;
     private final VBox rows = new VBox(8);
     private final TextField name = new TextField();
     private final TextField group = new TextField();
@@ -37,8 +37,13 @@ final class TagsDialog extends VBox {
     private List<Tag> shown;
 
     TagsDialog(OrganizeActions actions, Runnable close) {
+        this(actions, close, new ColorWindow(ColorStore.inMemory()));
+    }
+
+    TagsDialog(OrganizeActions actions, Runnable close, ColorChooser colors) {
         this.actions = actions;
         this.close = close;
+        this.colors = colors;
         getStyleClass().addAll("dialog", "tags-dialog");
         name.setId("tag-new-name");
         group.setId("tag-new-group");
@@ -135,7 +140,7 @@ final class TagsDialog extends VBox {
 
     /** The controls of one tag. */
     private final class Line {
-        private final MenuButton color = new MenuButton();
+        private final Button color = new Button();
         private final TextField name;
         private final TextField family;
         private final HBox row;
@@ -145,17 +150,12 @@ final class TagsDialog extends VBox {
             tag = first;
             var id = first.id();
             color.setId("tag-color-" + id);
-            color.getStyleClass().add("tool");
-            color.setGraphic(swatch(first.color()));
+            color.getStyleClass().addAll("ghost", "icon-button");
+            color.setGraphic(swatch(first.shade()));
             color.setAccessibleText(messages.get("tags.color"));
             color.setTooltip(Ui.tip(messages.get("tags.color")));
-            for (var choice = 0; choice < Tag.COLORS; choice++) {
-                var value = choice;
-                var entry = new MenuItem("", swatch(choice));
-                entry.setId("tag-color-" + id + "-" + choice);
-                entry.setOnAction(event -> actions.editTag(id, null, value, null));
-                color.getItems().add(entry);
-            }
+            color.setOnAction(event -> colors.choose(TagsDialog.this, messages, tag.shade(),
+                    hex -> actions.paintTag(id, hex)));
             name = field("tag-name-" + id, first.name(), messages.get("tags.new"), () -> tag.name(),
                     value -> actions.editTag(id, value, null, null));
             HBox.setHgrow(name, Priority.ALWAYS);
@@ -178,8 +178,8 @@ final class TagsDialog extends VBox {
             if (!now.group().equals(before.group())) {
                 family.setText(now.group());
             }
-            if (now.color() != before.color()) {
-                color.setGraphic(swatch(now.color()));
+            if (!now.shade().equals(before.shade())) {
+                color.setGraphic(swatch(now.shade()));
             }
         }
     }
@@ -205,9 +205,10 @@ final class TagsDialog extends VBox {
         return field;
     }
 
-    private static Region swatch(int color) {
+    private static Region swatch(String color) {
         var swatch = new Region();
-        swatch.getStyleClass().addAll("swatch", "tag-" + color);
+        swatch.getStyleClass().add("swatch");
+        swatch.setStyle("-fx-background-color: " + color + ";");
         swatch.setMinSize(16, 16);
         swatch.setMaxSize(16, 16);
         return swatch;

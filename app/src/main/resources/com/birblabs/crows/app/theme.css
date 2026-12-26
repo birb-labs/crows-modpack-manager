@@ -76,6 +76,23 @@
 .modpacks { -fx-padding: 20; -fx-spacing: 14; }
 .bar { -fx-spacing: 10; -fx-alignment: center-left; }
 .filter-bar { -fx-hgap: 6; -fx-vgap: 6; -fx-alignment: center-left; }
+.color-picker-pane { -fx-background-color: -c-bg; -fx-padding: 12; -fx-spacing: 12; }
+.color-editor, .color-preview { -fx-background-color: -c-panel; -fx-background-radius: 6; -fx-padding: 12; }
+.color-picker-pane .label { -fx-font-size: 12px; }
+.color-picker-pane .label.heading { -fx-font-size: 16px; }
+.color-picker-pane .button { -fx-font-size: 12px; -fx-padding: 6 8; }
+.color-picker-pane .text-field { -fx-font-size: 12px; -fx-padding: 4 6; }
+.color-mode { -fx-background-color: transparent; -fx-padding: 2; -fx-background-radius: 20; }
+.color-mode:selected { -fx-background-color: -c-amber; }
+.color-dial { -fx-fill: -c-bg; -fx-stroke: -c-line; }
+.color-dial-mark { -fx-fill: -c-text; }
+.color-fine { -fx-min-width: 108; -fx-pref-width: 108; -fx-max-width: 108; }
+.color-side { -fx-min-width: 76; -fx-pref-width: 76; -fx-max-width: 76; }
+.color-tab { -fx-background-color: -c-bg; -fx-background-radius: 3 3 0 0; -fx-border-color: -c-line; -fx-border-radius: 3 3 0 0; -fx-text-fill: -c-text; -fx-font-size: 11px; -fx-padding: 3 2; }
+.color-tab:selected { -fx-background-color: -c-line; }
+.button.color-swatch, .color-picker-pane .button.color-swatch { -fx-background-radius: 4; -fx-padding: 0; -fx-font-size: 9px; -fx-border-color: rgba(255, 255, 255, 0.25); -fx-border-radius: 4; }
+.color-picker-pane .button.color-swatch.flat { -fx-background-radius: 0; -fx-border-color: transparent; -fx-font-size: 10px; }
+.color-picker-pane .button.color-swatch.chosen { -fx-border-color: -c-amber; -fx-border-width: 3; -fx-border-radius: 0; }
 .cards { -fx-background-color: -c-bg; }
 .button.instance-card { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 14 16; -fx-alignment: center-left; -fx-text-fill: -c-text; }
 .button.instance-card:hover, .button.instance-card:focused { -fx-border-color: -c-amber; }

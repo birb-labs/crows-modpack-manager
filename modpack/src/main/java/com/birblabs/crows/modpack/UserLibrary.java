@@ -54,7 +54,7 @@ public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<
             throw new ModrinthException("tag_name");
         }
         var saved = new Tag(tag.id().isEmpty() ? UUID.randomUUID().toString() : tag.id(), name, tag.color(),
-                tag.group());
+                tag.group(), tag.hex());
         var changed = new ArrayList<>(tags);
         var at = changed.stream().map(Tag::id).toList().indexOf(saved.id());
         if (at < 0) {
@@ -71,7 +71,15 @@ public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<
                 .filter(tag -> tag.id().equals(id))
                 .findFirst()
                 .map(tag -> saveTag(new Tag(id, name == null ? tag.name() : name, color == null ? tag.color() : color,
-                        group == null ? tag.group() : group)))
+                        group == null ? tag.group() : group, color == null ? tag.hex() : "")))
+                .orElse(this);
+    }
+
+    public UserLibrary paintTag(String id, String hex) {
+        return tags.stream()
+                .filter(tag -> tag.id().equals(id))
+                .findFirst()
+                .map(tag -> saveTag(new Tag(id, tag.name(), tag.color(), tag.group(), hex)))
                 .orElse(this);
     }
 

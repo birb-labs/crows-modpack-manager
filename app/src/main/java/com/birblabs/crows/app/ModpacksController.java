@@ -1097,6 +1097,11 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
+    public void paintTag(String id, String hex) {
+        remember(current -> current.paintTag(id, hex));
+    }
+
+    @Override
     public void deleteTag(String id) {
         remember(current -> current.deleteTag(id));
     }

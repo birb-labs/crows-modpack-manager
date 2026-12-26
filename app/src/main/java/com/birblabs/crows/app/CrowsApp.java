@@ -6,6 +6,7 @@ import com.birblabs.crows.account.ApiClient;
 import com.birblabs.crows.account.Browser;
 import com.birblabs.crows.account.Session;
 import com.birblabs.crows.app.view.MainView;
+import com.birblabs.crows.app.view.ColorStore;
 import com.birblabs.crows.app.view.ModpacksView;
 import com.birblabs.crows.app.view.Nodes;
 import com.birblabs.crows.app.view.Tab;
@@ -124,7 +125,8 @@ public final class CrowsApp extends Application implements ViewActions {
         var store = new AccountStore(dirs.root());
         modpacks = modpacks(store);
         modpacks.recover();
-        modpacksView = new ModpacksView(modpacks, CrowsApp::browse, this::prefs);
+        modpacksView = new ModpacksView(modpacks, CrowsApp::browse, this::prefs,
+                new ColorStore(dirs.root().resolve("colors.json")));
         account = new AccountController(new AccountService(store, ApiClient::new), accounts,
                 Platform::runLater, CrowsApp::browse, drafts, this::render);
         account.start();

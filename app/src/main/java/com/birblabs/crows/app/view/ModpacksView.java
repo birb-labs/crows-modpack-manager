@@ -97,6 +97,10 @@ public final class ModpacksView extends VBox {
     private Path shown;
 
     public ModpacksView(ModpackActions actions, Consumer<URI> openLink, Consumer<UiPrefs> prefs) {
+        this(actions, openLink, prefs, ColorStore.inMemory());
+    }
+
+    public ModpacksView(ModpackActions actions, Consumer<URI> openLink, Consumer<UiPrefs> prefs, ColorStore colors) {
         this.actions = actions;
         var images = new RemoteImages(Platform::runLater, this::imagesArrived);
         this.installed = new InstalledPane(actions, images::get);
@@ -113,10 +117,11 @@ public final class ModpacksView extends VBox {
         };
         installed.onFirstTag(tagColumn);
         installed.onTags(manageTags);
+        var chooser = new ColorWindow(colors);
         this.tags = new TagsDialog(actions, () -> {
             managingTags = false;
             update(view, state);
-        });
+        }, chooser);
         this.results = new SearchPane(actions, images::get);
         results.onColumns(columns -> prefs.accept(view.prefs().withSearch(columns)));
         this.page = new ModPage(actions, openLink, images);
