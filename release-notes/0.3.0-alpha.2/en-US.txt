@@ -1,0 +1,5 @@
+Enabling or disabling a mod no longer overwrites another file of the same name
+Conflicts are also reported when an installed mod is the one that declares them
+Instances without a loader take no mods
+Resource and shader packs kept as folders can be removed
+Fixes for long instance names, pictures, error messages and the filter

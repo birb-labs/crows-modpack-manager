@@ -75,7 +75,8 @@ do here shows up there, and the other way around. The program's own instance is 
   none). Prism downloads the game on the first launch.
 
 Mods that came from CurseForge are listed and can be turned on, off or removed; changing their version
-is not supported yet. Close the game before changing an instance. Without internet, listing, turning
+is not supported yet. Instances without a loader take no mods, and resource or shader packs kept as
+folders can only be removed. Close the game before changing an instance. Without internet, listing, turning
 on or off, removing and undoing still work.
 
 ## Channels and updates

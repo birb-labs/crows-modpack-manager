@@ -76,7 +76,8 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
   ninguno). Prism descarga el juego en el primer inicio.
 
 Los mods que vinieron de CurseForge aparecen en la lista y se pueden activar, desactivar y quitar;
-cambiar su versión todavía no. Cierre el juego antes de modificar una instancia. Sin internet siguen
+cambiar su versión todavía no. Las instancias sin loader no reciben mods, y las texturas o shaders en
+carpeta solo se pueden quitar. Cierre el juego antes de modificar una instancia. Sin internet siguen
 funcionando la lista, activar, desactivar, quitar y deshacer.
 
 ## Canales y actualizaciones

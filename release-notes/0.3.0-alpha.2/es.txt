@@ -1,0 +1,5 @@
+Activar o desactivar un mod ya no sobrescribe otro archivo con el mismo nombre
+También se avisa del conflicto cuando lo declara un mod ya instalado
+Las instancias sin loader no reciben mods
+Las texturas y shaders en carpeta se pueden quitar
+Correcciones en nombres largos de instancia, imágenes, mensajes de error y filtro

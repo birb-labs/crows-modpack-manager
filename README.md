@@ -76,7 +76,8 @@ lista.
   nenhum). O Prism baixa o jogo na primeira abertura.
 
 Mods que vieram do CurseForge aparecem na lista e podem ser ligados, desligados e removidos; trocar de
-versão ainda não. Feche o jogo antes de alterar uma instância. Sem internet continuam funcionando a
+versão ainda não. Instâncias sem loader não recebem mods, e texturas ou shaders em pasta só podem ser
+removidos. Feche o jogo antes de alterar uma instância. Sem internet continuam funcionando a
 lista, ligar, desligar, remover e desfazer.
 
 ## Canais e atualização
