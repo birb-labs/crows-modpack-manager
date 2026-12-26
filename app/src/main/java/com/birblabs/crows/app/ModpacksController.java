@@ -1086,8 +1086,8 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
-    public void styleFolder(String id, String name, String icon, String color, Shelf.Rule rule) {
-        organize(shelf -> shelf.rename(id, name).style(id, icon, color, rule));
+    public boolean styleFolder(String id, String name, String icon, String color, Shelf.Rule rule) {
+        return organize(kind, shelf -> shelf.rename(id, name).style(id, icon, color, rule));
     }
 
     @Override

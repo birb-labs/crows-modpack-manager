@@ -225,11 +225,13 @@ class AccountControllerTest {
         drafts.set("profile.bio", "  new bio ");
         drafts.set("profile.firstName", "Ana");
         drafts.set("profile.state", " ");
+        drafts.set("profile.xenogender", "Astralgender");
         controller.saveProfile();
         drain();
 
         assertEquals("{\"bio\":\"new bio\"}", sent("/api/me/profile"));
         assertEquals("gone", drafts.get("profile.bio", "gone"));
+        assertEquals("gone", drafts.get("profile.xenogender", "gone"));
     }
 
     @Test

@@ -46,6 +46,7 @@ final class SearchFilterBar extends FlowPane {
     private SearchFilters current;
     private Object shape;
     private boolean complete;
+    private Runnable latest;
 
     SearchFilterBar(ModpackActions actions) {
         this.actions = actions;
@@ -55,9 +56,17 @@ final class SearchFilterBar extends FlowPane {
         reset.getStyleClass().add("ghost");
         reset.setOnAction(event -> actions.filters(null));
         getChildren().addAll(loaders, versions, tags, environment, sort, reset);
+        for (var menu : List.of(versions, tags)) {
+            menu.showingProperty().addListener((observable, before, showing) -> {
+                if (!showing && latest != null) {
+                    latest.run();
+                }
+            });
+        }
     }
 
     void update(Messages messages, ContentKind kind, ModpacksState.Searching searching) {
+        latest = () -> update(messages, kind, searching);
         this.messages = messages;
         current = searching.filters();
         // What is chosen stays offered even when the lists did not arrive.
@@ -65,7 +74,8 @@ final class SearchFilterBar extends FlowPane {
         var offeredTags = union(List.copyOf(current.tags()), searching.tags());
         complete = searching.complete();
         var now = List.of(messages, offeredVersions, offeredTags, complete);
-        if (!now.equals(shape)) {
+        // An open menu is not rebuilt under the pointer; it is once it closes.
+        if (!now.equals(shape) && !versions.isShowing() && !tags.isShowing()) {
             shape = now;
             fill(offeredVersions, offeredTags);
         }

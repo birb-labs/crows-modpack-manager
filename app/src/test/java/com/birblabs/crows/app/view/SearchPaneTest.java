@@ -162,6 +162,27 @@ class SearchPaneTest {
     }
 
     @Test
+    void an_open_filter_menu_is_filled_only_once_closed() {
+        FxToolkit.run(() -> {
+            var bar = new SearchFilterBar(views.record(ModpackActions.class));
+            bar.update(Views.MESSAGES, ContentKind.MOD, filtered(defaults()));
+            new Scene(new VBox(bar), 900, 100);
+            bar.applyCss();
+            bar.layout();
+            var menu = FxToolkit.find(bar, MenuButton.class, "search-tags");
+            var first = menu.getItems().getFirst();
+            menu.show();
+
+            bar.update(Views.MESSAGES, ContentKind.MOD,
+                    new ModpacksState.Searching(defaults(), List.of(MAGIC), List.of()));
+
+            assertSame(first, menu.getItems().getFirst());
+            menu.hide();
+            assertEquals(1, menu.getItems().size());
+        });
+    }
+
+    @Test
     void only_four_versions_may_be_chosen_and_packs_have_no_loader() {
         FxToolkit.run(() -> {
             var bar = new SearchFilterBar(views.record(ModpackActions.class));

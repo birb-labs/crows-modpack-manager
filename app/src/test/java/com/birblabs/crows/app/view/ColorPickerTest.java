@@ -173,6 +173,18 @@ class ColorPickerTest {
     }
 
     @Test
+    void passingThroughTheDistanceAndHueFieldsKeepsTheColor() {
+        FxToolkit.run(() -> {
+            var picker = picker("#1F66B1");
+
+            type(picker, "color-hue", field(picker, "color-hue").getText());
+            type(picker, "color-dist", field(picker, "color-dist").getText());
+
+            assertEquals("#1F66B1", field(picker, "color-hex").getText());
+        });
+    }
+
+    @Test
     void savedColorsAreAddedUsedAndRemoved() {
         FxToolkit.run(() -> {
             var picker = picker("#123456");

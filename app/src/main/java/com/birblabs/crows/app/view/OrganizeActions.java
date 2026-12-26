@@ -18,8 +18,8 @@ public interface OrganizeActions {
 
     void renameFolder(String id, String name);
 
-    /** The name, look and rule of a folder, changed in one go. */
-    void styleFolder(String id, String name, String icon, String color, Shelf.Rule rule);
+    /** The name, look and rule of a folder, changed in one go; false where it could not be. */
+    boolean styleFolder(String id, String name, String icon, String color, Shelf.Rule rule);
 
     void deleteFolder(String id);
 

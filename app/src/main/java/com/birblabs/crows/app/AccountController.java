@@ -255,6 +255,7 @@ public final class AccountController implements AccountActions {
                 for (var field : ProfileField.values()) {
                     drafts.clear("profile." + field.key());
                 }
+                drafts.clear("profile.xenogender");
             });
         }
     }

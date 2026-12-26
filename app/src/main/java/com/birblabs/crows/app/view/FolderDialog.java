@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
@@ -106,9 +107,16 @@ final class FolderDialog extends VBox {
             var made = dynamic.isSelected()
                     ? new Shelf.Rule(ticked(categoryBoxes), ticked(tagBoxes), all.isSelected())
                     : Shelf.Rule.NONE;
-            actions.styleFolder(folder.id(), name.getText().strip(), chosen, color, made);
-            close.run();
+            if (actions.styleFolder(folder.id(), name.getText().strip(), chosen, color, made)) {
+                close.run();
+            }
         });
+        // A rule with nothing in it would quietly save a folder that gathers nothing.
+        var ruleBoxes = Stream.concat(categoryBoxes.values().stream(), tagBoxes.values().stream()).toList();
+        Runnable check = () -> save.setDisable(dynamic.isSelected() && ruleBoxes.stream().noneMatch(CheckBox::isSelected));
+        Stream.concat(ruleBoxes.stream(), Stream.of(dynamic))
+                .forEach(box -> box.selectedProperty().addListener((observable, before, on) -> check.run()));
+        check.run();
         var cancel = Ui.button("folder-cancel", messages.get("folder.settings.cancel"), "ghost", false, close);
         var buttons = new HBox(8, Ui.spacer(), cancel, save);
         getChildren().setAll(Ui.label(messages.get("folder.settings"), "heading"),

@@ -1,6 +1,7 @@
 package com.birblabs.crows.app.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.core.Messages;
@@ -59,6 +60,31 @@ class FolderDialogTest {
 
             var rule = new Shelf.Rule(List.of("Magic"), List.of("Fav"), true);
             assertEquals(List.of("styleFolder f New WAND #123456 " + rule, "closed"), views.calls);
+        });
+    }
+
+    @Test
+    void staysOpenWhenTheFolderCannotBeSaved() {
+        FxToolkit.run(() -> {
+            var dialog = shown(new Shelf.Folder("f", "Old", ""));
+            views.refusing = true;
+
+            find(dialog, ButtonBase.class, "folder-save").fire();
+
+            assertEquals(1, views.calls.size());
+        });
+    }
+
+    @Test
+    void aDynamicFolderNeedsSomethingToGather() {
+        FxToolkit.run(() -> {
+            var dialog = shown(new Shelf.Folder("f", "Old", ""));
+
+            find(dialog, CheckBox.class, "folder-dynamic").fire();
+            assertTrue(find(dialog, ButtonBase.class, "folder-save").isDisabled());
+
+            find(dialog, CheckBox.class, "folder-rule-tag-Fav").fire();
+            assertFalse(find(dialog, ButtonBase.class, "folder-save").isDisabled());
         });
     }
 

@@ -139,10 +139,15 @@ final class ColorPicker extends HBox {
         fine.managedProperty().bind(fine.visibleProperty());
 
         dist.setId("color-dist");
-        dist.setOnAction(event -> number(dist).ifPresentOrElse(value -> change(scheme.dist(value)), this::show));
+        // Leaving a field as it was must not apply its rounded figure.
+        dist.setOnAction(event -> number(dist)
+                .filter(value -> Math.round(value) != Math.round(scheme.dist()))
+                .ifPresentOrElse(value -> change(scheme.dist(value)), this::show));
         onLeave(dist);
         hue.setId("color-hue");
-        hue.setOnAction(event -> number(hue).ifPresentOrElse(value -> change(scheme.turnedTo(value)), this::show));
+        hue.setOnAction(event -> number(hue)
+                .filter(value -> Math.round(value) != Math.round(scheme.angles().getFirst()) % 360)
+                .ifPresentOrElse(value -> change(scheme.turnedTo(value)), this::show));
         onLeave(hue);
         distBox = new VBox(3, Ui.label(messages.get("colors.dist"), "muted"), dist);
         distBox.managedProperty().bind(distBox.visibleProperty());
