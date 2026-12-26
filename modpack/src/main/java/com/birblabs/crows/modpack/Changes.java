@@ -198,7 +198,13 @@ public final class Changes {
     // The target maps every path to touch to what it must hold, or null to remove it.
     private void plan(Map<Path, Path> target, Path folder, Change change, Path staging) throws IOException {
         switch (change) {
-            case Change.Remove(var installed) -> remove(target, installed);
+            case Change.Remove(var installed) -> {
+                if (hasTwin(installed)) {
+                    target.put(installed.file(), null);
+                } else {
+                    remove(target, installed);
+                }
+            }
             case Change.Toggle(var installed, var enabled) -> {
                 if (installed.enabled() != enabled) {
                     rename(target, installed, enabled, staging);
@@ -260,10 +266,20 @@ public final class Changes {
     private static void rename(Map<Path, Path> target, Installed installed, boolean enabled, Path staging)
             throws IOException {
         var name = enabled ? installed.filename() : installed.filename() + Installed.DISABLED;
+        var destination = installed.file().resolveSibling(name);
+        if (Trees.exists(destination) && !Trees.digest(destination).equals(Trees.digest(installed.file()))) {
+            throw new ModrinthException("name_taken");
+        }
         var copy = staging.resolve(UUID.randomUUID().toString());
         Trees.copy(installed.file(), copy);
         target.put(installed.file(), null);
-        target.put(installed.file().resolveSibling(name), copy);
+        target.put(destination, copy);
+    }
+
+    // An enabled and a disabled file of one name share one record.
+    private static boolean hasTwin(Installed installed) {
+        var name = installed.enabled() ? installed.filename() + Installed.DISABLED : installed.filename();
+        return Trees.exists(installed.file().resolveSibling(name));
     }
 
     private static List<Path> recordsFor(Path index, String filename) throws IOException {

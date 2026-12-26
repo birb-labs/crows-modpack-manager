@@ -184,6 +184,47 @@ class ChangesTest {
         assertTrue(server.requests.isEmpty(), "enabling downloads nothing");
     }
 
+    private Installed variant(boolean enabled) {
+        return Library.list(instance, ContentKind.MOD).stream()
+                .filter(item -> item.enabled() == enabled)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
+    void switchingNeverOverwritesADifferentFileOfThatName() throws IOException {
+        file("mods/a.jar", "new");
+        file("mods/a.jar.disabled", "old");
+        record("a", "a.jar", "modrinth");
+        var before = snapshot();
+
+        assertEquals("name_taken", code(() -> apply(new Change.Toggle(variant(true), false))));
+        assertEquals("name_taken", code(() -> apply(new Change.Toggle(variant(false), true))));
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void disablingOverAnIdenticalCopyLeavesOne() throws IOException {
+        file("mods/a.jar", "same");
+        file("mods/a.jar.disabled", "same");
+
+        apply(new Change.Toggle(variant(true), false));
+
+        assertEquals(Map.of("mods/a.jar.disabled", "same"), snapshot());
+    }
+
+    @Test
+    void removingOneOfTwoCopiesKeepsTheSharedRecord() throws IOException {
+        file("mods/a.jar", "new");
+        file("mods/a.jar.disabled", "old");
+        record("a", "a.jar", "modrinth");
+
+        apply(new Change.Remove(variant(false)));
+
+        assertEquals(List.of("mods/.index/a.pw.toml", "mods/a.jar"), List.copyOf(snapshot().keySet()));
+    }
+
     @Test
     void togglingAnIdentifiedModWritesItsRecord() throws IOException {
         file("mods/b.jar", "b");
