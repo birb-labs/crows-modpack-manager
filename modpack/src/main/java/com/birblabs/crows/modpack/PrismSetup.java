@@ -18,7 +18,7 @@ public final class PrismSetup {
 
     /** Memory is in megabytes and zero when unknown; the Java version is absent when Prism picks it itself. */
     public record Setup(Optional<Integer> javaMajor, int maxMemory, int minMemory, List<String> args,
-            long totalMemory) {}
+            long totalMemory, boolean ignoresJava) {}
 
     private PrismSetup() {
     }
@@ -36,7 +36,9 @@ public final class PrismSetup {
                 Stream.of(arguments.getOrDefault("JvmArgs", "").split("\\s+"))
                         .filter(word -> !word.isEmpty())
                         .toList(),
-                totalBytes >> 20);
+                totalBytes >> 20,
+                "true".equals(global.get("IgnoreJavaCompatibility"))
+                        || "true".equals(own.get("IgnoreJavaCompatibility")));
     }
 
     public static long totalMemory() {

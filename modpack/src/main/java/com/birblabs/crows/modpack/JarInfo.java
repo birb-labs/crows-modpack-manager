@@ -75,10 +75,13 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
         if (quilt != null) {
             json(quilt, root -> quilt(root.getAsJsonObject(), mods, inner));
         }
+        var manifest = entries.get(MANIFEST, TEXT_LIMIT);
+        var embedded = attribute(manifest, "Embedded-Dependencies-Mod");
+        add(inner, embedded);
         for (var format : List.of(Format.FORGE, Format.NEOFORGE)) {
             var toml = entries.get(format == Format.FORGE ? FORGE : NEOFORGE, TEXT_LIMIT);
             if (toml != null) {
-                toml(text(toml), entries.get(MANIFEST, TEXT_LIMIT), format, mods);
+                toml(text(toml), manifest, format, mods);
             }
         }
         var old = entries.get(MCMOD, TEXT_LIMIT);
@@ -240,7 +243,7 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
                 }
                 var version = value(mod, "version");
                 if (version.startsWith("${")) {
-                    version = implementationVersion(manifest);
+                    version = attribute(manifest, "Implementation-Version");
                 }
                 var depends = new ArrayList<Dep>();
                 for (var dependency : tables(config.get(List.of("dependencies", id)))) {
@@ -281,14 +284,13 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
         return config.get(List.of(key)) instanceof String text ? text.strip() : "";
     }
 
-    private static String implementationVersion(byte[] manifest) {
+    private static String attribute(byte[] manifest, String name) {
         if (manifest == null) {
             return "";
         }
         try {
-            var version = new Manifest(new ByteArrayInputStream(manifest)).getMainAttributes()
-                    .getValue("Implementation-Version");
-            return version == null ? "" : version.strip();
+            var value = new Manifest(new ByteArrayInputStream(manifest)).getMainAttributes().getValue(name);
+            return value == null ? "" : value.strip();
         } catch (IOException e) {
             return "";
         }
