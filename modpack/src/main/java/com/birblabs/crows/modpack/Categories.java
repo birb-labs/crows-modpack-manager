@@ -5,6 +5,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** The categories of both sites under one set of names. */
 public final class Categories {
@@ -18,6 +20,7 @@ public final class Categories {
     // Sites list loaders and shader runtimes among the categories.
     private static final Set<String> NOT_CATEGORIES = Set.of("fabric", "forge", "neoforge", "quilt", "liteloader",
             "modloader", "rift", "datapack", "iris", "optifine", "canvas", "vanilla", "minecraft");
+    private static final Pattern SAYS_LIBRARY = Pattern.compile("(?i)(lib(rary|s)?\\b|\\bapi\\b)");
 
     private Categories() {
     }
@@ -30,6 +33,21 @@ public final class Categories {
                 .distinct()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .toList();
+    }
+
+    /**
+     * Sites also mark as libraries mods that merely offer something to others, so beside other
+     * categories one of the texts has to say so too.
+     */
+    public static boolean library(List<String> main, String... texts) {
+        var found = names(main);
+        return found.contains("Library")
+                && (found.size() == 1 || Stream.of(texts).filter(Objects::nonNull)
+                        .anyMatch(text -> SAYS_LIBRARY.matcher(text).find()));
+    }
+
+    static List<String> notLibraries(List<String> raw) {
+        return raw.stream().filter(name -> !names(List.of(name)).contains("Library")).toList();
     }
 
     // Modrinth gives identifiers such as game-mechanics.

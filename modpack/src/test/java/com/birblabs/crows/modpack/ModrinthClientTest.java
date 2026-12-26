@@ -234,18 +234,26 @@ class ModrinthClientTest {
                   "categories":["library"]},
                  {"id":"p2","slug":"map","title":"Map","icon_url":null,"team":"t2","categories":["utility"],
                   "additional_categories":["library"]},
-                 {"id":"p3","slug":"ore","title":"Ore","team":"t3","categories":["worldgen"]}]""");
+                 {"id":"p3","slug":"ore","title":"Ore","team":"t3","categories":["worldgen"]},
+                 {"id":"p4","slug":"jei","title":"Just Enough Items","description":"View Items and Recipes",
+                  "team":"t3","categories":["library","utility"]},
+                 {"id":"p5","slug":"geckolib","title":"GeckoLib","description":"Animations","team":"t3",
+                  "categories":["game-mechanics","library"]}]""");
         server.json("/teams", 200, """
                 [[{"team_id":"t1","role":"Member","user":{"username":"helper"}},
                   {"team_id":"t1","role":"Owner","user":{"username":"maker"}}],
                  [{"team_id":"t2","role":"Owner","user":{"username":"carto"}}],[]]""");
 
-        var about = client.about(List.of("p1", "p2", "p3"));
+        var about = client.about(List.of("p1", "p2", "p3", "p4", "p5"));
 
         assertEquals(new Catalog.About("Api", "https://cdn.modrinth.com/i.png", List.of("maker", "helper"), true,
                 List.of("library")), about.get("p1"));
-        assertEquals(List.of("utility", "library"), about.get("p2").categories());
-        assertTrue(about.get("p2").library());
+        assertEquals(List.of("utility"), about.get("p2").categories());
+        assertFalse(about.get("p2").library());
+        assertEquals(List.of("utility"), about.get("p4").categories());
+        assertFalse(about.get("p4").library());
+        assertEquals(List.of("game-mechanics", "library"), about.get("p5").categories());
+        assertTrue(about.get("p5").library());
         assertEquals(new Catalog.About("Ore", "", List.of(), false, List.of("worldgen")), about.get("p3"));
     }
 

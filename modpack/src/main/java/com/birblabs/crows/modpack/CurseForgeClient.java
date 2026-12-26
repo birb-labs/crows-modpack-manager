@@ -32,7 +32,7 @@ public final class CurseForgeClient implements Catalog {
     private static final int FILE_PAGES = 10;
     private static final int BATCH = 500;
     private static final String SEARCH = "/search";
-    private static final String LIBRARY = "API and Library";
+    private static final int LIBRARIES = 421;
 
     private final Web web;
     private final Supplier<URI> server;
@@ -62,7 +62,7 @@ public final class CurseForgeClient implements Catalog {
 
     private record Mod(long id, String name, String slug, String summary, double downloadCount, Links links,
             List<Named> authors, List<Named> categories, Logo logo, List<Picture> screenshots, String dateModified,
-            List<Index> latestFilesIndexes) {}
+            List<Index> latestFilesIndexes, int primaryCategoryId) {}
 
     private record Hash(String value, int algo) {}
 
@@ -112,11 +112,16 @@ public final class CurseForgeClient implements Catalog {
     @Override
     public Map<String, About> about(List<String> ids) {
         var about = new LinkedHashMap<String, About>();
-        mods(ids).forEach(mod -> about.put(Long.toString(mod.id()), new About(text(mod.name()),
-                mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
-                list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).toList(),
-                list(mod.categories()).stream().anyMatch(category -> LIBRARY.equals(category.name())),
-                list(mod.categories()).stream().map(Named::name).filter(Objects::nonNull).toList())));
+        mods(ids).forEach(mod -> {
+            var categories = list(mod.categories()).stream().map(Named::name).filter(Objects::nonNull).toList();
+            // Only the main category counts, and the only one is the main one.
+            var library = (mod.primaryCategoryId() == LIBRARIES || categories.size() == 1)
+                    && Categories.library(categories, mod.name(), mod.slug(), mod.summary());
+            about.put(Long.toString(mod.id()), new About(text(mod.name()),
+                    mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
+                    list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).toList(), library,
+                    library ? categories : Categories.notLibraries(categories)));
+        });
         return about;
     }
 

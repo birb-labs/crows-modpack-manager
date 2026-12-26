@@ -293,13 +293,21 @@ class CurseForgeClientTest {
 
     @Test
     void tellsWhoMadeEachProjectAndWhichAreLibraries() {
-        server.json(API + "/mods", 200, list(mod(1, "jei", ""), mod(2, "map", "").replace("API and Library", "Map")));
+        var both = "{\"name\":\"Map and Information\"},{\"name\":\"API and Library\"}";
+        server.json(API + "/mods", 200, list(mod(1, "cloth", ""), mod(2, "map", "").replace("API and Library", "Map"),
+                mod(3, "jei", ",\"primaryCategoryId\":423").replace("{\"name\":\"API and Library\"}", both),
+                mod(4, "geckolib", ",\"primaryCategoryId\":421").replace("{\"name\":\"API and Library\"}", both),
+                mod(5, "jei", ",\"primaryCategoryId\":421").replace("{\"name\":\"API and Library\"}", both)));
 
-        var about = client.about(List.of("1", "2"));
+        var about = client.about(List.of("1", "2", "3", "4", "5"));
 
-        assertEquals(new Catalog.About("jei name", "https://media/logo.png", List.of("mezz", "other"), true,
+        assertEquals(new Catalog.About("cloth name", "https://media/logo.png", List.of("mezz", "other"), true,
                 List.of("API and Library")), about.get("1"));
         assertFalse(about.get("2").library());
+        assertFalse(about.get("3").library());
+        assertEquals(List.of("Map and Information"), about.get("3").categories());
+        assertTrue(about.get("4").library());
+        assertFalse(about.get("5").library());
     }
 
     @Test

@@ -66,8 +66,9 @@ public final class ModrinthClient implements Catalog {
             @SerializedName("discord_url") String discord, String updated,
             @SerializedName("client_side") String client, @SerializedName("server_side") String server) {}
 
-    private record Summary(String id, String title, @SerializedName("icon_url") String iconUrl, String team,
-            List<String> categories, @SerializedName("additional_categories") List<String> more) {}
+    private record Summary(String id, String slug, String title, String description,
+            @SerializedName("icon_url") String iconUrl, String team, List<String> categories,
+            @SerializedName("additional_categories") List<String> more) {}
 
     private record Member(@SerializedName("team_id") String team, String role, User user) {}
 
@@ -221,10 +222,15 @@ public final class ModrinthClient implements Catalog {
         }
         var creators = creators(found.stream().map(Summary::team).filter(Objects::nonNull).distinct().toList());
         var about = new LinkedHashMap<String, About>();
-        found.forEach(project -> about.put(required(project.id()), new About(text(project.title()),
-                text(project.iconUrl()), creators.getOrDefault(project.team(), List.of()),
-                list(project.categories()).contains("library") || list(project.more()).contains("library"),
-                Stream.concat(list(project.categories()).stream(), list(project.more()).stream()).distinct().toList())));
+        found.forEach(project -> {
+            var library = Categories.library(list(project.categories()), project.title(), project.slug(),
+                    project.description());
+            var categories = Stream.concat(list(project.categories()).stream(), list(project.more()).stream())
+                    .distinct().toList();
+            about.put(required(project.id()), new About(text(project.title()), text(project.iconUrl()),
+                    creators.getOrDefault(project.team(), List.of()), library,
+                    library ? categories : Categories.notLibraries(categories)));
+        });
         return about;
     }
 
