@@ -4,6 +4,9 @@ import com.birblabs.crows.app.view.ModpackActions;
 import com.birblabs.crows.app.view.ModpacksState;
 import com.birblabs.crows.app.view.Start;
 import com.birblabs.crows.core.AtomicFiles;
+import com.birblabs.crows.modpack.Sums;
+import com.birblabs.crows.modpack.PrismSetup;
+import com.birblabs.crows.modpack.Checkup;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Change;
 import com.birblabs.crows.modpack.Changes;
@@ -149,6 +152,9 @@ public final class ModpacksController implements ModpackActions {
     private int pastRequest;
     private ModpacksState.Editor editor;
     private int editorRequest;
+    private ModpacksState.Check check;
+    private int checkRequest;
+    private final Sums sums = new Sums();
     private static final String HISTORY_FAILED = "modpacks.history_failed";
 
     // A confirmed change waiting for files only the user can download.
@@ -187,7 +193,7 @@ public final class ModpacksController implements ModpackActions {
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
                 new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past, editor,
-                searchingNow());
+                searchingNow(), check);
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user, messageArg,
                 Map.copyOf(about));
     }
@@ -1385,6 +1391,7 @@ public final class ModpacksController implements ModpackActions {
         }
         pastRequest++;
         past = null;
+        dropCheck();
         var target = instance;
         read(() -> new ModpacksState.Editor(ConfigFiles.list(target), null, null));
     }
@@ -1398,9 +1405,12 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void openSetting(String path) {
-        if (editor == null || pending > 0) {
+        if (instance == null || pending > 0) {
             return;
         }
+        pastRequest++;
+        past = null;
+        dropCheck();
         var target = instance;
         read(() -> editorOn(target, path));
     }
@@ -1488,6 +1498,7 @@ public final class ModpacksController implements ModpackActions {
         }
         editorRequest++;
         editor = null;
+        dropCheck();
         var target = instance;
         var saved = new boolean[1];
         show(() -> {
@@ -1497,6 +1508,58 @@ public final class ModpacksController implements ModpackActions {
             past = made;
             if (!saved[0]) {
                 messageKey = HISTORY_FAILED;
+            }
+        });
+    }
+
+    @Override
+    public void check() {
+        if (instance == null || pending > 0) {
+            return;
+        }
+        // The fixes act on what is listed, so the list has to be the mods.
+        kind(ContentKind.MOD);
+        pastRequest++;
+        past = null;
+        editorRequest++;
+        editor = null;
+        check = new ModpacksState.Check(null);
+        examine();
+    }
+
+    @Override
+    public void closeCheck() {
+        dropCheck();
+        onChange.run();
+    }
+
+    @Override
+    public void searchFor(String modId) {
+        if (instance == null) {
+            return;
+        }
+        dropCheck();
+        searching = true;
+        closePage();
+        search(modId);
+    }
+
+    private void dropCheck() {
+        checkRequest++;
+        check = null;
+    }
+
+    private void examine() {
+        var target = instance;
+        var asked = ++checkRequest;
+        run(() -> {
+            var root = instances.folder().getParent();
+            return new ModpacksState.Check(Checkup.run(target, Library.list(target, ContentKind.MOD),
+                    PrismSetup.read(target, root, PrismSetup.totalMemory()),
+                    PrismSetup.majors(target.minecraft(), root, meta), sums));
+        }, made -> {
+            if (asked == checkRequest) {
+                check = made;
             }
         });
     }
@@ -1761,6 +1824,7 @@ public final class ModpacksController implements ModpackActions {
         past = null;
         editorRequest++;
         editor = null;
+        dropCheck();
     }
 
     private void load() {
@@ -1965,6 +2029,9 @@ public final class ModpacksController implements ModpackActions {
             }
             if (editor != null && editor.selected() != null) {
                 reread();
+            }
+            if (check != null) {
+                examine();
             }
             loaded(content);
         }, content -> {

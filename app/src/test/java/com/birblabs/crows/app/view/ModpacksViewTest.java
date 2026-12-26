@@ -151,6 +151,26 @@ class ModpacksViewTest {
         assertEquals(List.of("settings", "closeSettings"), views.calls);
     }
 
+    @Test
+    void theHeaderOpensTheCheckWhichTakesTheContent() {
+        var views = new Views();
+        FxToolkit.run(() -> {
+            var view = new ModpacksView(views.record(ModpackActions.class), uri -> {}, prefs -> {});
+            var finding = new com.birblabs.crows.modpack.Checkup.Finding(
+                    com.birblabs.crows.modpack.Checkup.Level.PROBLEM, "missing", List.of("A", "fabric-api"),
+                    List.of(), "fabric-api", "");
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())), shown(Opens.of().build()));
+            FxToolkit.find(view, Button.class, "modpacks-check").fire();
+
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())),
+                    shown(Opens.of().check(new ModpacksState.Check(List.of(finding))).build()));
+            FxToolkit.find(view, CheckPane.class, null);
+            FxToolkit.find(view, Button.class, "fix-search").fire();
+            FxToolkit.find(view, Button.class, "modpacks-check").fire();
+        });
+        assertEquals(List.of("check", "searchFor fabric-api", "closeCheck"), views.calls);
+    }
+
     private static ModpacksState shown(ModpacksState.Open open) {
         return new ModpacksState(List.of(), open, null, false, null, null,
                 com.birblabs.crows.modpack.UserLibrary.empty(), null, java.util.Map.of());

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.birblabs.crows.modpack.Checkup;
 import com.birblabs.crows.account.FakeServer;
 import com.birblabs.crows.app.view.ModpacksState;
 import com.birblabs.crows.app.view.Start;
@@ -1949,5 +1950,117 @@ class ModpacksControllerTest {
         controller.styleFolder(styled.id(), "other", "", "", com.birblabs.crows.modpack.Shelf.Rule.NONE);
         drain();
         assertEquals("error.folder_name", controller.state().messageKey());
+    }
+
+    private List<String> checked() {
+        return open().check().findings().stream().map(Checkup.Finding::key).toList();
+    }
+
+    @Test
+    void theCheckReportsWhatIsWrongAndClosesAgain() {
+        openAlpha();
+
+        controller.check();
+        assertTrue(open().check() != null);
+        drain();
+        assertEquals(List.of("broken"), checked());
+
+        controller.closeCheck();
+        assertNull(open().check());
+    }
+
+    @Test
+    void theCheckRunsAgainAfterAFix() {
+        openAlpha();
+        controller.check();
+        drain();
+
+        controller.enable(installed("A"), false);
+        drain();
+
+        assertEquals(List.of(), checked());
+    }
+
+    @Test
+    void theCheckDoesNotShowWithTheHistoryOrTheSettings() throws IOException {
+        setting("one");
+        openAlpha();
+
+        controller.history();
+        drain();
+        controller.check();
+        drain();
+        assertNull(open().past());
+        assertNotNull(open().check());
+
+        controller.history();
+        drain();
+        assertNull(open().check());
+
+        controller.check();
+        drain();
+        controller.settings();
+        drain();
+        assertNull(open().check());
+
+        controller.check();
+        drain();
+        assertNull(open().editor());
+    }
+
+    @Test
+    void closingTheCheckDropsWhatWasStillOnItsWay() {
+        openAlpha();
+        var waiting = new ArrayDeque<Runnable>();
+        worker = waiting::add;
+        controller.check();
+        assertNull(open().check().findings());
+
+        controller.closeCheck();
+        waiting.forEach(Runnable::run);
+        drain();
+
+        assertNull(open().check());
+    }
+
+    @Test
+    void theCheckLooksAtTheModsWhateverWasListed() {
+        openAlpha();
+        controller.kind(ContentKind.RESOURCE_PACK);
+        drain();
+
+        controller.check();
+        drain();
+
+        assertEquals(ContentKind.MOD, open().kind());
+        assertEquals(List.of("broken"), checked());
+    }
+
+    @Test
+    void aSettingsFileCanBeOpenedFromTheCheck() throws IOException {
+        setting("one");
+        openAlpha();
+        controller.check();
+        drain();
+
+        controller.openSetting("config/a.json");
+        drain();
+
+        assertNull(open().check());
+        assertEquals("one", open().editor().text());
+    }
+
+    @Test
+    void searchingForWhatIsMissingLeavesTheCheck() {
+        openAlpha();
+        controller.check();
+        drain();
+
+        controller.searchFor("fabric-api");
+        drain();
+
+        assertNull(open().check());
+        assertTrue(open().searching());
+        assertTrue(server.requests.stream().anyMatch(request -> request.path().contains("query=fabric-api")));
     }
 }

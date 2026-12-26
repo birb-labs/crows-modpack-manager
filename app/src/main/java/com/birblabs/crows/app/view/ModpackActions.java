@@ -92,6 +92,14 @@ public interface ModpackActions extends OrganizeActions {
 
     void closeHistory();
 
+    /** Looks for what would keep the open instance from starting or running well. */
+    void check();
+
+    void closeCheck();
+
+    /** Searches for a mod the instance is missing. */
+    void searchFor(String modId);
+
     void selectPoint(String id);
 
     void compareWithNow(boolean now);

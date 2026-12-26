@@ -64,6 +64,8 @@ public final class ModpacksView extends VBox {
     private final Label tag = Ui.label("", "tag");
     private final Label loading = Ui.label("", "muted");
     private final Button history = new Button();
+    private final Button check = new Button();
+    private final CheckPane checkup;
     private final Button settings = new Button();
     private final ConfigPane config;
     private final Button undo = new Button();
@@ -138,6 +140,12 @@ public final class ModpacksView extends VBox {
         this.versions = new VersionDialog(actions);
         this.past = new HistoryPane(actions);
         this.config = new ConfigPane(actions);
+        this.checkup = new CheckPane(actions, id -> {
+            search.setText(id);
+            typing.stop();
+            searched = id;
+            actions.searchFor(id);
+        });
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
         this.creation = new NewInstanceDialog(actions);
@@ -177,6 +185,17 @@ public final class ModpacksView extends VBox {
         tag.setMinWidth(Region.USE_PREF_SIZE);
         tag.setWrapText(false);
         loading.setWrapText(false);
+        check.setId("modpacks-check");
+        check.getStyleClass().addAll("ghost", "icon-button");
+        check.setGraphic(Icon.PULSE.node(18));
+        check.setMinWidth(Region.USE_PREF_SIZE);
+        check.setOnAction(event -> {
+            if (state.open().check() == null) {
+                actions.check();
+            } else {
+                actions.closeCheck();
+            }
+        });
         history.setId("modpacks-history");
         history.getStyleClass().addAll("ghost", "icon-button");
         history.setGraphic(Icon.CLOCK.node(18));
@@ -228,7 +247,7 @@ public final class ModpacksView extends VBox {
         split.setFillHeight(true);
         page.setMinWidth(320);
         page.setPrefWidth(340);
-        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, history, settings, undo, updates), options, warning,
+        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, check, history, settings, undo, updates), options, warning,
                 content);
 
         VBox.setVgrow(home, Priority.ALWAYS);
@@ -300,13 +319,14 @@ public final class ModpacksView extends VBox {
                 ? List.of(choices, search, results.tools())
                 : List.of(choices, filter, installed.tools()));
         visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null && !managingTags && !editingFolder
-                && open.past() == null && open.editor() == null);
+                && open.past() == null && open.editor() == null && open.check() == null);
         body(open);
         show(instance);
         keepFocus(editingFolder ? folderDialog.field() : !open.blocked().isEmpty() ? blocked
                 : open.pending() != null ? install
                 : open.chooser() != null ? versions : open.past() != null ? history
                 : open.editor() != null ? settings
+                : open.check() != null ? check
                 : open.searching() ? search : filter);
     }
 
@@ -336,6 +356,9 @@ public final class ModpacksView extends VBox {
         name.setText(open.instance().name());
         tag.setText(version(open.instance()));
         loading.setText(busy ? messages.get("modpacks.loading") : "");
+        name(check, messages.get("check.button"));
+        // Closing stays possible while the check is still running.
+        check.setDisable(busy && open.check() == null);
         name(history, messages.get("history.button"));
         history.setDisable(busy);
         name(settings, messages.get("config.button"));
@@ -413,6 +436,11 @@ public final class ModpacksView extends VBox {
                     "error.config_changed".equals(state.messageKey())
                             || "error.config_deleted".equals(state.messageKey()));
             set(content, List.of(config));
+            return;
+        }
+        if (open.check() != null) {
+            checkup.update(messages, language.locale(), open, busy);
+            set(content, List.of(checkup));
             return;
         }
         if (editingFolder) {

@@ -1,6 +1,7 @@
 package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.modpack.Catalog;
+import com.birblabs.crows.modpack.Checkup;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.History;
@@ -49,7 +50,7 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
             Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
-            Chooser chooser, Shelf shelf, Past past, Editor editor, Searching search) {}
+            Chooser chooser, Shelf shelf, Past past, Editor editor, Searching search, Check check) {}
 
     /** What a search of the open instance asks for, and what there is to choose from. */
     public record Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions, boolean complete) {
@@ -67,6 +68,9 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
 
     /** The settings files of the open instance; selected and text are null until one is read. */
     public record Editor(List<String> files, String selected, String text) {}
+
+    /** What the check of the open instance found; findings are null until it answers. */
+    public record Check(List<Checkup.Finding> findings) {}
 
     /** Other is the same mod on the other site. */
     public record Page(Project project, Optional<ProjectRef> other) {}
