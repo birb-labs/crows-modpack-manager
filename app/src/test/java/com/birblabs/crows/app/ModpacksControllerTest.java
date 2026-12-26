@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.birblabs.crows.account.FakeServer;
 import com.birblabs.crows.app.view.ModpacksState;
@@ -16,6 +17,7 @@ import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.Planner;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -437,9 +439,22 @@ class ModpacksControllerTest {
     }
 
     @Test
-    void oneUnreadableInstanceDoesNotHideTheOthers() throws IOException {
+    void aBrokenIconKeyDoesNotHideTheInstances() throws IOException {
         instance("beta", "Beta");
         Files.writeString(dir.resolve("instances/beta/instance.cfg"), "[General]\nname=Beta\niconKey=a\\x0\n");
+
+        controller.refresh();
+        drain();
+
+        var listed = controller.state().instances();
+        assertEquals(List.of("Alpha", "Beta"), listed.stream().map(summary -> summary.instance().name()).toList());
+        assertEquals(Optional.empty(), listed.getLast().icon());
+    }
+
+    @Test
+    void anUnreadableModsFolderDoesNotHideTheInstances() throws IOException {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        instance("beta", "Beta");
         Files.setPosixFilePermissions(mods("beta"), Set.of());
         try {
             controller.refresh();
@@ -448,7 +463,6 @@ class ModpacksControllerTest {
             var listed = controller.state().instances();
             assertEquals(List.of("Alpha", "Beta"), listed.stream().map(summary -> summary.instance().name()).toList());
             assertEquals(1, listed.getFirst().mods());
-            assertEquals(Optional.empty(), listed.getLast().icon());
             assertEquals(-1, listed.getLast().mods());
         } finally {
             Files.setPosixFilePermissions(mods("beta"), PosixFilePermissions.fromString("rwxr-xr-x"));
