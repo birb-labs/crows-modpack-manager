@@ -177,6 +177,16 @@ final class VersionDialog extends VBox {
         }
         list.getItems().setAll(filtered(chooser.versions(), open.kind(), minecraft.getValue(),
                 loader.getValue().orElse(null)));
+        // Notes are on show from the start: the installed version's, or the newest one's.
+        var installed = ModPage.installedVersion(open, chooser.project());
+        list.getItems().stream()
+                .filter(version -> version.id().equals(installed))
+                .findFirst()
+                .or(() -> list.getItems().stream().findFirst())
+                .ifPresent(version -> {
+                    list.getSelectionModel().select(version);
+                    list.scrollTo(version);
+                });
     }
 
     private void changelog(ProjectVersion version) {

@@ -155,7 +155,7 @@ public final class ModpacksView extends VBox {
         VBox.setVgrow(split, Priority.ALWAYS);
         split.setFillHeight(true);
         page.setMinWidth(320);
-        page.setPrefWidth(380);
+        page.setPrefWidth(340);
         instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, undo, updates), options, warning,
                 content);
 

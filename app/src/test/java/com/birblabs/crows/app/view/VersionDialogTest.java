@@ -17,6 +17,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
@@ -69,6 +70,8 @@ class VersionDialogTest {
             root.layout();
             var list = (ListView<ProjectVersion>) FxToolkit.find(dialog, ListView.class, "chooser-versions");
             assertEquals(List.of("fits"), ids(list.getItems()));
+            assertEquals("notes of fits",
+                    FxToolkit.find(dialog, TextArea.class, "chooser-changelog").getText());
 
             FxToolkit.find(dialog, Button.class, "install-version-fits").fire();
             ((ComboBox<String>) FxToolkit.find(dialog, ComboBox.class, "chooser-minecraft")).setValue("");
