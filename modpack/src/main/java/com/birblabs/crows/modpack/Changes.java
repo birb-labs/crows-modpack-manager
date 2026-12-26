@@ -56,12 +56,18 @@ public final class Changes {
         try {
             Trees.delete(staging);
             Files.createDirectories(staging);
+            var folder = instance.folder(kind);
+            verify(folder, changes);
             var target = new LinkedHashMap<Path, Path>();
             for (var change : changes) {
-                plan(target, instance.folder(kind), change, staging);
+                plan(target, folder, change, staging);
             }
             refuseWhileRunning(instance);
-            exclusively(instance, slot -> swap(instance.gameDir(), target, label, slot, true));
+            exclusively(instance, slot -> {
+                // Downloads take a while, and Prism may have been busy in the meantime.
+                verify(folder, changes);
+                swap(instance.gameDir(), target, label, slot, true);
+            });
         } catch (IOException | UncheckedIOException e) {
             throw failure(e);
         } finally {
@@ -109,19 +115,84 @@ public final class Changes {
     }
 
     public void lock(Instance instance, ContentKind kind, Installed target, boolean locked) {
-        var record = target.record().orElseThrow();
-        record.setLocked(locked);
-        try {
+        exclusively(instance, slot -> {
+            var folder = instance.folder(kind);
+            unchanged(folder, target);
+            var record = target.recordFile().flatMap(ModRecord::read).orElseGet(() -> target.record().orElseThrow());
             var file = target.recordFile().isPresent()
                     ? target.recordFile().get()
-                    : freeRecord(instance.folder(kind).resolve(".index"), SafeName.check(record.slug()), Map.of());
+                    : freeRecord(folder.resolve(".index"), SafeName.check(record.slug()), Map.of());
+            var before = digest(file);
+            record.setLocked(locked);
             createParent(file);
             var temporary = Files.createTempFile(file.getParent(), "record", ".part");
             Files.writeString(temporary, record.toToml());
             AtomicFiles.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw failure(e);
+            if (before != null) {
+                acknowledge(instance.gameDir(), slot.resolve("last"), file, before, digest(file));
+            }
+        });
+    }
+
+    // A lock is the program's own edit, so undo must not take it for an outside change.
+    private static void acknowledge(Path gameDir, Path last, Path file, String before, String after)
+            throws IOException {
+        var journal = Journal.read(last);
+        if (journal.isEmpty()) {
+            return;
         }
+        var path = relative(gameDir, file);
+        new Journal(journal.get().label(), journal.get().entries().stream()
+                .map(entry -> entry.path().equals(path) && before.equals(entry.after())
+                        ? new Journal.Entry(path, entry.backup(), after)
+                        : entry)
+                .toList()).write(last);
+    }
+
+    // What the user acted on must still be what is on disk.
+    private static void verify(Path folder, List<Change> changes) throws IOException {
+        for (var change : changes) {
+            switch (change) {
+                case Change.Remove(var installed) -> unchanged(folder, installed);
+                case Change.Toggle(var installed, var enabled) -> unchanged(folder, installed);
+                case Change.Put(var item) -> {
+                    if (item.current().isPresent()) {
+                        unchanged(folder, item.current().get());
+                    } else if (holds(folder, item.project().id())) {
+                        throw new ModrinthException("changed_outside");
+                    }
+                }
+            }
+        }
+    }
+
+    private static void unchanged(Path folder, Installed listed) throws IOException {
+        var same = listed.recordFile().isPresent()
+                ? ModRecord.read(listed.recordFile().get()).map(ModRecord::toToml)
+                        .equals(listed.record().map(ModRecord::toToml))
+                : recordsFor(folder.resolve(".index"), listed.filename()).isEmpty();
+        if (!same || !Trees.exists(listed.file())) {
+            throw new ModrinthException("changed_outside");
+        }
+    }
+
+    private static boolean holds(Path folder, String projectId) throws IOException {
+        var index = folder.resolve(".index");
+        if (!Files.isDirectory(index)) {
+            return false;
+        }
+        try (var files = Files.list(index)) {
+            return files.filter(file -> file.getFileName().toString().endsWith(RECORD))
+                    .flatMap(file -> ModRecord.read(file).stream())
+                    .filter(record -> record.source() == ModRecord.Source.MODRINTH
+                            && record.projectId().equals(projectId))
+                    .anyMatch(record -> Files.exists(folder.resolve(record.filename()))
+                            || Files.exists(folder.resolve(record.filename() + Installed.DISABLED)));
+        }
+    }
+
+    private static String relative(Path gameDir, Path path) {
+        return gameDir.relativize(path).toString().replace('\\', '/');
     }
 
     // The target maps every path to touch to what it must hold, or null to remove it.
@@ -229,7 +300,7 @@ public final class Changes {
                 backup = Integer.toString(saved++);
                 Trees.copy(path, pending.resolve(backup));
             }
-            entries.add(new Journal.Entry(gameDir.relativize(path).toString().replace('\\', '/'), backup,
+            entries.add(new Journal.Entry(relative(gameDir, path), backup,
                     change.getValue() == null ? null : Trees.digest(change.getValue())));
         }
         new Journal(label, entries).write(pending);

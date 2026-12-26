@@ -33,7 +33,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public final class ModpacksController implements ModpackActions {
-    private record Content(List<Installed> installed, String undoable) {}
+    private record Content(List<Installed> installed, String undoable, String messageKey) {}
 
     private record Created(Instance instance, List<ModpacksState.Summary> summaries) {}
 
@@ -339,10 +339,7 @@ public final class ModpacksController implements ModpackActions {
         if (locked) {
             updates.remove(target.file());
         }
-        run(() -> {
-            changes.lock(edited, content, target, locked);
-            return content(edited, content);
-        }, this::loaded);
+        run(() -> editing(edited, content, () -> changes.lock(edited, content, target, locked)), this::loaded);
     }
 
     @Override
@@ -404,10 +401,67 @@ public final class ModpacksController implements ModpackActions {
     private void change(List<Change> list, String label) {
         var edited = instance;
         var content = kind;
-        run(() -> {
-            changes.apply(edited, content, list, label);
-            return content(edited, content);
-        }, this::loaded);
+        run(() -> editing(edited, content, () -> changes.apply(edited, content, list, label)), this::loaded);
+    }
+
+    // A mod that changed outside means the list on screen is stale: it is read again and the reason shown.
+    private Content editing(Instance target, ContentKind content, Runnable edit) {
+        try {
+            edit.run();
+        } catch (ModrinthException e) {
+            if (!e.code().equals("changed_outside")) {
+                throw e;
+            }
+            var found = content(target, content);
+            return new Content(found.installed(), found.undoable(), "error." + e.code());
+        }
+        return content(target, content);
+    }
+
+    /** Reads again what Prism may have changed, without holding the screen. */
+    public void sync() {
+        if (pending > 0 || draft != null || plan != null) {
+            return;
+        }
+        var target = instance;
+        var content = kind;
+        var token = generation;
+        var listed = installed;
+        var known = summaries;
+        background.execute(() -> {
+            try {
+                if (target == null) {
+                    var found = summaries();
+                    ui.accept(() -> {
+                        if (token == generation && pending == 0 && summaries == known && !found.equals(known)) {
+                            summaries = found;
+                            onChange.run();
+                        }
+                    });
+                } else {
+                    var found = content(target, content);
+                    ui.accept(() -> {
+                        if (token == generation && pending == 0 && installed == listed
+                                && !fingerprint(found.installed()).equals(fingerprint(listed))) {
+                            loaded(found);
+                            onChange.run();
+                        }
+                    });
+                }
+            } catch (RuntimeException e) {
+                e.printStackTrace();
+            }
+        });
+    }
+
+    // Records worked out from the sum are not on disk, so they do not count as a difference.
+    private static List<String> fingerprint(List<Installed> list) {
+        return list.stream()
+                .map(item -> item.file() + "\n" + (item.recordFile().isPresent()
+                        ? item.record().map(ModRecord::toToml).orElse("")
+                        : ""))
+                .sorted()
+                .toList();
     }
 
     private void leave() {
@@ -431,10 +485,13 @@ public final class ModpacksController implements ModpackActions {
 
     private Content content(Instance target, ContentKind content) {
         recover(target);
-        return new Content(Library.list(target, content), changes.undoable(target).orElse(null));
+        return new Content(Library.list(target, content), changes.undoable(target).orElse(null), null);
     }
 
     private void loaded(Content content) {
+        if (content.messageKey() != null) {
+            messageKey = content.messageKey();
+        }
         installed = content.installed();
         undoable = content.undoable();
         var files = installed.stream().map(Installed::file).collect(Collectors.toSet());

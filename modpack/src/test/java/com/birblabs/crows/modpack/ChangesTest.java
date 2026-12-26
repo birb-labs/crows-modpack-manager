@@ -403,4 +403,54 @@ class ChangesTest {
         assertEquals("b", snapshot().get("mods/b.jar"));
         assertTrue(hasCopies("a"), "the copy of the file that was not restored is kept");
     }
+
+    // What Prism leaves after updating a mod that is still listed here with its old file.
+    private Installed updatedOutside() throws IOException {
+        file("mods/a-1.jar", "one");
+        record("a", "a-1.jar", "modrinth");
+        var listed = installed("a");
+        Files.delete(mods().resolve("a-1.jar"));
+        file("mods/a-2.jar", "two");
+        record("a", "a-2.jar", "modrinth");
+        return listed;
+    }
+
+    @Test
+    void refusesToActOnAModThatChangedOutside() throws IOException {
+        var listed = updatedOutside();
+        var before = snapshot();
+
+        assertEquals("changed_outside",
+                code(() -> apply(put(InstallPlan.Action.REPLACE, "a", "a-3.jar", listed))));
+        assertEquals("changed_outside", code(() -> apply(new Change.Remove(listed))));
+        assertEquals("changed_outside", code(() -> apply(new Change.Toggle(listed, false))));
+        assertEquals("changed_outside", code(() -> changes.lock(instance, ContentKind.MOD, listed, true)));
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void refusesToInstallWhatWasInstalledMeanwhile() throws IOException {
+        var install = put(InstallPlan.Action.INSTALL, "a", "a-2.jar", null);
+        file("mods/a-1.jar", "one");
+        record("a", "a-1.jar", "modrinth");
+        var before = snapshot();
+
+        assertEquals("changed_outside", code(() -> apply(install)));
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void lockingAfterAChangeStillAllowsUndo() throws IOException {
+        file("mods/a-1.jar", "old");
+        record("a", "a-1.jar", "modrinth");
+        var before = snapshot();
+        apply(put(InstallPlan.Action.REPLACE, "a", "a-2.jar", installed("a")));
+
+        changes.lock(instance, ContentKind.MOD, installed("a"), true);
+        changes.undo(instance);
+
+        assertEquals(before, snapshot());
+    }
 }

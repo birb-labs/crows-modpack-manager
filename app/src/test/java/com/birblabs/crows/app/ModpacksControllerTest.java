@@ -394,4 +394,42 @@ class ModpacksControllerTest {
         assertEquals(1, controller.state().instances().getFirst().mods());
         assertTrue(Files.exists(mods("alpha").resolve("a-1.jar")));
     }
+
+    @Test
+    void readsTheListAgainWhenPrismChangedTheModMeanwhile() throws IOException {
+        openAlpha();
+        var listed = installed("A");
+        Files.delete(mods("alpha").resolve("a-1.jar"));
+        mod("alpha", "a", "a-2.jar");
+
+        controller.remove(listed);
+        drain();
+
+        assertEquals("error.changed_outside", controller.state().messageKey());
+        assertEquals("a-2.jar", installed("A").filename());
+    }
+
+    @Test
+    void showsWhatPrismDidWhenTheWindowComesBack() throws IOException {
+        openAlpha();
+        mod("alpha", "z", "z.jar");
+
+        controller.sync();
+
+        assertFalse(controller.state().busy(), "reading in the background must not block the screen");
+        drain();
+        assertEquals(List.of("A", "Z"), titles());
+    }
+
+    @Test
+    void showsAnInstanceMadeInPrismWhenTheWindowComesBack() throws IOException {
+        controller.refresh();
+        drain();
+        instance("beta", "Beta");
+
+        controller.sync();
+        drain();
+
+        assertEquals(2, controller.state().instances().size());
+    }
 }

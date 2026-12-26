@@ -119,6 +119,11 @@ public final class CrowsApp extends Application implements ViewActions {
         stage.setMinHeight(600);
         stage.setScene(scene);
         stage.show();
+        stage.focusedProperty().addListener((observable, before, focused) -> {
+            if (focused && tab == Tab.MODPACKS) {
+                modpacks.sync();
+            }
+        });
 
         System.out.println(Protocol.READY);
         System.out.flush();
