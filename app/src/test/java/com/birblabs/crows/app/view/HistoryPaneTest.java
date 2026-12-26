@@ -164,6 +164,22 @@ class HistoryPaneTest {
     }
 
     @Test
+    void theKeyboardStaysInTheHistoryWhenThePreviewOpens() {
+        var views = new Views();
+        FxToolkit.run(() -> {
+            var pane = shown(views, past(null));
+            layOut(pane);
+            FxToolkit.find(pane, Button.class, "history-restore").requestFocus();
+            var plan = new Restore.Plan(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                    List.of("Lost"), Optional.empty(), List.of());
+
+            pane.update(MESSAGES, java.util.Locale.ENGLISH, "A", past(plan), false);
+
+            assertEquals("history-cancel", pane.getScene().getFocusOwner().getId());
+        });
+    }
+
+    @Test
     void saysWhenASiteDidNotAnswer() {
         var views = new Views();
         FxToolkit.run(() -> {

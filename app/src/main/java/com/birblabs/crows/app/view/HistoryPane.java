@@ -199,6 +199,8 @@ final class HistoryPane extends VBox {
         var confirm = Ui.button("history-confirm", messages.get("history.confirm"), "primary",
                 busy || plan.steps().isEmpty(), actions::confirm);
         detail.getChildren().add(new HBox(10, Ui.spacer(), cancel, confirm));
+        // The button that asked for the preview is gone, and the focus would jump out of the history.
+        cancel.requestFocus();
     }
 
     private void section(String key, List<String> lines) {
