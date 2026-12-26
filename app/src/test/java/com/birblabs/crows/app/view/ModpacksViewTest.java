@@ -71,10 +71,22 @@ class ModpacksViewTest {
     }
 
     @Test
+    void aMissingSiteSaysWhy() {
+        assertEquals(messages.get("modpacks.missing.curseforge"),
+                SearchPane.notice(messages, "curseforge", "unauthorized"));
+        assertEquals(messages.get("error.curseforge_unavailable"),
+                SearchPane.notice(messages, "curseforge", "curseforge_unavailable"));
+        assertEquals("CurseForge did not answer. " + messages.get("error.rate_limited"),
+                SearchPane.notice(messages, "curseforge", "rate_limited"));
+        assertEquals("Modrinth did not answer. " + messages.get("error.offline"),
+                SearchPane.notice(messages, "modrinth", "offline"));
+    }
+
+    @Test
     void theNewScreensHaveTextsInEveryLanguage() {
         for (var language : Language.values()) {
             var texts = Messages.load(language);
-            for (var key : List.of("modpacks.missing.curseforge", "modpacks.missing.modrinth",
+            for (var key : List.of("modpacks.missing.curseforge", "modpacks.no_answer",
                     "modpacks.installed_from", "modpacks.elsewhere", "modpacks.open_curseforge",
                     "modpacks.blocked.title", "modpacks.blocked.hint", "modpacks.blocked.waiting",
                     "modpacks.blocked.found", "modpacks.blocked.open", "modpacks.blocked.choose", "settings.provider",

@@ -64,8 +64,8 @@ final class SearchPane extends HBox {
         installed = installed(open);
         viewing = open.page() == null ? null : open.page().project().ref();
         narrow = page != null;
-        missing.getChildren().setAll(open.missing().stream()
-                .map(site -> Ui.notice(messages.get("modpacks.missing." + site), "error"))
+        missing.getChildren().setAll(open.missing().entrySet().stream()
+                .map(site -> Ui.notice(notice(messages, site.getKey(), site.getValue()), "error"))
                 .toList());
         missing.setVisible(!open.missing().isEmpty());
         missing.setManaged(!open.missing().isEmpty());
@@ -89,6 +89,16 @@ final class SearchPane extends HBox {
         if (!getChildren().equals(columns)) {
             getChildren().setAll(columns);
         }
+    }
+
+    static String notice(Messages messages, String site, String code) {
+        var source = site.equals("curseforge") ? ModRecord.Source.CURSEFORGE : ModRecord.Source.MODRINTH;
+        if (source == ModRecord.Source.CURSEFORGE && code.equals("unauthorized")) {
+            return messages.get("modpacks.missing.curseforge");
+        }
+        return code.equals("curseforge_unavailable")
+                ? messages.get("error." + code)
+                : messages.get("modpacks.no_answer", Badges.name(source)) + " " + messages.get("error." + code);
     }
 
     static List<ModRecord.Source> badges(Discovery.Listing entry) {

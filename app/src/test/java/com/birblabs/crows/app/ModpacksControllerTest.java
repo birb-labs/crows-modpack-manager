@@ -594,7 +594,7 @@ class ModpacksControllerTest {
 
         assertEquals(List.of("b", "c"), found());
         assertEquals(Optional.of(onCurseForge(5)), open().results().getFirst().other());
-        assertEquals(List.of(), open().missing());
+        assertEquals(Map.of(), open().missing());
         assertFalse(open().further());
 
         server.json("/api/curseforge/search", 503, "{}");
@@ -602,7 +602,7 @@ class ModpacksControllerTest {
         drain();
 
         assertEquals(List.of("b"), found());
-        assertEquals(List.of("curseforge"), open().missing());
+        assertEquals(Map.of("curseforge", "curseforge_unavailable"), open().missing());
         assertNull(controller.state().messageKey());
     }
 
@@ -686,6 +686,46 @@ class ModpacksControllerTest {
 
         assertEquals(onCurseForge(5), open().page().project().ref());
         assertEquals(Optional.of(onModrinth("b")), open().page().other());
+    }
+
+    @Test
+    void choosingAVersionOnTheOtherSideReplacesTheInstalledMod() throws IOException {
+        Files.writeString(mods("alpha").resolve("c.jar"), "c");
+        Files.writeString(mods("alpha").resolve(".index/c.pw.toml"),
+                "filename = 'c.jar'\nname = 'C'\n[update.curseforge]\nproject-id = 5\nfile-id = 7\n");
+        openAlpha();
+        catalogue("b");
+        modrinthPage("b", version("b", "b-1", "2026-01-01T00:00:00Z"));
+        forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
+        server.json("/version_files", 200, "{}");
+        server.json("POST", "/api/curseforge/files", 200, "{\"data\":[" + forgeFile(7, 5, "ab", 1, null) + "]}");
+        controller.view(onModrinth("b"), Optional.of(onCurseForge(5)));
+        drain();
+        controller.viewOther();
+        drain();
+
+        controller.install(onModrinth("b"), null);
+        drain();
+
+        assertNull(controller.state().messageKey());
+        var item = open().pending().items().getFirst();
+        assertEquals(com.birblabs.crows.modpack.InstallPlan.Action.REPLACE, item.action());
+        assertEquals("c.jar", item.current().orElseThrow().filename());
+    }
+
+    @Test
+    void opensTheOtherSideWhenTheFirstOneFails() {
+        preferred = ModRecord.Source.CURSEFORGE;
+        openAlpha();
+        modrinthPage("b", version("b", "b-1", "2026-01-01T00:00:00Z"));
+        server.json("/api/curseforge/mods/5/files", 503, "{}");
+
+        controller.view(onModrinth("b"), Optional.of(onCurseForge(5)));
+        drain();
+
+        assertEquals(onModrinth("b"), open().page().project().ref());
+        assertEquals(Optional.of(onCurseForge(5)), open().page().other());
+        assertNull(controller.state().messageKey());
     }
 
     @Test

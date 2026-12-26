@@ -102,7 +102,7 @@ public final class ModpacksController implements ModpackActions {
     public ModpacksState state() {
         var open = instance == null ? null : new ModpacksState.Open(instance, kind, searching, filter, installed,
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
-                found != null && found.further(), found == null ? List.of() : found.failures(), page, plan, warnings,
+                found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked);
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey);
     }
@@ -254,16 +254,7 @@ public final class ModpacksController implements ModpackActions {
         var request = ++pageRequest;
         var target = instance;
         var content = kind;
-        run(() -> {
-            var versions = versions(target, content, first);
-            if (versions.isEmpty() && second.isPresent()) {
-                var others = versions(target, content, second.get());
-                if (!others.isEmpty()) {
-                    return page(second.get(), others, Optional.of(first));
-                }
-            }
-            return page(first, versions, second);
-        }, shown -> {
+        run(() -> usablePage(target, content, first, second), shown -> {
             if (request == pageRequest) {
                 page = shown;
                 if (other.isEmpty()) {
@@ -288,6 +279,35 @@ public final class ModpacksController implements ModpackActions {
                 page = shown;
             }
         });
+    }
+
+    // The other side stands in when this one has nothing for the instance or cannot be reached.
+    private ModpacksState.Page usablePage(Instance target, ContentKind content, ProjectRef first,
+            Optional<ProjectRef> second) {
+        ModpacksState.Page shown;
+        try {
+            shown = page(first, versions(target, content, first), second);
+        } catch (ModrinthException e) {
+            if (second.isEmpty()) {
+                throw e;
+            }
+            try {
+                return page(second.get(), versions(target, content, second.get()), Optional.of(first));
+            } catch (ModrinthException again) {
+                throw e;
+            }
+        }
+        if (shown.versions().isEmpty() && second.isPresent()) {
+            try {
+                var others = versions(target, content, second.get());
+                if (!others.isEmpty()) {
+                    return page(second.get(), others, Optional.of(first));
+                }
+            } catch (ModrinthException e) {
+                return shown;
+            }
+        }
+        return shown;
     }
 
     private boolean installed(ProjectRef project) {
@@ -362,7 +382,8 @@ public final class ModpacksController implements ModpackActions {
         var target = instance;
         var content = kind;
         var present = installed;
-        run(() -> planner.install(target, content, project, Optional.ofNullable(versionId), present),
+        var twin = page != null && page.project().ref().equals(project) ? page.other() : Optional.<ProjectRef>empty();
+        run(() -> planner.install(target, content, project, Optional.ofNullable(versionId), present, twin),
                 planned -> plan = planned);
     }
 

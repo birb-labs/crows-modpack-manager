@@ -28,7 +28,7 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
      */
     public record Open(Instance instance, ContentKind kind, boolean searching, String filter,
             List<Installed> installed, Map<Path, InstallPlan.Item> updates, List<Discovery.Listing> results,
-            boolean further, List<String> missing, Page page, InstallPlan pending, List<String> warnings,
+            boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked) {}
 
     /** Other is the same mod on the other site; changelogs holds those fetched one version at a time. */

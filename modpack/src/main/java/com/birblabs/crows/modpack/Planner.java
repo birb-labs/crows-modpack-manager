@@ -43,7 +43,7 @@ public final class Planner {
     }
 
     public InstallPlan install(Instance instance, ContentKind kind, ProjectRef project, Optional<String> versionId,
-            List<Installed> installed) {
+            List<Installed> installed, Optional<ProjectRef> twin) {
         requireLoader(instance, kind);
         var catalog = catalogs.get(project.source());
         var projects = new Projects();
@@ -54,7 +54,7 @@ public final class Planner {
             return new InstallPlan(List.of(), List.of(), List.of(), List.of(title), List.of(), List.of());
         }
         var present = new Present(installed);
-        var current = present.find(project);
+        var current = present.find(project).or(() -> twin.flatMap(present::find));
         if (current.isEmpty() && present.recordsElsewhere(project.source())) {
             current = projects.get(project).flatMap(found -> present.alike(found, true));
         }

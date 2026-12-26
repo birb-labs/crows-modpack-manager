@@ -106,7 +106,7 @@ class PlannerTest {
     }
 
     private InstallPlan install(String project) {
-        return planner.install(instance(), ContentKind.MOD, onModrinth(project), Optional.empty(), library());
+        return planner.install(instance(), ContentKind.MOD, onModrinth(project), Optional.empty(), library(), Optional.empty());
     }
 
     @Test
@@ -152,7 +152,8 @@ class PlannerTest {
         var vanilla = new Instance(dir, "A", "default", "1.20.1", Optional.empty(), "");
 
         var refused = assertThrows(ModrinthException.class,
-                () -> planner.install(vanilla, ContentKind.MOD, onModrinth("a"), Optional.empty(), List.of()));
+                () -> planner.install(vanilla, ContentKind.MOD, onModrinth("a"), Optional.empty(), List.of(),
+                        Optional.empty()));
         var updates = assertThrows(ModrinthException.class,
                 () -> planner.updates(vanilla, ContentKind.MOD, List.of()));
 
@@ -203,7 +204,7 @@ class PlannerTest {
         server.json("/version/a1", 200, version("a1", "a", "release", "2025-01-01T00:00:00Z"));
         catalogue("a");
 
-        var plan = planner.install(instance(), ContentKind.MOD, onModrinth("a"), Optional.of("a1"), library());
+        var plan = planner.install(instance(), ContentKind.MOD, onModrinth("a"), Optional.of("a1"), library(), Optional.empty());
 
         assertEquals(List.of("REPLACE a a1"), summary(plan.items()));
         assertEquals("a.jar", plan.items().getFirst().current().orElseThrow().filename());
@@ -456,7 +457,7 @@ class PlannerTest {
 
     private InstallPlan installFromCurseForge(int mod, int file) {
         return planner.install(instance(), ContentKind.MOD, onCurseForge(Integer.toString(mod)),
-                Optional.of(Integer.toString(file)), library());
+                Optional.of(Integer.toString(file)), library(), Optional.empty());
     }
 
     private void blockedOnCurseForge() {
@@ -532,6 +533,22 @@ class PlannerTest {
 
         assertEquals(List.of("REPLACE 200 2"), summary(plan.items()));
         assertEquals("lib.jar", plan.items().getFirst().current().orElseThrow().filename());
+    }
+
+    @Test
+    void replacesTheTwinThePageKnowsThoughNamesAndFilesDiffer() throws IOException {
+        fromCurseForge("just-enough-items-jei", true);
+        server.json("/version_files", 200, "{}");
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z"));
+        catalogue("a");
+
+        var plan = planner.install(instance(), ContentKind.MOD, onModrinth("a"), Optional.empty(), library(),
+                Optional.of(onCurseForge("1")));
+
+        assertEquals(List.of("REPLACE a a1"), summary(plan.items()));
+        assertEquals("just-enough-items-jei-curse.jar",
+                plan.items().getFirst().current().orElseThrow().filename());
+        assertEquals(List.of(), plan.duplicates());
     }
 
     @Test

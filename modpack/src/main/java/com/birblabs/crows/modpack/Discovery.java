@@ -1,10 +1,13 @@
 package com.birblabs.crows.modpack;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -22,7 +25,7 @@ public final class Discovery {
     }
 
     public record Results(List<Listing> entries, int modrinthOffset, int curseforgeOffset,
-            boolean modrinthMore, boolean curseforgeMore, List<String> failures) {
+            boolean modrinthMore, boolean curseforgeMore, Map<String, String> failures) {
         public boolean further() {
             return modrinthMore || curseforgeMore;
         }
@@ -49,7 +52,7 @@ public final class Discovery {
     }
 
     public Results search(SearchQuery query) {
-        var nothing = new Results(List.of(), query.offset(), query.offset(), true, true, List.of());
+        var nothing = new Results(List.of(), query.offset(), query.offset(), true, true, Map.of());
         var outcome = page(query, nothing);
         if (outcome.results().failures().size() == 2) {
             throw outcome.failure();
@@ -103,14 +106,14 @@ public final class Discovery {
         if (fromModrinth.answered()) {
             fresh = paired(fresh, shown.entries(), query.kind(), modrinthFirst);
         }
-        var failures = new ArrayList<String>();
+        var failures = new LinkedHashMap<String, String>();
         note(failures, "modrinth", fromModrinth, shown);
         note(failures, "curseforge", fromCurseForge, shown);
         var results = new Results(append(shown.entries(), fresh),
                 offset(shown.modrinthOffset(), fromModrinth), offset(shown.curseforgeOffset(), fromCurseForge),
                 further(shown.modrinthMore(), shown.entries(), fromModrinth),
                 further(shown.curseforgeMore(), shown.entries(), fromCurseForge),
-                List.copyOf(failures));
+                Collections.unmodifiableMap(failures));
         var failure = (modrinthFirst ? fromModrinth : fromCurseForge).failure().orElse(null);
         return new Outcome(results, failure);
     }
@@ -139,9 +142,10 @@ public final class Discovery {
         return page.failure().isEmpty() ? page.projects().size() >= PAGE : !shown.isEmpty();
     }
 
-    private static void note(List<String> failures, String site, Page page, Results shown) {
-        if (page.asked() ? page.failure().isPresent() : shown.failures().contains(site)) {
-            failures.add(site);
+    private static void note(Map<String, String> failures, String site, Page page, Results shown) {
+        var code = page.asked() ? page.failure().map(ModrinthException::code).orElse(null) : shown.failures().get(site);
+        if (code != null) {
+            failures.put(site, code);
         }
     }
 

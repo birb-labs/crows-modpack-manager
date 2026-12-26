@@ -74,7 +74,7 @@ class DiscoveryTest {
         assertEquals(Optional.of(onCurseForge("shared").ref()), listing(results, "shared").other());
         assertEquals(Optional.empty(), listing(results, "alpha").other());
         assertFalse(results.further());
-        assertEquals(List.of(), results.failures());
+        assertEquals(Map.of(), results.failures());
 
         preferred = CURSEFORGE;
         results = discovery.search(QUERY);
@@ -135,7 +135,7 @@ class DiscoveryTest {
         var results = discovery.search(QUERY);
 
         assertEquals(List.of("alpha"), names(results));
-        assertEquals(List.of("curseforge"), results.failures());
+        assertEquals(Map.of("curseforge", "unauthorized"), results.failures());
         assertFalse(results.further());
         assertEquals(List.of(), modrinth.slugCalls);
 
@@ -158,10 +158,10 @@ class DiscoveryTest {
         curseforge.page(20, onCurseForge("next"));
         var again = discovery.more(QUERY, failed);
 
-        assertEquals(List.of("curseforge"), failed.failures());
+        assertEquals(Map.of("curseforge", "rate_limited"), failed.failures());
         assertTrue(failed.further());
         assertEquals(names(first), names(failed));
-        assertEquals(List.of(), again.failures());
+        assertEquals(Map.of(), again.failures());
         assertEquals("next", names(again).getLast());
     }
 
