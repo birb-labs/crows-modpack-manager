@@ -128,6 +128,21 @@ class HistoryPaneTest {
     }
 
     @Test
+    void everyVersionTakesOnlyTheRoomOfItsTwoLines() {
+        var views = new Views();
+        FxToolkit.run(() -> {
+            var pane = shown(views, past(null));
+            new javafx.scene.Scene(pane, 900, 600);
+            pane.applyCss();
+            pane.layout();
+
+            var row = FxToolkit.find(pane, Button.class, "point-two");
+
+            assertTrue(row.getHeight() > 20 && row.getHeight() < 90, "height " + row.getHeight());
+        });
+    }
+
+    @Test
     void writesTheChangelogAsMarkdown() {
         assertEquals("""
                 ## Alpha: Before

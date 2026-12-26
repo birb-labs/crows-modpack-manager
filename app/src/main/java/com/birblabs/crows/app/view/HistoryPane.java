@@ -101,7 +101,11 @@ final class HistoryPane extends VBox {
     }
 
     private Node row(History.Point point) {
-        var text = new VBox(Ui.label(title(point)), Ui.label(date(point), "muted", "small"));
+        // Labels that wrap inside a button claim the height of one word per line.
+        var when = new Label(date(point));
+        when.getStyleClass().addAll("muted", "small");
+        var text = new VBox(new Label(title(point)), when);
+        text.setMinWidth(0);
         var row = new Button();
         row.setId("point-" + point.id());
         row.setAccessibleText(title(point) + ", " + date(point));
