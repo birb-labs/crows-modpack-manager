@@ -31,6 +31,7 @@ public final class FakeServer implements AutoCloseable {
 
     public final List<Request> requests = new CopyOnWriteArrayList<>();
     private final Map<String, Reply> replies = new ConcurrentHashMap<>();
+    private final Map<String, Integer> limits = new ConcurrentHashMap<>();
     private final HttpServer server;
 
     public FakeServer() {
@@ -49,6 +50,13 @@ public final class FakeServer implements AutoCloseable {
                     exchange.getRequestHeaders().getFirst("Content-Type"),
                     exchange.getRequestBody().readAllBytes(),
                     exchange.getRequestHeaders().getFirst("User-Agent")));
+            var wait = limits.remove(target.getRawPath());
+            if (wait != null) {
+                exchange.getResponseHeaders().add("X-Ratelimit-Reset", Integer.toString(wait));
+                exchange.sendResponseHeaders(429, -1);
+                exchange.close();
+                return;
+            }
             var reply = replies.getOrDefault(exchange.getRequestMethod() + " " + path,
                     replies.getOrDefault(path,
                             replies.getOrDefault(target.getRawPath(), new Reply(204, "text/plain", new byte[0]))));
@@ -74,6 +82,11 @@ public final class FakeServer implements AutoCloseable {
 
     public void reply(String path, int status, String contentType, byte[] body) {
         replies.put(path, new Reply(status, contentType, body));
+    }
+
+    /** The next request to the path is refused for asking too often. */
+    public void limit(String path, int seconds) {
+        limits.put(path, seconds);
     }
 
     public Request last() {

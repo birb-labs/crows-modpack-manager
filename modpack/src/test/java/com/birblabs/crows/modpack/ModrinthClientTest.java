@@ -155,6 +155,27 @@ class ModrinthClientTest {
     }
 
     @Test
+    void waitsOutTheRateLimitAndAsksAgain() {
+        server.json("/version/a", 200, """
+                {"id":"a","project_id":"p","name":"A","version_number":"1","version_type":"release",
+                 "date_published":"2026-01-01T00:00:00Z",
+                 "files":[{"url":"https://example.com/a.jar","filename":"a.jar","primary":true,"size":1,
+                           "hashes":{"sha512":"ab"}}]}""");
+        server.limit("/version/a", 0);
+
+        assertEquals("a", client.version("a").id());
+        assertEquals(2, server.requests.size());
+    }
+
+    @Test
+    void doesNotSitThroughALongRateLimit() {
+        server.limit("/version/a", 3600);
+
+        assertEquals("rate_limited", assertThrows(ModrinthException.class, () -> client.version("a")).code());
+        assertEquals(1, server.requests.size());
+    }
+
+    @Test
     void reportsTooManyRequests() {
         server.json("/version/a", 429, "no");
 

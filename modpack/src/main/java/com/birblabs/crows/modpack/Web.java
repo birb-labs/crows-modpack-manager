@@ -37,7 +37,7 @@ final class Web {
     }
 
     <T> T json(HttpRequest request, Type type, IntFunction<ModrinthException> refusal) {
-        var response = await(request, HttpResponse.BodyHandlers.ofByteArray(), CALL);
+        var response = patiently(request);
         if (response.statusCode() / 100 != 2) {
             throw refusal.apply(response.statusCode());
         }
@@ -50,6 +50,25 @@ final class Web {
         } catch (JsonParseException e) {
             throw new ModrinthException("server_error", e);
         }
+    }
+
+    // A big pack asks more often than a site allows in a minute, so a short wait it announces is sat out.
+    private HttpResponse<byte[]> patiently(HttpRequest request) {
+        var response = await(request, HttpResponse.BodyHandlers.ofByteArray(), CALL);
+        for (var attempt = 0; attempt < 3 && response.statusCode() == 429; attempt++) {
+            var seconds = response.headers().firstValueAsLong("X-Ratelimit-Reset").orElse(-1);
+            if (seconds < 0 || seconds > 60) {
+                break;
+            }
+            try {
+                Thread.sleep(Duration.ofSeconds(seconds).plusMillis(500));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ModrinthException("offline", e);
+            }
+            response = await(request, HttpResponse.BodyHandlers.ofByteArray(), CALL);
+        }
+        return response;
     }
 
     static ModrinthException refused(int status) {
