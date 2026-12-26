@@ -81,6 +81,13 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
 - **Actualizaciones:** **Buscar actualizaciones** y luego **Actualizar**. Los mods bloqueados quedan
   fuera, aquí y en Prism.
 - **Deshacer:** revierte el último cambio.
+- **Historial:** cada instancia guarda sus versiones, registradas antes y después de cada cambio,
+  incluidos los hechos fuera del programa. Vea qué cambió cada una, ponga nombre a una versión, copie
+  el changelog y vuelva a cualquier punto, con una vista previa de lo que se instalará, eliminará o
+  reemplazará. Entran los mods, texturas y shaders, la carpeta `config`, `options.txt`,
+  `servers.dat` y las carpetas de la lista; los mundos quedan fuera. Solo se guardan completos los
+  archivos que ningún sitio tiene, de hasta 64 MB; lo que no pueda volver se queda como está. El
+  historial está en `crows-history`, dentro de la instancia.
 - **Organización:** **Agrupar por** separa la lista por carpeta, creador, categoría del sitio,
   etiqueta o nombre (un mod y sus complementos). Las carpetas admiten subcarpetas y arrastrar y
   soltar, y son de cada instancia; solo organizan la lista, ningún archivo cambia de lugar. Un grupo

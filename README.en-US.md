@@ -79,6 +79,12 @@ do here shows up there, and the other way around. The program's own instance is 
 - **Updates:** **Check for updates**, then **Update**. Locked mods are left out, both here and in
   Prism.
 - **Undo:** reverts the last change.
+- **History:** each instance keeps its versions, recorded before and after every change, including
+  those made outside the program. See what each one changed, name a version, copy the changelog and
+  go back to any point, with a preview of what will be installed, removed or replaced. It covers mods,
+  resource packs and shaders, the `config` folder, `options.txt`, `servers.dat` and the list folders;
+  worlds are left out. Only files that no site has, up to 64 MB, are kept whole; what cannot be
+  brought back stays as it is. The history lives in `crows-history`, inside the instance.
 - **Organization:** **Group by** splits the list by folder, creator, site category, tag or name (a mod
   and its addons). Folders take subfolders and drag and drop, and belong to one instance; they only
   organize the list, no file moves. A whole group can be turned on or off at once.

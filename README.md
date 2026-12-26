@@ -82,6 +82,13 @@ lista.
 - **Atualizações:** **Verificar atualizações** e depois **Atualizar**. Mods travados ficam de fora, no
   programa e no Prism.
 - **Desfazer:** reverte a última alteração.
+- **Histórico:** cada instância guarda as suas versões, registradas antes e depois de cada alteração,
+  inclusive as feitas fora do programa. Veja o que mudou em cada uma, dê nome a uma versão, copie o
+  changelog e volte a qualquer ponto, com uma prévia do que será instalado, removido ou substituído.
+  Entram os mods, texturas e shaders, a pasta `config`, `options.txt`, `servers.dat` e as pastas da
+  lista; mundos ficam de fora. Só são guardados por inteiro os arquivos que nenhum site tem, de até
+  64 MB; o que não puder voltar fica como está. O histórico fica em `crows-history`, dentro da
+  instância.
 - **Organização:** **Agrupar por** separa a lista por pasta, criador, categoria do site, tag ou nome
   (um mod e os seus complementos). As pastas aceitam subpastas, arrastar e soltar, e valem por
   instância; elas só organizam a lista, nenhum arquivo muda de lugar. O grupo inteiro pode ser ligado

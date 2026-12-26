@@ -1,0 +1,4 @@
+Historial de cada instancia: vea qué cambió y vuelva a cualquier versión
+Ponga nombre a las versiones y copie el changelog de cada una
+Los cambios hechos fuera del programa también se registran
+Antes de volver, una vista previa muestra qué cambia y qué no se puede recuperar

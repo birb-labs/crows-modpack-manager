@@ -1,0 +1,4 @@
+A history for each instance: see what changed and go back to any version
+Name versions and copy the changelog of each one
+Changes made outside the program are recorded too
+Before going back, a preview shows what changes and what cannot be brought back

@@ -1,0 +1,4 @@
+Histórico de cada instância: veja o que mudou e volte a qualquer versão
+Dê nome às versões e copie o changelog de cada uma
+Alterações feitas fora do programa também são registradas
+Antes de voltar, uma prévia mostra o que muda e o que não pode ser recuperado
