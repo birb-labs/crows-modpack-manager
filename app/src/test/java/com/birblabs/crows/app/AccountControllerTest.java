@@ -1,5 +1,6 @@
 package com.birblabs.crows.app;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -568,5 +569,17 @@ class AccountControllerTest {
 
         assertFalse(controller.state().busy());
         assertEquals("error.server_error", controller.state().messageKey());
+    }
+
+    @Test
+    void the_own_photo_is_there_from_the_start() {
+        store.save(new AccountStore.Stored("token", ACCOUNT));
+        server.json("/api/me", 200, FakeServer.ACCOUNT.replace("\"avatarVersion\":null", "\"avatarVersion\":3"));
+        server.reply("/api/users/u1/avatar", 200, "image/png", new byte[] {1, 2, 3});
+
+        controller.start();
+        drain();
+
+        assertArrayEquals(new byte[] {1, 2, 3}, controller.state().photos().get("u1"));
     }
 }

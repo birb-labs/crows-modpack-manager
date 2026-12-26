@@ -14,10 +14,12 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 final class Ui {
     private Ui() {
@@ -53,6 +55,36 @@ final class Ui {
             if (button.getText().equals(confirm)) {
                 action.run();
             } else {
+                button.setText(confirm);
+            }
+        });
+        return button;
+    }
+
+    static Tooltip tip(String text) {
+        var tooltip = new Tooltip(text);
+        tooltip.setShowDelay(Duration.seconds(1.5));
+        return tooltip;
+    }
+
+    static Button icon(String id, Icon icon, String name, String style, boolean busy, Runnable action) {
+        var button = button(id, "", style, busy, action);
+        button.getStyleClass().add("icon-button");
+        button.setGraphic(icon.node(18));
+        button.setAccessibleText(name);
+        button.setTooltip(tip(name));
+        return button;
+    }
+
+    /** The first click asks, in red; the second one acts. */
+    static Button confirmedIcon(String id, Icon icon, String name, String confirm, boolean busy, Runnable action) {
+        var button = icon(id, icon, name, "ghost", busy, action);
+        button.setOnAction(event -> {
+            if (button.getStyleClass().contains("confirming")) {
+                action.run();
+            } else {
+                button.getStyleClass().add("confirming");
+                button.setGraphic(null);
                 button.setText(confirm);
             }
         });

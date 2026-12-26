@@ -1,5 +1,6 @@
 package com.birblabs.crows.app.view;
 
+import com.birblabs.crows.app.UiPrefs;
 import com.birblabs.crows.core.Settings;
 
 public interface ViewActions {
@@ -10,4 +11,6 @@ public interface ViewActions {
     void checkNow();
 
     void download();
+
+    void prefs(UiPrefs changed);
 }

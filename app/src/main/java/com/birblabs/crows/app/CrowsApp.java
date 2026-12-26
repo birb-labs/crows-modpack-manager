@@ -86,6 +86,7 @@ public final class CrowsApp extends Application implements ViewActions {
     private ViewState viewState;
     private DataDirs dirs;
     private volatile Settings settings;
+    private UiPrefs prefs;
     private Version running;
     private Installer installer;
     private UpdateService updates;
@@ -109,6 +110,7 @@ public final class CrowsApp extends Application implements ViewActions {
         var base = URI.create(System.getenv().getOrDefault(Protocol.CHANNEL_BASE_VARIABLE, Protocol.CHANNEL_BASE));
         installer = new Installer(dirs, fetcher, Os.current(), key);
         updates = new UpdateService(new ChannelClient(fetcher, base, key), installer, dirs.state());
+        prefs = UiPrefs.load(uiFile());
         systemTheme = SystemTheme.detect(Os.current(), SystemTheme::run);
         Fonts.load();
 
@@ -171,6 +173,13 @@ public final class CrowsApp extends Application implements ViewActions {
     }
 
     @Override
+    public void prefs(UiPrefs changed) {
+        prefs = changed;
+        prefs.save(uiFile());
+        render();
+    }
+
+    @Override
     public void checkNow() {
         check(true);
     }
@@ -189,6 +198,10 @@ public final class CrowsApp extends Application implements ViewActions {
                 });
             }));
         });
+    }
+
+    private Path uiFile() {
+        return dirs.root().resolve("ui.properties");
     }
 
     private void check(boolean onDemand) {
@@ -287,7 +300,7 @@ public final class CrowsApp extends Application implements ViewActions {
                 release.map(m -> m.version()).orElse(running),
                 release.map(m -> notes(m, settings.language())).orElse(List.of()),
                 release.filter(m -> m.minStarter() > Protocol.STARTER).isPresent(),
-                lastChecked, signed, drafts);
+                lastChecked, signed, drafts, prefs);
         var theme = settings.theme() == Theme.SYSTEM ? systemTheme : settings.theme();
         scene.getStylesheets().setAll(resource("theme.css"), resource(theme == Theme.LIGHT ? "light.css" : "dark.css"));
         viewState = state;

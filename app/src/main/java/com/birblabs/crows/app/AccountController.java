@@ -82,10 +82,10 @@ public final class AccountController implements AccountActions {
         if (session instanceof Session.SignedIn) {
             background.execute(() -> {
                 try {
-                    var fresh = service.refresh();
+                    var fresh = current();
                     var outdated = service.outdated();
                     ui.accept(() -> {
-                        show(fresh);
+                        reloaded(fresh);
                         if (outdated) {
                             messageKey = "error.update_required";
                         }
@@ -174,14 +174,7 @@ public final class AccountController implements AccountActions {
 
     @Override
     public void reload() {
-        run(() -> {
-            var fresh = service.refresh();
-            byte[] photo = null;
-            if (fresh instanceof Session.SignedIn(var account, var offline) && !offline && account.avatarVersion() != null) {
-                photo = service.api().avatar(account.id()).orElse(null);
-            }
-            return new Reloaded(fresh, photo);
-        }, this::reloaded);
+        run(this::current, this::reloaded);
     }
 
     @Override
@@ -443,6 +436,15 @@ public final class AccountController implements AccountActions {
     private record Created(String link, AdminUsers users) {}
 
     private record Listed(Session session, AdminUsers users) {}
+
+    private Reloaded current() {
+        var fresh = service.refresh();
+        byte[] photo = null;
+        if (fresh instanceof Session.SignedIn(var account, var offline) && !offline && account.avatarVersion() != null) {
+            photo = service.api().avatar(account.id()).orElse(null);
+        }
+        return new Reloaded(fresh, photo);
+    }
 
     private Visit visit(String id) {
         var profile = service.api().person(id);

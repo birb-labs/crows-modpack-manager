@@ -1,0 +1,69 @@
+package com.birblabs.crows.app;
+
+import com.birblabs.crows.app.view.Column;
+import com.birblabs.crows.core.PropertiesFile;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Properties;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** How the window was left: the menu and which columns each list shows. */
+public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> search) {
+    public UiPrefs {
+        installed = fixed(installed);
+        search = fixed(search);
+    }
+
+    public static UiPrefs defaults() {
+        return new UiPrefs(true, Column.defaults(), Column.defaults());
+    }
+
+    public static UiPrefs load(Path file) {
+        var stored = PropertiesFile.read(file);
+        return new UiPrefs(!"closed".equals(stored.getProperty("sidebar")),
+                columns(stored.getProperty("columns.installed")), columns(stored.getProperty("columns.search")));
+    }
+
+    public void save(Path file) {
+        var stored = new Properties();
+        stored.setProperty("sidebar", sidebarOpen ? "open" : "closed");
+        stored.setProperty("columns.installed", names(installed));
+        stored.setProperty("columns.search", names(search));
+        PropertiesFile.write(file, stored);
+    }
+
+    public UiPrefs withSidebar(boolean open) {
+        return new UiPrefs(open, installed, search);
+    }
+
+    public UiPrefs withInstalled(Set<Column> columns) {
+        return new UiPrefs(sidebarOpen, columns, search);
+    }
+
+    public UiPrefs withSearch(Set<Column> columns) {
+        return new UiPrefs(sidebarOpen, installed, columns);
+    }
+
+    private static Set<Column> fixed(Set<Column> columns) {
+        var copy = EnumSet.noneOf(Column.class);
+        copy.addAll(columns);
+        return Collections.unmodifiableSet(copy);
+    }
+
+    private static String names(Set<Column> columns) {
+        return columns.stream().map(Column::name).collect(Collectors.joining(","));
+    }
+
+    private static Set<Column> columns(String stored) {
+        if (stored == null) {
+            return Column.defaults();
+        }
+        var names = Set.of(stored.split(","));
+        return Arrays.stream(Column.values())
+                .filter(column -> column.optional() && names.contains(column.name()))
+                .collect(Collectors.toSet());
+    }
+}

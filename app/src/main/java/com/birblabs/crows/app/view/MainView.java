@@ -3,8 +3,6 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.account.Session;
 import java.util.List;
 import javafx.geometry.Pos;
-import javafx.scene.control.Button;
-import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -29,7 +27,8 @@ public final class MainView extends BorderPane {
             setBottom(new VBox(strip(), footer));
             return;
         }
-        setTop(new VBox(header(state, actions, account), strip()));
+        setTop(strip());
+        setLeft(new Sidebar(state, actions, account));
         if (state.tab() == Tab.MODPACKS) {
             var body = new VBox(modpacks);
             VBox.setVgrow(modpacks, Priority.ALWAYS);
@@ -109,45 +108,6 @@ public final class MainView extends BorderPane {
         var columns = new HBox(16, left, right);
         columns.setFillHeight(false);
         return columns;
-    }
-
-    private static String key(Tab tab) {
-        return "nav." + tab.name().toLowerCase(java.util.Locale.ROOT);
-    }
-
-    private static HBox header(ViewState state, ViewActions actions, AccountActions account) {
-        var header = new HBox(logo(40), Ui.label("CROW'S MODPACK MANAGER", "brand"), Ui.spacer());
-        header.getStyleClass().add("header");
-        if (state.account().session() instanceof Session.Guest) {
-            header.getChildren().add(Ui.button("header-sign-in", state.upper("header.signIn"), "primary",
-                    state.account().busy(), () -> account.signIn(state.settings().language().tag())));
-        }
-        for (var tab : Tab.visible(state.account().session())) {
-            header.getChildren().add(nav(state, actions, tab));
-        }
-        return header;
-    }
-
-    private static Button nav(ViewState state, ViewActions actions, Tab tab) {
-        var button = new Button(state.upper(key(tab)));
-        button.setId("nav-" + tab.name());
-        button.getStyleClass().add("nav");
-        if (state.tab() == tab) {
-            button.getStyleClass().add("selected");
-        }
-        if (tab == Tab.FRIENDS && state.account().session() instanceof Session.SignedIn signedIn) {
-            var pending = state.account().friends() == null
-                    ? signedIn.account().pendingRequests()
-                    : state.account().friends().incoming().size();
-            if (pending > 0) {
-                button.setGraphic(Ui.label(Integer.toString(pending), "badge"));
-                button.setContentDisplay(ContentDisplay.RIGHT);
-            }
-        }
-        button.setOnAction(event -> actions.select(tab));
-        button.setMaxHeight(Double.MAX_VALUE);
-        button.setMinWidth(Region.USE_PREF_SIZE);
-        return button;
     }
 
     private static HBox strip() {
