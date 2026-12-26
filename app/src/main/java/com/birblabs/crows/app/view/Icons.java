@@ -12,6 +12,15 @@ final class Icons {
     private Icons() {
     }
 
+    static Image decode(byte[] bytes, int side) {
+        var image = decode(bytes);
+        if (image == null || image.getWidth() <= side && image.getHeight() <= side) {
+            return image;
+        }
+        var png = webp(bytes) ? converted(bytes) : bytes;
+        return new Image(new ByteArrayInputStream(png), side, side, true, true);
+    }
+
     static Image decode(byte[] bytes) {
         var png = webp(bytes) ? converted(bytes) : bytes;
         if (png == null) {
