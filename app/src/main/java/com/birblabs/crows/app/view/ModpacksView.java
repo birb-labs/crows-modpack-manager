@@ -109,7 +109,8 @@ public final class ModpacksView extends VBox {
         HBox.setHgrow(instanceFilter, Priority.ALWAYS);
         instanceFilter.textProperty().addListener((observable, before, value) -> cards());
         newInstance.setId("new-instance");
-        newInstance.getStyleClass().add("primary");
+        newInstance.getStyleClass().addAll("primary", "icon-button");
+        newInstance.setGraphic(Icon.PLUS.node(18));
         newInstance.setMinWidth(Region.USE_PREF_SIZE);
         newInstance.setOnAction(event -> actions.newInstance());
         cards.getStyleClass().add("cards");
@@ -119,7 +120,8 @@ public final class ModpacksView extends VBox {
         home = new VBox(14, bar(instanceFilter, newInstance), scroll);
 
         back.setId("modpacks-back");
-        back.getStyleClass().add("ghost");
+        back.getStyleClass().addAll("ghost", "icon-button");
+        back.setGraphic(Icon.BACK.node(18));
         back.setMinWidth(Region.USE_PREF_SIZE);
         back.setOnAction(event -> actions.close());
         name.setWrapText(false);
@@ -128,8 +130,9 @@ public final class ModpacksView extends VBox {
         tag.setWrapText(false);
         loading.setWrapText(false);
         undo.setId("modpacks-undo");
-        undo.getStyleClass().add("ghost");
-        undo.setMaxWidth(320);
+        undo.getStyleClass().addAll("ghost", "icon-button");
+        undo.setGraphic(Icon.UNDO.node(18));
+        undo.setMinWidth(Region.USE_PREF_SIZE);
         undo.setOnAction(event -> actions.undo());
         updates.setId("modpacks-updates");
         updates.setMinWidth(Region.USE_PREF_SIZE);
@@ -185,7 +188,7 @@ public final class ModpacksView extends VBox {
         if (open == null) {
             shown = null;
             instanceFilter.setPromptText(messages.get("modpacks.search_instance"));
-            newInstance.setText(upper("modpacks.new"));
+            name(newInstance, messages.get("modpacks.new"));
             newInstance.setDisable(modpacks.busy());
             if (before == null || relabel || !before.instances().equals(modpacks.instances())
                     || before.open() != null || before.draft() != null || before.busy() != modpacks.busy()) {
@@ -227,18 +230,23 @@ public final class ModpacksView extends VBox {
     }
 
     private void header(ModpacksState.Open open, boolean busy) {
-        back.setText(upper("modpacks.back"));
+        name(back, messages.get("modpacks.back"));
         name.setText(open.instance().name());
         tag.setText(version(open.instance()));
         loading.setText(busy ? messages.get("modpacks.loading") : "");
         visible(undo, open.undoable() != null);
         if (open.undoable() != null) {
-            undo.setText(upper("modpacks.undo", open.undoable()));
+            name(undo, messages.get("modpacks.undo", open.undoable()));
             undo.setDisable(busy);
         }
         var pending = open.updates().size();
-        updates.setText(pending == 0 ? upper("modpacks.check_updates") : upper("modpacks.update_all", pending));
-        updates.getStyleClass().setAll("button", pending == 0 ? "ghost" : "primary");
+        // With updates waiting the button says how many; what it does is in its tip.
+        name(updates, pending == 0
+                ? messages.get("modpacks.check_updates")
+                : messages.get("modpacks.update_all", pending));
+        updates.setText(pending == 0 ? "" : Integer.toString(pending));
+        updates.setGraphic((pending == 0 ? Icon.REFRESH : Icon.UP).node(18));
+        updates.getStyleClass().setAll("button", pending == 0 ? "ghost" : "primary", "icon-button");
         updates.setDisable(busy);
     }
 
@@ -434,6 +442,13 @@ public final class ModpacksView extends VBox {
         var bar = new HBox(nodes);
         bar.getStyleClass().add("bar");
         return bar;
+    }
+
+    private static void name(Button button, String text) {
+        if (!text.equals(button.getAccessibleText())) {
+            button.setAccessibleText(text);
+            button.setTooltip(Ui.tip(text));
+        }
     }
 
     private String upper(String key, Object... args) {

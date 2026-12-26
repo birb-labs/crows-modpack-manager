@@ -62,7 +62,8 @@ final class BlockedDialog extends VBox {
             var row = new HBox(10, text);
             row.getStyleClass().add("row");
             address(file).filter(url -> file.found().isEmpty()).ifPresent(url -> row.getChildren().add(
-                    Ui.button(null, messages.get("modpacks.blocked.open"), "ghost", false, () -> open(url))));
+                    Ui.icon(null, Icon.PAGE, messages.get("modpacks.blocked.open"), "ghost", false,
+                            () -> open(url))));
             rows.getChildren().add(row);
         }
         var scroll = new ScrollPane(rows);

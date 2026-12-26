@@ -124,6 +124,7 @@
 .button.row-action.locked .icon { -fx-stroke: -c-amber; }
 .button.row-action.update .icon { -fx-stroke: -c-green; }
 .warning .icon { -fx-stroke: -c-amber; }
+.label.warning-text { -fx-text-fill: -c-amber; }
 .menu-button.tool { -fx-background-color: transparent; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; }
 .menu-button.tool:focused { -fx-border-color: -c-amber-hover; }
 .menu-button.tool.active { -fx-border-color: -c-amber; }

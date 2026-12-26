@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import javafx.scene.control.Button;
 import org.junit.jupiter.api.Test;
 
 class ModpacksViewTest {
@@ -94,5 +95,22 @@ class ModpacksViewTest {
                 assertTrue(texts.has(key), language + " " + key);
             }
         }
+    }
+
+    @Test
+    void theHeaderSpeaksInIcons() {
+        FxToolkit.require();
+        var views = new Views();
+        var state = new ModpacksState(List.of(), Opens.of().build(), null, false, null, null);
+        FxToolkit.run(() -> {
+            var view = new ModpacksView(views.record(ModpackActions.class), uri -> {}, prefs -> {});
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())), state);
+
+            for (var id : List.of("modpacks-back", "modpacks-updates")) {
+                var button = FxToolkit.find(view, Button.class, id);
+                assertEquals("", button.getText(), id);
+                assertFalse(button.getAccessibleText().isBlank(), id);
+            }
+        });
     }
 }

@@ -54,7 +54,8 @@ final class EntryView extends VBox {
         var address = new TextField(url);
         address.setId("login-url");
         address.setEditable(false);
-        var copy = Ui.button("copy-url", state.upper("entry.copy"), "ghost", false, () -> Ui.copy(url));
+        var copy = Ui.icon("copy-url", Icon.COPY, state.messages().get("entry.copy"), "ghost", false,
+                () -> Ui.copy(url));
         var cancel = Ui.button("cancel-sign-in", state.upper("entry.cancel"), "ghost", false, actions::cancelSignIn);
         var buttons = new HBox(8, copy, cancel);
         buttons.setAlignment(Pos.CENTER);
