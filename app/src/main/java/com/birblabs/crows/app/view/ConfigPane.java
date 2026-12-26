@@ -11,6 +11,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -233,6 +234,8 @@ final class ConfigPane extends VBox {
 
         Row() {
             path.setMinWidth(0);
+            // The end of a path says which file it is.
+            path.setTextOverrun(OverrunStyle.LEADING_ELLIPSIS);
             mark.setMinWidth(USE_PREF_SIZE);
             setPrefWidth(0);
         }
