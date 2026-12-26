@@ -28,6 +28,10 @@ const only = (c: Context<AppEnv>, names: string[]) => {
   return query;
 };
 
+const requireClass = (query: URLSearchParams) => {
+  if (!CLASSES.includes(query.get('classId') ?? '')) throw new ApiError(400, 'invalid_request');
+};
+
 const call = async (c: Context<AppEnv>, path: string, body?: unknown) => {
   const key = c.env.CURSEFORGE_KEY;
   if (!key) throw unavailable(503);
@@ -58,11 +62,18 @@ const batch = async (c: Context<AppEnv>, field: string) => {
 export const curseforge = new Hono<AppEnv>();
 
 curseforge.get('/search', requireAuth, (c) => {
-  const query = only(c, ['classId', 'searchFilter', 'slug', 'gameVersion', 'modLoaderTypes', 'index', 'pageSize', 'sortField', 'sortOrder']);
-  if (!CLASSES.includes(query.get('classId') ?? '')) throw new ApiError(400, 'invalid_request');
+  const query = only(c, ['classId', 'searchFilter', 'slug', 'gameVersion', 'gameVersions', 'modLoaderTypes', 'categoryIds', 'index', 'pageSize', 'sortField', 'sortOrder']);
+  requireClass(query);
   if (Number(query.get('pageSize') ?? 0) > PER_PAGE) query.set('pageSize', String(PER_PAGE));
   query.set('gameId', MINECRAFT);
   return call(c, `/mods/search?${query}`);
+});
+
+curseforge.get('/categories', requireAuth, (c) => {
+  const query = only(c, ['classId']);
+  requireClass(query);
+  query.set('gameId', MINECRAFT);
+  return call(c, `/categories?${query}`);
 });
 
 curseforge.get('/mods/:id', requireAuth, (c) => call(c, `/mods/${id(c, 'id')}`));

@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 
 class DiscoveryTest {
     private static final SearchQuery QUERY =
-            new SearchQuery("", ContentKind.MOD, "1.20.1", Optional.of(Loader.FORGE), 0);
+            new SearchQuery("", ContentKind.MOD, SearchFilters.of("1.20.1", Optional.of(Loader.FORGE)), 0);
 
     private final Stub modrinth = new Stub(MODRINTH);
     private final Stub curseforge = new Stub(CURSEFORGE);
@@ -208,6 +208,11 @@ class DiscoveryTest {
         @Override
         public ModRecord.Source source() {
             return source;
+        }
+
+        @Override
+        public List<SearchTag> tags(ContentKind kind) {
+            return List.of();
         }
 
         @Override

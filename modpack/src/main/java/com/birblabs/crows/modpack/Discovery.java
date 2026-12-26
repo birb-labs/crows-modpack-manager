@@ -127,7 +127,7 @@ public final class Discovery {
             return new Page(List.of(), Optional.empty(), false);
         }
         try {
-            var from = new SearchQuery(query.text(), query.kind(), query.minecraft(), query.loader(), offset);
+            var from = new SearchQuery(query.text(), query.kind(), query.filters(), offset);
             return new Page(catalog.search(from), Optional.empty(), true);
         } catch (ModrinthException e) {
             return new Page(List.of(), Optional.of(e), true);
@@ -218,7 +218,7 @@ public final class Discovery {
         return !project.author().isBlank() ? project : new Project(project.source(), project.id(), project.slug(),
                 project.title(), Objects.requireNonNullElse(author, ""), project.description(), project.body(),
                 project.iconUrl(), project.downloads(), project.followers(), project.license(), project.categories(),
-                project.gallery(), project.links(), project.updated(), project.side());
+                project.gallery(), project.links(), project.updated(), project.side(), project.created());
     }
 
     // What is already listed stays where it is; a twin that arrives later only adds its badge.

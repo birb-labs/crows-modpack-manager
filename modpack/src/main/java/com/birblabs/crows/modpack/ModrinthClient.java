@@ -51,7 +51,12 @@ public final class ModrinthClient implements Catalog {
     private record Hit(@SerializedName("project_id") String projectId, String slug, String title, String author,
             String description, @SerializedName("icon_url") String iconUrl, long downloads, long follows,
             List<String> categories, @SerializedName("date_modified") String updated,
-            @SerializedName("client_side") String client, @SerializedName("server_side") String server) {}
+            @SerializedName("client_side") String client, @SerializedName("server_side") String server,
+            @SerializedName("date_created") String created) {}
+
+    private record Category(String name, @SerializedName("project_type") String type) {}
+
+    private record GameVersion(String version, @SerializedName("version_type") String type) {}
 
     private record Hits(List<Hit> hits) {}
 
@@ -64,7 +69,8 @@ public final class ModrinthClient implements Catalog {
             List<String> categories, List<Image> gallery, @SerializedName("source_url") String source,
             @SerializedName("issues_url") String issues, @SerializedName("wiki_url") String wiki,
             @SerializedName("discord_url") String discord, String updated,
-            @SerializedName("client_side") String client, @SerializedName("server_side") String server) {}
+            @SerializedName("client_side") String client, @SerializedName("server_side") String server,
+            String published) {}
 
     private record Summary(String id, String slug, String title, String description,
             @SerializedName("icon_url") String iconUrl, String team, List<String> categories,
@@ -171,19 +177,70 @@ public final class ModrinthClient implements Catalog {
 
     @Override
     public List<Project> search(SearchQuery query) {
-        var facets = new ArrayList<List<String>>();
-        facets.add(List.of("project_type:" + query.kind().projectType()));
-        facets.add(List.of("versions:" + query.minecraft()));
-        if (query.kind() == ContentKind.MOD && query.loader().isPresent()) {
-            facets.add(loaderIds(query.kind(), query.loader()).stream().map(id -> "categories:" + id).toList());
-        }
-        Hits found = get("/search?query=" + encode(query.text()) + "&facets=" + encode(GSON.toJson(facets))
-                + "&offset=" + query.offset() + "&limit=" + PAGE, Hits.class);
+        Hits found = get("/search?query=" + encode(query.text()) + "&facets=" + encode(GSON.toJson(facets(query)))
+                + "&index=" + index(query.filters().sort()) + "&offset=" + query.offset() + "&limit=" + PAGE,
+                Hits.class);
         return required(found.hits()).stream()
                 .map(hit -> new Project(ModRecord.Source.MODRINTH, required(hit.projectId()), required(hit.slug()), required(hit.title()),
                         text(hit.author()), text(hit.description()), "", text(hit.iconUrl()), hit.downloads(),
                         hit.follows(), "", list(hit.categories()), List.of(), Map.of(), text(hit.updated()),
-                        side(hit.client(), hit.server())))
+                        side(hit.client(), hit.server()), text(hit.created())))
+                .toList();
+    }
+
+    private static List<List<String>> facets(SearchQuery query) {
+        var filters = query.filters();
+        var facets = new ArrayList<List<String>>();
+        facets.add(List.of("project_type:" + query.kind().projectType()));
+        if (!filters.minecraft().isEmpty()) {
+            facets.add(filters.minecraft().stream().map(version -> "versions:" + version).toList());
+        }
+        if (query.kind() == ContentKind.MOD && !filters.loaders().isEmpty()) {
+            facets.add(filters.loaders().stream().map(loader -> "categories:" + loader.id()).toList());
+        }
+        filters.tags().stream()
+                .filter(tag -> tag.modrinth() != null)
+                .forEach(tag -> facets.add(List.of("categories:" + tag.modrinth())));
+        if (query.kind() == ContentKind.MOD) {
+            var client = List.of("client_side:required", "client_side:optional");
+            var server = List.of("server_side:required", "server_side:optional");
+            switch (filters.environment()) {
+                case CLIENT -> facets.addAll(List.of(client, List.of("server_side:unsupported")));
+                case SERVER -> facets.addAll(List.of(server, List.of("client_side:unsupported")));
+                case BOTH -> facets.addAll(List.of(client, server));
+                case ANY -> {
+                }
+            }
+        }
+        return facets;
+    }
+
+    private static String index(SearchSort sort) {
+        return switch (sort) {
+            case RELEVANCE -> "relevance";
+            case MODRINTH_DOWNLOADS, CURSEFORGE_DOWNLOADS, DOWNLOADS -> "downloads";
+            case FOLLOWS -> "follows";
+            case UPDATED -> "updated";
+            case CREATED -> "newest";
+        };
+    }
+
+    @Override
+    public List<SearchTag> tags(ContentKind kind) {
+        List<Category> found = get("/tag/category", new TypeToken<List<Category>>() {}.getType());
+        return found.stream()
+                .filter(category -> kind.projectType().equals(category.type()))
+                .flatMap(category -> Categories.names(List.of(required(category.name()))).stream()
+                        .map(name -> new SearchTag(name, category.name(), null)))
+                .toList();
+    }
+
+    /** The released versions of the game, newest first. */
+    public List<String> gameVersions() {
+        List<GameVersion> found = get("/tag/game_version", new TypeToken<List<GameVersion>>() {}.getType());
+        return found.stream()
+                .filter(version -> "release".equals(version.type()))
+                .map(GameVersion::version)
                 .toList();
     }
 
@@ -413,7 +470,7 @@ public final class ModrinthClient implements Catalog {
                 text(detail.description()), text(detail.body()), text(detail.iconUrl()), detail.downloads(),
                 detail.followers(), detail.license() == null ? "" : text(detail.license().id()),
                 list(detail.categories()), gallery, links, text(detail.updated()),
-                side(detail.client(), detail.server()));
+                side(detail.client(), detail.server()), text(detail.published()));
     }
 
     private static String side(String client, String server) {

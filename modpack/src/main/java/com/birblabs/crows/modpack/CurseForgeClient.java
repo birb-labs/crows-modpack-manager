@@ -62,7 +62,9 @@ public final class CurseForgeClient implements Catalog {
 
     private record Mod(long id, String name, String slug, String summary, double downloadCount, Links links,
             List<Named> authors, List<Named> categories, Logo logo, List<Picture> screenshots, String dateModified,
-            List<Index> latestFilesIndexes, int primaryCategoryId) {}
+            List<Index> latestFilesIndexes, int primaryCategoryId, String dateCreated) {}
+
+    private record Category(int id, String name) {}
 
     private record Hash(String value, int algo) {}
 
@@ -83,18 +85,44 @@ public final class CurseForgeClient implements Catalog {
 
     @Override
     public List<Project> search(SearchQuery query) {
+        var filters = query.filters();
         var path = new StringBuilder(SEARCH).append("?classId=").append(classId(query.kind()))
-                .append("&searchFilter=").append(encode(query.text()))
-                .append("&gameVersion=").append(encode(query.minecraft()));
-        if (query.kind() == ContentKind.MOD && query.loader().isPresent()) {
-            var loaders = ModrinthClient.loaderIds(query.kind(), query.loader()).stream()
-                    .map(CurseForgeClient::loaderName)
-                    .toList();
+                .append("&searchFilter=").append(encode(query.text()));
+        if (filters.minecraft().size() == 1) {
+            path.append("&gameVersion=").append(encode(filters.minecraft().getFirst()));
+        } else if (!filters.minecraft().isEmpty()) {
+            path.append("&gameVersions=").append(encode(GSON.toJson(filters.minecraft())));
+        }
+        if (query.kind() == ContentKind.MOD && !filters.loaders().isEmpty()) {
+            var loaders = filters.loaders().stream().map(loader -> loaderName(loader.id())).toList();
             path.append("&modLoaderTypes=").append(encode(GSON.toJson(loaders)));
         }
+        var categories = filters.tags().stream().map(SearchTag::curseforge).filter(Objects::nonNull).toList();
+        if (!categories.isEmpty()) {
+            path.append("&categoryIds=").append(encode(GSON.toJson(categories)));
+        }
         path.append("&index=").append(query.offset()).append("&pageSize=").append(PAGE)
-                .append("&sortField=2&sortOrder=desc");
+                .append("&sortField=").append(sortField(filters.sort())).append("&sortOrder=desc");
         return found(path.toString());
+    }
+
+    // 2 is popularity, the closest to relevance CurseForge offers; it has no count of followers.
+    private static int sortField(SearchSort sort) {
+        return switch (sort) {
+            case RELEVANCE, FOLLOWS -> 2;
+            case MODRINTH_DOWNLOADS, CURSEFORGE_DOWNLOADS, DOWNLOADS -> 6;
+            case UPDATED -> 3;
+            case CREATED -> 11;
+        };
+    }
+
+    @Override
+    public List<SearchTag> tags(ContentKind kind) {
+        List<Category> found = get("/categories?classId=" + classId(kind), new TypeToken<Envelope<List<Category>>>() {});
+        return found.stream()
+                .flatMap(category -> Categories.names(List.of(required(category.name()))).stream()
+                        .map(name -> new SearchTag(name, null, category.id())))
+                .toList();
     }
 
     @Override
@@ -378,7 +406,7 @@ public final class CurseForgeClient implements Catalog {
                 (long) mod.downloadCount(), 0, "",
                 list(mod.categories()).stream().map(Named::name).filter(Objects::nonNull).toList(),
                 list(mod.screenshots()).stream().map(Picture::url).filter(Objects::nonNull).toList(), links,
-                text(mod.dateModified()), "");
+                text(mod.dateModified()), "", text(mod.dateCreated()));
     }
 
     private static void link(Map<String, String> links, String name, String url) {

@@ -18,6 +18,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,7 +54,7 @@ class ModrinthClientTest {
                 {"hits":[{"project_id":"p1","slug":"iris","title":"Iris","author":"coder","description":"shaders",
                           "icon_url":"https://cdn.modrinth.com/i.webp","downloads":7,"follows":3}]}""");
 
-        var found = client.search(new SearchQuery("iris shaders", ContentKind.MOD, "1.20.1", Optional.of(Loader.FORGE), 20));
+        var found = client.search(new SearchQuery("iris shaders", ContentKind.MOD, only(Loader.FORGE), 20));
 
         assertEquals("p1", found.getFirst().id());
         assertEquals("coder", found.getFirst().author());
@@ -67,16 +68,82 @@ class ModrinthClientTest {
     void searchesPacksWithoutALoaderAndQuiltAlsoAcceptsFabric() {
         server.json("/search", 200, "{\"hits\":[]}");
 
-        client.search(new SearchQuery("", ContentKind.RESOURCE_PACK, "1.20.1", Optional.of(Loader.FORGE), 0));
+        client.search(new SearchQuery("", ContentKind.RESOURCE_PACK, only(Loader.FORGE), 0));
         assertTrue(decoded().contains("facets=[[\"project_type:resourcepack\"],[\"versions:1.20.1\"]]"), decoded());
 
-        client.search(new SearchQuery("", ContentKind.MOD, "1.20.1", Optional.of(Loader.QUILT), 0));
-        assertTrue(decoded().contains("[\"categories:quilt\",\"categories:fabric\"]"), decoded());
+        client.search(new SearchQuery("", ContentKind.MOD, only(Loader.QUILT), 0));
+        assertTrue(decoded().contains("[\"categories:fabric\",\"categories:quilt\"]"), decoded());
 
         assertEquals(List.of("quilt", "fabric"), ModrinthClient.loaderIds(ContentKind.MOD, Optional.of(Loader.QUILT)));
         assertEquals(List.of("minecraft"), ModrinthClient.loaderIds(ContentKind.RESOURCE_PACK, Optional.empty()));
         assertEquals(List.of("iris", "optifine", "canvas", "vanilla"),
                 ModrinthClient.loaderIds(ContentKind.SHADER, Optional.of(Loader.FORGE)));
+    }
+
+    private static SearchFilters only(Loader loader) {
+        return SearchFilters.of("1.20.1", Optional.ofNullable(loader));
+    }
+
+    @Test
+    void searchesWithEveryFilterAndTheChosenOrder() {
+        server.json("/search", 200, "{\"hits\":[]}");
+        var filters = new SearchFilters(List.of("1.20.1", "1.21.1"), Set.of(Loader.NEOFORGE, Loader.FORGE),
+                Set.of(new SearchTag("Technology", "technology", 412), new SearchTag("Magic", "magic", 419)),
+                Environment.CLIENT, SearchSort.FOLLOWS);
+
+        client.search(new SearchQuery("", ContentKind.MOD, filters, 0));
+
+        var path = decoded();
+        assertTrue(path.contains("facets=[[\"project_type:mod\"],[\"versions:1.20.1\",\"versions:1.21.1\"],"
+                + "[\"categories:forge\",\"categories:neoforge\"],[\"categories:magic\"],[\"categories:technology\"],"
+                + "[\"client_side:required\",\"client_side:optional\"],[\"server_side:unsupported\"]]"), path);
+        assertTrue(path.contains("index=follows"), path);
+    }
+
+    @Test
+    void asksEachEnvironmentAndOrderInTheSitesOwnWords() {
+        server.json("/search", 200, "{\"hits\":[]}");
+        var sides = Map.of(
+                Environment.SERVER, "[\"server_side:required\",\"server_side:optional\"],[\"client_side:unsupported\"]",
+                Environment.BOTH, "[\"client_side:required\",\"client_side:optional\"],"
+                        + "[\"server_side:required\",\"server_side:optional\"]");
+        sides.forEach((side, facets) -> {
+            client.search(new SearchQuery("", ContentKind.MOD, only(null).withEnvironment(side), 0));
+            assertTrue(decoded().contains(facets), decoded());
+        });
+        var orders = Map.of(SearchSort.RELEVANCE, "relevance", SearchSort.MODRINTH_DOWNLOADS, "downloads",
+                SearchSort.CURSEFORGE_DOWNLOADS, "downloads", SearchSort.DOWNLOADS, "downloads",
+                SearchSort.UPDATED, "updated", SearchSort.CREATED, "newest");
+        orders.forEach((sort, index) -> {
+            client.search(new SearchQuery("", ContentKind.MOD, only(null).withSort(sort), 0));
+            assertTrue(decoded().contains("index=" + index), decoded());
+        });
+    }
+
+    @Test
+    void keepsWhenEachHitWasMadeAndChanged() {
+        server.json("/search", 200, """
+                {"hits":[{"project_id":"p1","slug":"iris","title":"Iris","date_created":"2025-01-01T00:00:00Z",
+                          "date_modified":"2026-01-01T00:00:00Z"}]}""");
+
+        var found = client.search(new SearchQuery("", ContentKind.MOD, only(null), 0)).getFirst();
+
+        assertEquals("2025-01-01T00:00:00Z", found.created());
+        assertEquals("2026-01-01T00:00:00Z", found.updated());
+    }
+
+    @Test
+    void listsItsTagsAndTheReleasedVersions() {
+        server.json("/tag/category", 200, """
+                [{"name":"game-mechanics","project_type":"mod"},{"name":"technology","project_type":"mod"},
+                 {"name":"16x","project_type":"resourcepack"}]""");
+        server.json("/tag/game_version", 200, """
+                [{"version":"26.1","version_type":"release"},{"version":"26w01a","version_type":"snapshot"},
+                 {"version":"1.21.1","version_type":"release"}]""");
+
+        assertEquals(List.of(new SearchTag("Game mechanics", "game-mechanics", null),
+                new SearchTag("Technology", "technology", null)), client.tags(ContentKind.MOD));
+        assertEquals(List.of("26.1", "1.21.1"), client.gameVersions());
     }
 
     @Test
@@ -213,7 +280,7 @@ class ModrinthClientTest {
 
         server.json("/search", 500, "{}");
         assertEquals("server_error", assertThrows(ModrinthException.class,
-                () -> client.search(new SearchQuery("", ContentKind.MOD, "1.20.1", Optional.empty(), 0))).code());
+                () -> client.search(new SearchQuery("", ContentKind.MOD, only(null), 0))).code());
 
         server.json("/version/v1", 200, "{\"id\":\"v1\"}");
         assertEquals("server_error", assertThrows(ModrinthException.class, () -> client.version("v1")).code());

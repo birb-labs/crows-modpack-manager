@@ -83,6 +83,20 @@ describe('CurseForge relay', () => {
     ]);
   });
 
+  it('passes the search filters on and lists the categories of a class', async () => {
+    const calls = upstream();
+    const token = await signedIn();
+    await api('/api/curseforge/search?classId=6&categoryIds=%5B412%5D&gameVersions=%5B%221.20.1%22%5D', { token });
+    const searched = new URL(calls[0]!.url);
+    expect(searched.searchParams.get('categoryIds')).toBe('[412]');
+    expect(searched.searchParams.get('gameVersions')).toBe('["1.20.1"]');
+
+    expect((await api('/api/curseforge/categories?classId=12&gameId=1', { token })).status).toBe(200);
+    expect(calls[1]!.url).toBe('https://api.curseforge.com/v1/categories?classId=12&gameId=432');
+    expect((await api('/api/curseforge/categories?classId=4471', { token })).status).toBe(400);
+    expect((await api('/api/curseforge/categories?classId=6')).status).toBe(401);
+  });
+
   it('forwards batches of ids', async () => {
     const calls = upstream();
     const token = await signedIn();

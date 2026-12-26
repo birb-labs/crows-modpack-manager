@@ -33,6 +33,7 @@ import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.Restore;
+import com.birblabs.crows.modpack.SearchFilters;
 import com.birblabs.crows.modpack.SearchQuery;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Tag;
@@ -511,7 +512,7 @@ public final class ModpacksController implements ModpackActions {
     }
 
     private SearchQuery wanted(String text) {
-        return new SearchQuery(text, kind, instance.minecraft(), instance.loader(), 0);
+        return new SearchQuery(text, kind, SearchFilters.of(instance.minecraft(), instance.loader()), 0);
     }
 
     @Override

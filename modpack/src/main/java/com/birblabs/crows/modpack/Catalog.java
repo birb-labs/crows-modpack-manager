@@ -14,6 +14,9 @@ public interface Catalog {
     /** One page of 20 results, starting at the offset of the query. */
     List<Project> search(SearchQuery query);
 
+    /** The categories a search of this kind can ask for. */
+    List<SearchTag> tags(ContentKind kind);
+
     /** With its full description and pictures. */
     Project project(String id);
 

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -42,7 +43,7 @@ class CurseForgeClientTest {
                           "issuesUrl":"https://issues","sourceUrl":null},
                  "authors":[{"name":"mezz"},{"name":"other"}],"categories":[{"name":"API and Library"}],
                  "logo":{"thumbnailUrl":"https://media/logo.png"},"screenshots":[{"url":"https://media/shot.png"}],
-                 "dateModified":"2026-01-02T03:04:05Z"%s}
+                 "dateModified":"2026-01-02T03:04:05Z","dateCreated":"2025-05-05T00:00:00Z"%s}
                 """.formatted(id, slug, slug, slug, extra);
     }
 
@@ -61,7 +62,7 @@ class CurseForgeClientTest {
     }
 
     private static SearchQuery query(ContentKind kind, Loader loader, int offset) {
-        return new SearchQuery("just enough", kind, "1.20.1", Optional.ofNullable(loader), offset);
+        return new SearchQuery("just enough", kind, SearchFilters.of("1.20.1", Optional.ofNullable(loader)), offset);
     }
 
     private String lastPath() {
@@ -76,16 +77,50 @@ class CurseForgeClientTest {
 
         var path = lastPath();
         for (var part : new String[] {"classId=6", "searchFilter=just enough", "gameVersion=1.20.1",
-                "modLoaderTypes=[\"Quilt\",\"Fabric\"]", "index=20", "pageSize=20", "sortField=2", "sortOrder=desc"}) {
+                "modLoaderTypes=[\"Fabric\",\"Quilt\"]", "index=20", "pageSize=20", "sortField=2", "sortOrder=desc"}) {
             assertTrue(path.contains(part), part + " in " + path);
         }
         assertEquals("Bearer session", server.last().authorization());
         assertEquals("238222", found.getFirst().id());
         assertEquals(ModRecord.Source.CURSEFORGE, found.getFirst().source());
+        assertEquals("2025-05-05T00:00:00Z", found.getFirst().created());
 
         client.search(query(ContentKind.SHADER, Loader.FORGE, 0));
         assertTrue(lastPath().contains("classId=6552"), lastPath());
         assertTrue(!lastPath().contains("modLoader"), lastPath());
+    }
+
+    @Test
+    void searchesWithSeveralVersionsTagsAndAnOrder() {
+        server.json(API + "/search", 200, list());
+        var filters = new SearchFilters(List.of("1.20.1", "1.21.1"), Set.of(),
+                Set.of(new SearchTag("Technology", "technology", 412), new SearchTag("Magic", "magic", 419)),
+                Environment.ANY, SearchSort.CREATED);
+
+        client.search(new SearchQuery("", ContentKind.MOD, filters, 0));
+
+        var path = lastPath();
+        for (var part : new String[] {"gameVersions=[\"1.20.1\",\"1.21.1\"]", "categoryIds=[419,412]", "sortField=11"}) {
+            assertTrue(path.contains(part), part + " in " + path);
+        }
+        assertTrue(!path.contains("gameVersion=") && !path.contains("modLoader"), path);
+
+        var orders = Map.of(SearchSort.RELEVANCE, 2, SearchSort.MODRINTH_DOWNLOADS, 6, SearchSort.CURSEFORGE_DOWNLOADS, 6,
+                SearchSort.DOWNLOADS, 6, SearchSort.FOLLOWS, 2, SearchSort.UPDATED, 3);
+        orders.forEach((sort, field) -> {
+            client.search(new SearchQuery("", ContentKind.MOD, filters.withSort(sort), 0));
+            assertTrue(lastPath().contains("sortField=" + field + "&"), sort + " " + lastPath());
+        });
+    }
+
+    @Test
+    void listsItsTags() {
+        server.json(API + "/categories", 200, """
+                {"data":[{"id":419,"name":"Magic"},{"id":421,"name":"API and Library"}]}""");
+
+        assertEquals(List.of(new SearchTag("Magic", null, 419), new SearchTag("Library", null, 421)),
+                client.tags(ContentKind.SHADER));
+        assertTrue(lastPath().contains("classId=6552"), lastPath());
     }
 
     @Test
