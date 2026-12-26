@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
@@ -63,7 +64,13 @@ public final class Instances {
             return Optional.empty();
         }
         return Stream.of("png", "webp", "jpg", "jpeg", "gif")
-                .map(extension -> icons.resolve(key + "." + extension))
+                .flatMap(extension -> {
+                    try {
+                        return Stream.of(icons.resolve(key + "." + extension));
+                    } catch (InvalidPathException e) {
+                        return Stream.empty();
+                    }
+                })
                 .filter(Files::isRegularFile)
                 .findFirst();
     }

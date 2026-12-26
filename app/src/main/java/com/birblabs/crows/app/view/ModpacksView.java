@@ -304,7 +304,9 @@ public final class ModpacksView extends VBox {
                 continue;
             }
             var title = new Label(found.name());
-            var details = new Label(version(found) + ", " + messages.count("modpacks.mod_count", summary.mods()));
+            var details = new Label(summary.mods() < 0
+                    ? version(found)
+                    : version(found) + ", " + messages.count("modpacks.mod_count", summary.mods()));
             details.getStyleClass().addAll("muted", "small");
             var text = new VBox(title, details);
             text.setMinWidth(0);

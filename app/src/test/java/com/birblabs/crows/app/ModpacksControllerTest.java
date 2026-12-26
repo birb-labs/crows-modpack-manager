@@ -22,6 +22,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -431,5 +434,24 @@ class ModpacksControllerTest {
         drain();
 
         assertEquals(2, controller.state().instances().size());
+    }
+
+    @Test
+    void oneUnreadableInstanceDoesNotHideTheOthers() throws IOException {
+        instance("beta", "Beta");
+        Files.writeString(dir.resolve("instances/beta/instance.cfg"), "[General]\nname=Beta\niconKey=a\\x0\n");
+        Files.setPosixFilePermissions(mods("beta"), Set.of());
+        try {
+            controller.refresh();
+            drain();
+
+            var listed = controller.state().instances();
+            assertEquals(List.of("Alpha", "Beta"), listed.stream().map(summary -> summary.instance().name()).toList());
+            assertEquals(1, listed.getFirst().mods());
+            assertEquals(Optional.empty(), listed.getLast().icon());
+            assertEquals(-1, listed.getLast().mods());
+        } finally {
+            Files.setPosixFilePermissions(mods("beta"), PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
     }
 }

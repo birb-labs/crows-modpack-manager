@@ -379,9 +379,17 @@ public final class ModpacksController implements ModpackActions {
     private List<ModpacksState.Summary> summaries() {
         return instances.list().stream()
                 .peek(this::recover)
-                .map(found -> new ModpacksState.Summary(found, instances.icon(found),
-                        Library.list(found, ContentKind.MOD).size()))
+                .map(found -> new ModpacksState.Summary(found, instances.icon(found), mods(found)))
                 .toList();
+    }
+
+    private static int mods(Instance found) {
+        try {
+            return Library.list(found, ContentKind.MOD).size();
+        } catch (UncheckedIOException e) {
+            e.printStackTrace();
+            return -1;
+        }
     }
 
     private void planUpdates(List<InstallPlan.Item> chosen) {
