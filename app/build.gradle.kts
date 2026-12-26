@@ -38,6 +38,8 @@ tasks.jar {
     dependsOn(configurations.runtimeClasspath)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from(configurations.runtimeClasspath.map { files -> files.map { zipTree(it) } })
+    // A signature of one library would not match the merged jar.
+    exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
 }
 
 tasks.register<JavaExec>("run") {

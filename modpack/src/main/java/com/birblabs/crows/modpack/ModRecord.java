@@ -83,12 +83,19 @@ public final class ModRecord {
 
     public static Optional<ModRecord> read(Path file) {
         try {
-            var record = new ModRecord(new TomlParser().parse(Files.readString(file)),
-                    file.getFileName().toString().replaceFirst("\\.pw\\.toml$", ""));
+            return parse(Files.readString(file), file.getFileName().toString().replaceFirst("\\.pw\\.toml$", ""));
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    public static Optional<ModRecord> parse(String toml, String slug) {
+        try {
+            var record = new ModRecord(new TomlParser().parse(toml), slug);
             return record.config.get(List.of("filename")) instanceof String name && !name.isEmpty()
                     ? Optional.of(record)
                     : Optional.empty();
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             return Optional.empty();
         }
     }
