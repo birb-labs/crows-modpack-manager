@@ -168,7 +168,7 @@ public final class AccountController implements AccountActions {
             case PROFILE -> reload();
             case FRIENDS -> loadFriends();
             case USERS -> loadUsers();
-            case HOME, SETTINGS -> {}
+            case HOME, MODPACKS, SETTINGS -> {}
         }
     }
 

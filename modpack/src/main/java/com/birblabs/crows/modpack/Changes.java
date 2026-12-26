@@ -119,6 +119,7 @@ public final class Changes {
             case Change.Toggle(var installed, var enabled) -> {
                 if (installed.enabled() != enabled) {
                     rename(target, installed, enabled, staging);
+                    keepIdentified(target, folder, installed, staging);
                 }
             }
             case Change.Put(var item) -> {
@@ -154,6 +155,18 @@ public final class Changes {
         var toml = staging.resolve(UUID.randomUUID().toString());
         Files.writeString(toml, record.toToml());
         target.put(freeRecord(index, slug, target), toml);
+    }
+
+    // A record recognised by its sum is written down the first time the file is changed.
+    private static void keepIdentified(Map<Path, Path> target, Path folder, Installed installed, Path staging)
+            throws IOException {
+        if (installed.record().isEmpty() || installed.recordFile().isPresent()) {
+            return;
+        }
+        var record = installed.record().get();
+        var toml = staging.resolve(UUID.randomUUID().toString());
+        Files.writeString(toml, record.toToml());
+        target.put(freeRecord(folder.resolve(".index"), SafeName.check(record.slug()), target), toml);
     }
 
     private static void remove(Map<Path, Path> target, Installed installed) {

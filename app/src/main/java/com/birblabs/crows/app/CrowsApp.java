@@ -26,8 +26,14 @@ import com.birblabs.crows.core.update.Keys;
 import com.birblabs.crows.core.update.Manifest;
 import com.birblabs.crows.core.update.UpdateResult;
 import com.birblabs.crows.core.update.UpdateService;
+import com.birblabs.crows.modpack.Changes;
+import com.birblabs.crows.modpack.Instances;
+import com.birblabs.crows.modpack.ModrinthClient;
+import com.birblabs.crows.modpack.Planner;
+import com.birblabs.crows.modpack.RunningInstances;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -59,9 +65,15 @@ public final class CrowsApp extends Application implements ViewActions {
         thread.setDaemon(true);
         return thread;
     });
+    private final ExecutorService modpacksWorker = Executors.newSingleThreadExecutor(task -> {
+        var thread = new Thread(task, "modpacks");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final Drafts drafts = new Drafts();
 
     private AccountController account;
+    private ModpacksController modpacks;
     private DataDirs dirs;
     private Settings settings;
     private Version running;
@@ -94,6 +106,7 @@ public final class CrowsApp extends Application implements ViewActions {
         account = new AccountController(new AccountService(new AccountStore(dirs.root()), ApiClient::new), accounts,
                 Platform::runLater, CrowsApp::browse, drafts, this::render);
         account.start();
+        modpacks = modpacks();
         stage.setTitle("Crow's Modpack Manager");
         stage.getIcons().add(new Image(resource("icon.png")));
         stage.setMinWidth(900);
@@ -119,6 +132,9 @@ public final class CrowsApp extends Application implements ViewActions {
     public void select(Tab selected) {
         tab = selected;
         account.opened(selected);
+        if (selected == Tab.MODPACKS) {
+            modpacks.refresh();
+        }
     }
 
     @Override
@@ -200,6 +216,18 @@ public final class CrowsApp extends Application implements ViewActions {
             case UpdateResult.Downloaded downloaded when downloaded.notifyUser() -> Optional.of(downloaded.manifest());
             case null, default -> Optional.empty();
         };
+    }
+
+    private ModpacksController modpacks() {
+        var env = System.getenv();
+        var own = env.getOrDefault("INST_DIR", "");
+        var instances = new Instances(Instances.locate(env, Os.current(), Path.of(System.getProperty("user.home"))),
+                own.isBlank() ? dirs.root() : Path.of(own));
+        var client = new ModrinthClient(ModrinthClient.DEFAULT,
+                "birb-labs/crows-modpack-manager/" + running);
+        return new ModpacksController(instances, new Planner(client),
+                new Changes(dirs.root().resolve("undo"), client, RunningInstances::running), client,
+                modpacksWorker, Platform::runLater, this::render);
     }
 
     private static void browse(URI url) {

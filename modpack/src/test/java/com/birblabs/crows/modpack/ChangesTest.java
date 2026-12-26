@@ -185,6 +185,24 @@ class ChangesTest {
     }
 
     @Test
+    void togglingAnIdentifiedModWritesItsRecord() throws IOException {
+        file("mods/b.jar", "b");
+        var bare = installed("b.jar");
+        var found = item(InstallPlan.Action.INSTALL, "b", "b.jar", null);
+        var identified = new Installed(bare.file(), true, false,
+                Optional.of(ModRecord.modrinth(found.project(), found.version(), "b.jar")), Optional.empty());
+        var before = snapshot();
+
+        apply(new Change.Toggle(identified, false));
+
+        assertEquals(List.of("mods/.index/b.pw.toml", "mods/b.jar.disabled"), List.copyOf(snapshot().keySet()));
+
+        changes.undo(instance);
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
     void removeThenUndoBringsBothBack() throws IOException {
         file("mods/a.jar", "a");
         record("a", "a.jar", "modrinth");

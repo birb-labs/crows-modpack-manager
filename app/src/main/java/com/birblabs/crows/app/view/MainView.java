@@ -62,6 +62,7 @@ public final class MainView extends BorderPane {
         content.setMaxWidth(720);
         return switch (state.tab()) {
             case HOME -> card(new HomePage(state, actions));
+            case MODPACKS -> card(new VBox());
             case SETTINGS -> card(new SettingsPage(state, actions, account));
             case PROFILE -> {
                 content.setMaxWidth(1100);

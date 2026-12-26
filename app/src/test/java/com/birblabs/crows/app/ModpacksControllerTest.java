@@ -1,0 +1,315 @@
+package com.birblabs.crows.app;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.birblabs.crows.account.FakeServer;
+import com.birblabs.crows.app.view.ModpacksState;
+import com.birblabs.crows.modpack.Changes;
+import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.Instances;
+import com.birblabs.crows.modpack.ModrinthClient;
+import com.birblabs.crows.modpack.Planner;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.LinkedBlockingQueue;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ModpacksControllerTest {
+    private final FakeServer server = new FakeServer();
+    private final LinkedBlockingQueue<Runnable> ui = new LinkedBlockingQueue<>();
+    private ModpacksController controller;
+    private boolean running;
+
+    @TempDir
+    Path dir;
+
+    @BeforeEach
+    void start() throws IOException {
+        instance("alpha", "Alpha");
+        mod("alpha", "a", "a-1.jar");
+        var client = new ModrinthClient(server.uri(), "tests");
+        controller = new ModpacksController(new Instances(dir.resolve("instances"), dir.resolve("own")),
+                new Planner(client), new Changes(dir.resolve("undo"), client, target -> running), client,
+                Runnable::run, ui::add, () -> {});
+    }
+
+    @AfterEach
+    void stop() {
+        server.close();
+    }
+
+    private Path mods(String folder) {
+        return dir.resolve("instances/" + folder + "/minecraft/mods");
+    }
+
+    private void instance(String folder, String name) throws IOException {
+        Files.createDirectories(mods(folder));
+        var root = dir.resolve("instances/" + folder);
+        Files.writeString(root.resolve("instance.cfg"), "[General]\nname=" + name + "\n");
+        Files.writeString(root.resolve("mmc-pack.json"), """
+                {"components":[{"uid":"net.minecraft","version":"1.20.1"},
+                               {"uid":"net.minecraftforge","version":"47.4.10"}],"formatVersion":1}""");
+    }
+
+    private void mod(String folder, String id, String filename, String... requires) throws IOException {
+        Files.writeString(mods(folder).resolve(filename), filename);
+        var dependencies = new StringBuilder();
+        for (var required : requires) {
+            dependencies.append("[[x-prismlauncher-dependencies]]\naddonId = '%s'\ntype = 'REQUIRED'\n"
+                    .formatted(required));
+        }
+        var index = Files.createDirectories(mods(folder).resolve(".index"));
+        Files.writeString(index.resolve(id + ".pw.toml"), """
+                filename = '%s'
+                name = '%s'
+                x-prismlauncher-release-type = 'release'
+                [update.modrinth]
+                mod-id = '%s'
+                version = '%s-1'
+                %s""".formatted(filename, id.toUpperCase(), id, id, dependencies));
+    }
+
+    private String version(String project, String id, String published) {
+        var content = (id + ".jar").getBytes(StandardCharsets.UTF_8);
+        server.reply("/files/" + id, 200, "application/java-archive", content);
+        try {
+            var sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(content));
+            return """
+                    {"id":"%s","project_id":"%s","name":"%s","version_number":"%s","version_type":"release",
+                     "date_published":"%s","loaders":["forge"],"game_versions":["1.20.1"],"dependencies":[],
+                     "files":[{"url":"%s/files/%s","filename":"%s.jar","primary":true,"size":1,
+                               "hashes":{"sha512":"%s"}}]}"""
+                    .formatted(id, project, id, id, published, server.uri(), id, id, sha);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void catalogue(String id) {
+        server.json("/projects", 200,
+                "[{\"id\":\"%s\",\"slug\":\"%s\",\"title\":\"%s\"}]".formatted(id, id, id.toUpperCase()));
+    }
+
+    private void offersB() {
+        catalogue("b");
+        server.json("/project/b/version", 200, "[" + version("b", "b-1", "2026-01-01T00:00:00Z") + "]");
+    }
+
+    private void drain() {
+        for (var task = ui.poll(); task != null; task = ui.poll()) {
+            task.run();
+        }
+    }
+
+    private ModpacksState.Open open() {
+        return controller.state().open();
+    }
+
+    private void openAlpha() {
+        controller.refresh();
+        drain();
+        controller.open(controller.state().instances().getFirst().instance());
+        drain();
+    }
+
+    private Installed installed(String title) {
+        return open().installed().stream().filter(item -> item.title().equals(title)).findFirst().orElseThrow();
+    }
+
+    private List<String> titles() {
+        return open().installed().stream().map(Installed::title).toList();
+    }
+
+    @Test
+    void listsInstancesAndOpensOne() {
+        controller.refresh();
+        assertTrue(controller.state().busy());
+        drain();
+
+        var summary = controller.state().instances().getFirst();
+        assertEquals("Alpha", summary.instance().name());
+        assertEquals(1, summary.mods());
+        assertFalse(controller.state().busy());
+
+        controller.open(summary.instance());
+        drain();
+
+        assertEquals(List.of("A"), titles());
+    }
+
+    @Test
+    void installingAsksForConfirmationFirst() {
+        openAlpha();
+        offersB();
+
+        controller.install("b", null);
+        drain();
+
+        assertEquals("B", open().pending().items().getFirst().project().title());
+        assertFalse(Files.exists(mods("alpha").resolve("b-1.jar")));
+
+        controller.confirm();
+        drain();
+
+        assertNull(open().pending());
+        assertTrue(Files.exists(mods("alpha").resolve("b-1.jar")));
+        assertEquals(List.of("A", "B"), titles());
+        assertEquals("B", open().undoable());
+    }
+
+    @Test
+    void offersUndoAfterAChange() {
+        openAlpha();
+
+        controller.enable(installed("A"), false);
+        drain();
+
+        assertFalse(installed("A").enabled());
+        assertEquals("A", open().undoable());
+
+        controller.undo();
+        drain();
+
+        assertTrue(installed("A").enabled());
+        assertNull(open().undoable());
+    }
+
+    @Test
+    void removingANeededModWarnsAndWaits() throws IOException {
+        mod("alpha", "c", "c.jar", "a");
+        openAlpha();
+
+        controller.remove(installed("A"));
+        drain();
+
+        assertEquals(List.of("C"), open().warnings());
+        assertEquals(List.of("A", "C"), titles());
+
+        controller.remove(installed("A"));
+        drain();
+
+        assertEquals(List.of("C"), titles());
+        assertEquals(List.of(), open().warnings());
+    }
+
+    @Test
+    void updatesWaitForConfirmationAndALockedModDropsOut() throws IOException {
+        openAlpha();
+        var current = version("a", "a-1", "2026-01-01T00:00:00Z");
+        var newer = version("a", "a-2", "2026-02-01T00:00:00Z");
+        var hash = ModrinthClient.sha512(mods("alpha").resolve("a-1.jar"));
+        server.json("/version_files", 200, "{\"%s\":%s}".formatted(hash, current));
+        server.json("/version_files/update", 200, "{\"%s\":%s}".formatted(hash, newer));
+        catalogue("a");
+
+        controller.checkUpdates();
+        drain();
+        assertEquals(1, open().updates().size());
+
+        controller.lock(installed("A"), true);
+        drain();
+        assertEquals(0, open().updates().size());
+
+        controller.lock(installed("A"), false);
+        drain();
+        controller.checkUpdates();
+        drain();
+        controller.updateAll();
+        drain();
+        controller.confirm();
+        drain();
+
+        assertTrue(Files.exists(mods("alpha").resolve("a-2.jar")));
+        assertFalse(Files.exists(mods("alpha").resolve("a-1.jar")));
+        assertEquals(0, open().updates().size());
+    }
+
+    @Test
+    void namesModsThatCameWithoutARecord() throws IOException {
+        Files.writeString(mods("alpha").resolve("zz.jar"), "zz");
+        var hash = ModrinthClient.sha512(mods("alpha").resolve("zz.jar"));
+        server.json("/version_files", 200, "{\"%s\":%s}".formatted(hash, version("z", "z-1", "2026-01-01T00:00:00Z")));
+        catalogue("z");
+
+        openAlpha();
+
+        assertEquals(List.of("A", "Z"), titles());
+        assertFalse(Files.exists(mods("alpha").resolve(".index/z.pw.toml")));
+    }
+
+    @Test
+    void aSlowReplyForAClosedInstanceIsIgnored() throws IOException {
+        instance("beta", "Beta");
+        controller.refresh();
+        drain();
+        var alpha = controller.state().instances().get(0).instance();
+        var beta = controller.state().instances().get(1).instance();
+
+        controller.open(alpha);
+        controller.open(beta);
+        drain();
+        assertEquals(List.of(), titles());
+
+        controller.open(alpha);
+        controller.close();
+        drain();
+        assertNull(open());
+        assertFalse(controller.state().busy());
+    }
+
+    @Test
+    void showsOfflineWithoutLosingTheList() {
+        openAlpha();
+        server.close();
+
+        controller.searching(true);
+        drain();
+
+        assertEquals("error.offline", controller.state().messageKey());
+        assertEquals(List.of("A"), titles());
+        assertFalse(controller.state().busy());
+    }
+
+    @Test
+    void errorsBecomeMessages() throws IOException {
+        openAlpha();
+
+        running = true;
+        controller.enable(installed("A"), false);
+        drain();
+        assertEquals("error.instance_running", controller.state().messageKey());
+        running = false;
+
+        controller.enable(installed("A"), false);
+        drain();
+        Files.writeString(mods("alpha").resolve("a-1.jar.disabled"), "changed outside");
+        controller.undo();
+        drain();
+        assertEquals("error.undo_conflict", controller.state().messageKey());
+
+        offersB();
+        controller.install("b", null);
+        drain();
+        server.json("/files/b-1", 500, "no");
+        controller.confirm();
+        drain();
+        assertEquals("error.bad_download", controller.state().messageKey());
+
+        server.reply("/search", 200, "text/html", "<html>".getBytes(StandardCharsets.UTF_8));
+        controller.search("x");
+        drain();
+        assertEquals("error.server_error", controller.state().messageKey());
+    }
+}

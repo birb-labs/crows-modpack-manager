@@ -18,8 +18,8 @@ class TabTest {
 
     @Test
     void showsOnlyWhatTheRoleMayUse() {
-        var member = List.of(Tab.HOME, Tab.FRIENDS, Tab.PROFILE, Tab.SETTINGS);
-        var manager = List.of(Tab.HOME, Tab.FRIENDS, Tab.PROFILE, Tab.USERS, Tab.SETTINGS);
+        var member = List.of(Tab.HOME, Tab.MODPACKS, Tab.FRIENDS, Tab.PROFILE, Tab.SETTINGS);
+        var manager = List.of(Tab.HOME, Tab.MODPACKS, Tab.FRIENDS, Tab.PROFILE, Tab.USERS, Tab.SETTINGS);
 
         assertEquals(List.of(), Tab.visible(new Session.SignedOut(Session.Reason.NONE)));
         assertEquals(List.of(Tab.HOME, Tab.SETTINGS), Tab.visible(new Session.Guest()));
