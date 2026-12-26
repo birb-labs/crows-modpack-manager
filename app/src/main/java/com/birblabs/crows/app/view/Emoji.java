@@ -16,8 +16,8 @@ import org.jsoup.nodes.Element;
 import org.jsoup.nodes.TextNode;
 
 /**
- * Color emoji as pictures (Twemoji): the toolkit draws none by itself, and its web view breaks every
- * character outside the basic plane that is not written as a reference.
+ * Color emoji as pictures (Twemoji), since the toolkit draws none by itself, and other characters outside
+ * the basic plane as outlines.
  */
 final class Emoji {
     private static final int LONGEST = 10;
@@ -50,7 +50,7 @@ final class Emoji {
         return bytes == null ? null : new Image(new ByteArrayInputStream(bytes));
     }
 
-    /** The same markup with emoji turned into pictures and the rest of the high characters into references. */
+    /** The same markup with nothing left in the text that the web view would get wrong. */
     static String html(String html) {
         var document = Jsoup.parseBodyFragment(html);
         document.outputSettings().prettyPrint(false);
@@ -74,7 +74,23 @@ final class Emoji {
             while (length > 0 && (name = picture(points, at, length)) == null) {
                 length--;
             }
-            if (length == 0) {
+            Element replaced;
+            if (length > 0) {
+                replaced = new Element("img")
+                        .attr("class", "emoji")
+                        .attr("alt", new String(points, at, length))
+                        .attr("src", "data:image/png;base64,"
+                                + Base64.getEncoder().encodeToString(Pictures.BY_NAME.get(name)));
+                at += length;
+            } else if (Character.isSupplementaryCodePoint(points[at])) {
+                var letter = Glyphs.svg(points[at++]);
+                if (letter.isEmpty()) {
+                    text.append('\uFFFD');
+                    drawn = true;
+                    continue;
+                }
+                replaced = letter.get();
+            } else {
                 text.appendCodePoint(points[at++]);
                 continue;
             }
@@ -82,13 +98,8 @@ final class Emoji {
                 node.before(new TextNode(text.toString()));
                 text.setLength(0);
             }
-            node.before(new Element("img")
-                    .attr("class", "emoji")
-                    .attr("alt", new String(points, at, length))
-                    .attr("src", "data:image/png;base64,"
-                            + Base64.getEncoder().encodeToString(Pictures.BY_NAME.get(name))));
+            node.before(replaced);
             drawn = true;
-            at += length;
         }
         if (drawn) {
             if (!text.isEmpty()) {

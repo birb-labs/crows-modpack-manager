@@ -1,9 +1,11 @@
 package com.birblabs.crows.app.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -43,10 +45,23 @@ class EmojiTest {
     }
 
     @Test
-    void sendsCharactersOutsideTheBasicPlaneAsReferences() {
-        // Mathematical bold A and a rare Han character are not emoji, and loadContent would break them.
-        assertEquals("<p title=\"&#x1d400;\">&#x1d400; &#x20000;</p>",
-                Emoji.html("<p title=\"\uD835\uDC00\">\uD835\uDC00 \uD840\uDC00</p>"));
+    void neverLeavesACharacterTheWebViewWouldSpoil() {
+        // Mathematical bold A and a private use character of a high plane are not emoji.
+        var page = Emoji.html("<p title=\"\uD835\uDC00\">a\uD835\uDC00b\uDBC0\uDC00c</p>");
+
+        assertTrue(page.startsWith("<p title=\"&#x1d400;\">a"), page);
+        var text = page.replaceAll("<[^>]*>", "");
+        assertFalse(text.contains("&#x1d400;") || text.contains("&#x100000;"), text);
+        assertTrue(text.contains("b\uFFFDc"), "no font draws the second: " + text);
+    }
+
+    @Test
+    void drawsARareLetterAsItsOutline() {
+        var letter = Emoji.html("\uD835\uDC00");
+
+        assumeTrue(!letter.equals("\uFFFD"), "no font on this computer has the letter");
+        assertTrue(letter.matches("<svg class=\"glyph\" viewbox=\"[^\"]+\" style=\"[^\"]+\" aria-label=\"&#x1d400;\">"
+                + "<path fill=\"currentColor\" d=\"M[^\"]+\"></path></svg>"), letter);
     }
 
     @Test
