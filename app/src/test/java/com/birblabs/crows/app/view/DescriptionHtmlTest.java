@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class DescriptionHtmlTest {
     private static final String POLICY = "<meta http-equiv=\"Content-Security-Policy\" "
-            + "content=\"default-src 'none'; img-src https:; style-src 'unsafe-inline'\">";
+            + "content=\"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'\">";
 
     @Test
     void carriesTheContentPolicy() {
@@ -91,5 +91,10 @@ class DescriptionHtmlTest {
     private static String body(String markdown) {
         var page = DescriptionHtml.render(markdown, true);
         return page.substring(page.indexOf("<body>"));
+    }
+
+    @Test
+    void drawsEmojiInDescriptions() {
+        assertTrue(body("fast \uD83D\uDE80").contains("<img class=\"emoji\""));
     }
 }

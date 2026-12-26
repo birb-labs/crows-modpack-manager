@@ -1,6 +1,5 @@
 package com.birblabs.crows.app.view;
 
-import com.birblabs.crows.core.DataDirs;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Insight;
@@ -45,15 +44,11 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.DragEvent;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.scene.web.WebEngine;
-import javafx.scene.web.WebView;
 import org.jsoup.Jsoup;
 
 final class ModPage extends VBox {
@@ -62,6 +57,7 @@ final class ModPage extends VBox {
     private final ModpackActions actions;
     private final Consumer<URI> openLink;
     private final RemoteImages images;
+    private final HtmlPane web = new HtmlPane(this::open);
     private final HBox heading = new HBox(8);
     private final FlowPane links = new FlowPane(8, 8);
     private final HBox parts = new HBox();
@@ -82,10 +78,6 @@ final class ModPage extends VBox {
     private String stored = "";
     private final FlowPane gallery = new FlowPane(10, 10);
     private final ScrollPane galleryPart = new ScrollPane(gallery);
-    private WebView web;
-    private boolean webFailed;
-    private String html = "";
-    private boolean activated;
     private Part part = Part.DESCRIPTION;
     private int request = -1;
     private Object partShape;
@@ -577,68 +569,8 @@ final class ModPage extends VBox {
         var text = project.body().isBlank() ? project.description() : project.body();
         var forge = project.source() == ModRecord.Source.CURSEFORGE;
         var next = forge ? DescriptionHtml.renderHtml(text, dark) : DescriptionHtml.render(text, dark);
-        if (web == null && !webFailed) {
-            try {
-                web = webView();
-            } catch (Throwable e) {
-                // Some systems miss the libraries of the web engine; the text is still readable.
-                e.printStackTrace();
-                webFailed = true;
-            }
-        }
-        if (web == null) {
-            var plain = new ScrollPane(Ui.label(forge ? plain(text) : text));
-            plain.setFitToWidth(true);
-            VBox.setVgrow(plain, Priority.ALWAYS);
-            return plain;
-        }
-        if (repaint || !next.equals(html)) {
-            html = next;
-            activated = false;
-            web.getEngine().loadContent(html);
-        }
+        web.show(next, forge ? plain(text) : text, repaint);
         return web;
-    }
-
-    private WebView webView() {
-        var view = new WebView();
-        view.setContextMenuEnabled(false);
-        view.setMinWidth(0);
-        view.setPrefWidth(1);
-        VBox.setVgrow(view, Priority.ALWAYS);
-        var engine = view.getEngine();
-        engine.setJavaScriptEnabled(false);
-        engine.setUserDataDirectory(DataDirs.current().root().resolve("webview").toFile());
-        view.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> activated = true);
-        view.addEventFilter(KeyEvent.KEY_PRESSED, event -> activated |= event.getCode() == KeyCode.ENTER);
-        // Following a link would replace the description; it opens in the browser instead.
-        engine.locationProperty().addListener((observable, before, location) -> {
-            if (location != null && !location.isEmpty() && !location.equals("about:blank")) {
-                follow(location);
-                Platform.runLater(() -> {
-                    engine.getLoadWorker().cancel();
-                    engine.loadContent(html);
-                });
-            }
-        });
-        engine.setCreatePopupHandler(features -> {
-            var popup = new WebEngine();
-            popup.setJavaScriptEnabled(false);
-            popup.locationProperty().addListener((observable, before, location) -> {
-                follow(location);
-                Platform.runLater(() -> popup.getLoadWorker().cancel());
-            });
-            return popup;
-        });
-        return view;
-    }
-
-    // The page may try to move on by itself: only the reader can send the browser somewhere.
-    private void follow(String url) {
-        if (activated) {
-            activated = false;
-            open(url);
-        }
     }
 
     private void gallery() {
