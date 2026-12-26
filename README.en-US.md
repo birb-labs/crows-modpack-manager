@@ -7,13 +7,14 @@ A Birb Labs program that runs as the pre-launch command of a
 is never started: closing or killing the program aborts the launch.
 
 **Status:** alpha releases. It has the foundation (automatic updates, channels, themes and
-languages) and accounts (sign-in, profile, friends and user management). Modpack creation and servers
-come in later phases.
+languages), accounts (sign-in, profile, friends and user management) and modpack building with
+Modrinth. CurseForge, folders, sharing and servers come in later phases.
 
 ## Requirements
 
 - Linux or Windows
 - Prism Launcher with a Microsoft account added
+- Java 21 on the program's instance (Prism downloads it)
 - Internet on the first start
 
 ## Installation
@@ -56,6 +57,26 @@ for a new link.
 
 In **Settings > Server** you can point the program at another server. To host your own, see
 [server/README.en-US.md](server/README.en-US.md).
+
+## Modpacks
+
+The **Modpacks** tab is shown to signed-in users. It works directly on your Prism instances: what you
+do here shows up there, and the other way around. The program's own instance is not listed.
+
+- **Installed:** the instance's mods, resource packs and shaders. Turn them on or off, remove, lock or
+  change their version. Removing a mod another one needs asks first.
+- **Search:** searches Modrinth, already filtered by Minecraft version and loader. The project page
+  has the description, gallery and versions. Before downloading, the program lists everything it will
+  install, required dependencies included.
+- **Updates:** **Check for updates**, then **Update**. Locked mods are left out, both here and in
+  Prism.
+- **Undo:** reverts the last change.
+- **New instance:** pick a name, Minecraft version and loader (Fabric, Forge, NeoForge, Quilt or
+  none). Prism downloads the game on the first launch.
+
+Mods that came from CurseForge are listed and can be turned on, off or removed; changing their version
+is not supported yet. Close the game before changing an instance. Without internet, listing, turning
+on or off, removing and undoing still work.
 
 ## Channels and updates
 

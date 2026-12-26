@@ -6,14 +6,16 @@ Programa de Birb Labs que se ejecuta como comando de pre-lanzamiento de una inst
 [Prism Launcher](https://prismlauncher.org) para crear, gestionar y compartir modpacks. Minecraft
 nunca se abre: cerrar o finalizar el programa interrumpe el lanzamiento.
 
-**Estado:** versiones alfa. Ya está la base (actualización automática, canales, temas e idiomas) y
-las cuentas (inicio de sesión, perfil, amigos y administración de usuarios). La creación de modpacks
-y los servidores llegan en las próximas fases.
+**Estado:** versiones alfa. Ya están la base (actualización automática, canales, temas e idiomas),
+las cuentas (inicio de sesión, perfil, amigos y administración de usuarios) y la creación de modpacks
+con Modrinth. CurseForge, las carpetas, el uso compartido y los servidores llegan en las próximas
+fases.
 
 ## Requisitos
 
 - Linux o Windows
 - Prism Launcher con una cuenta de Microsoft añadida
+- Java 21 en la instancia del programa (Prism lo descarga)
 - Internet en el primer inicio
 
 ## Instalación
@@ -56,6 +58,26 @@ enlace nuevo a un administrador.
 
 En **Configuración > Servidor** se puede apuntar el programa a otro servidor. Para alojar el suyo, vea
 [server/README.es.md](server/README.es.md).
+
+## Modpacks
+
+La pestaña **Modpacks** aparece para quien inició sesión. Trabaja directamente en las instancias de su
+Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio programa no se muestra.
+
+- **Instalados:** mods, texturas y shaders de la instancia. Se pueden activar, desactivar, quitar,
+  bloquear y cambiar de versión. Al quitar un mod del que depende otro, el programa avisa antes.
+- **Buscar:** busca en Modrinth ya filtrado por la versión de Minecraft y el loader. La página del
+  proyecto tiene descripción, galería y versiones. Antes de descargar, el programa muestra todo lo que
+  va a instalar, incluidas las dependencias obligatorias.
+- **Actualizaciones:** **Buscar actualizaciones** y luego **Actualizar**. Los mods bloqueados quedan
+  fuera, aquí y en Prism.
+- **Deshacer:** revierte el último cambio.
+- **Nueva instancia:** elija nombre, versión de Minecraft y loader (Fabric, Forge, NeoForge, Quilt o
+  ninguno). Prism descarga el juego en el primer inicio.
+
+Los mods que vinieron de CurseForge aparecen en la lista y se pueden activar, desactivar y quitar;
+cambiar su versión todavía no. Cierre el juego antes de modificar una instancia. Sin internet siguen
+funcionando la lista, activar, desactivar, quitar y deshacer.
 
 ## Canales y actualizaciones
 
