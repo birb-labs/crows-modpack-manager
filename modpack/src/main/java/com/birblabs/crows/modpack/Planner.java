@@ -27,7 +27,8 @@ public final class Planner {
     public record Updates(List<InstallPlan.Item> items, Optional<Failure> failure) {}
 
     /** Records for files that had none, and where each file is found on the other site. */
-    public record Identified(Map<Path, ModRecord> records, Map<Path, ProjectRef> twins) {}
+    /** Complete when every site answered, so a file left unnamed is one no site has. */
+    public record Identified(Map<Path, ModRecord> records, Map<Path, ProjectRef> twins, boolean complete) {}
 
     private record Step(InstallPlan.Action action, ProjectVersion version, Optional<Installed> current) {
         ProjectRef ref() {
@@ -206,7 +207,7 @@ public final class Planner {
                         twins.put(file, record.ref());
                     }
                 }));
-        return new Identified(records, twins);
+        return new Identified(records, twins, failures.isEmpty());
     }
 
     /** Which enabled mods would miss the target, also known as its twin on the other site. */

@@ -9,10 +9,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -21,7 +23,7 @@ import java.util.stream.Stream;
 public final class Restore {
     public record Plan(List<Changes.Step> steps, List<String> install, List<String> remove, List<String> enable,
             List<String> disable, List<String> overwrite, List<String> unavailable,
-            Optional<HistoryDiff.Update> platform) {}
+            Optional<HistoryDiff.Update> platform, List<ModRecord.Source> silent) {}
 
     // A version of the point that only its site can give.
     private record Fetch(History.Item wanted, Optional<Installed> current) {}
@@ -39,6 +41,7 @@ public final class Restore {
     private final List<String> disable = new ArrayList<>();
     private final List<String> overwrite = new ArrayList<>();
     private final List<String> unavailable = new ArrayList<>();
+    private final Set<ModRecord.Source> silent = new LinkedHashSet<>();
 
     private Restore(Instance instance, History history, Planner planner) {
         this.instance = instance;
@@ -63,7 +66,7 @@ public final class Restore {
             names.sort(String.CASE_INSENSITIVE_ORDER);
         }
         return new Plan(steps, install, remove, enable, disable, overwrite, unavailable,
-                HistoryDiff.between(current, target).platform());
+                HistoryDiff.between(current, target).platform(), List.copyOf(silent));
     }
 
     private void content(History.Snapshot current, History.Snapshot target) throws IOException {
@@ -76,7 +79,9 @@ public final class Restore {
                 .flatMap(item -> HistoryDiff.project(item).stream())
                 .collect(Collectors.toCollection(HashSet::new));
         var fetches = new ArrayList<Fetch>();
-        for (var pair : HistoryDiff.pairs(current.items(), target.items())) {
+        var pairs = HistoryDiff.pairs(current.items(), target.items());
+        var offered = offered(pairs);
+        for (var pair : pairs) {
             var now = pair.from();
             var wanted = pair.to();
             var installed = now == null
@@ -86,7 +91,7 @@ public final class Restore {
                 continue;
             }
             if (wanted == null) {
-                if (recoverable(now)) {
+                if (recoverable(now, offered)) {
                     removes.add(step(now, new Change.Remove(installed)));
                     remove.add(HistoryDiff.name(now));
                 } else {
@@ -97,7 +102,10 @@ public final class Restore {
                     toggles.add(step(now, new Change.Toggle(installed, wanted.enabled())));
                     (wanted.enabled() ? enable : disable).add(HistoryDiff.name(wanted));
                 }
-            } else if (now != null && !recoverable(now)) {
+                if (HistoryDiff.locked(now) != HistoryDiff.locked(wanted)) {
+                    lock(now, HistoryDiff.locked(wanted), installed);
+                }
+            } else if (now != null && !recoverable(now, offered)) {
                 unavailable.add(HistoryDiff.name(now));
             } else if (wanted.blob() != null) {
                 write(wanted, Optional.ofNullable(installed));
@@ -111,26 +119,84 @@ public final class Restore {
         fetch(fetches);
     }
 
-    private static boolean recoverable(History.Item item) {
-        return item.blob() != null || HistoryDiff.project(item).isPresent();
+    // A site may have withdrawn a version, so it is asked before the one installed here is taken away.
+    private Set<String> offered(List<HistoryDiff.Pair> pairs) {
+        var offered = new HashSet<String>();
+        pairs.stream()
+                .filter(pair -> pair.from() != null && pair.from().blob() == null
+                        && HistoryDiff.project(pair.from()).isPresent()
+                        && (pair.to() == null || !HistoryDiff.sameVersion(pair.from(), pair.to())))
+                .map(pair -> pair.from().recorded().orElseThrow())
+                .collect(Collectors.groupingBy(ModRecord::source))
+                .forEach((site, records) -> versions(site,
+                        records.stream().map(ModRecord::versionId).distinct().toList())
+                        .forEach(version -> offered.add(version.projectId() + "/" + version.id() + "/" + site)));
+        return offered;
+    }
+
+    private List<ProjectVersion> versions(ModRecord.Source site, List<String> ids) {
+        try {
+            return planner.catalog(site).versionsById(ids);
+        } catch (ModrinthException e) {
+            silent.add(site);
+            return List.of();
+        }
+    }
+
+    private static boolean recoverable(History.Item item, Set<String> offered) {
+        if (item.blob() != null) {
+            return safe(item.filename()) && (item.record() == null || safe(item.slug()));
+        }
+        return HistoryDiff.project(item).isPresent() && item.recorded()
+                .map(record -> offered.contains(record.projectId() + "/" + record.versionId() + "/" + record.source()))
+                .orElse(false);
+    }
+
+    private static boolean safe(String name) {
+        try {
+            SafeName.check(name);
+            return true;
+        } catch (ModrinthException e) {
+            return false;
+        }
+    }
+
+    private void lock(History.Item now, boolean locked, Installed installed) throws IOException {
+        var record = now.recorded();
+        if (record.isEmpty() || !safe(now.slug())) {
+            return;
+        }
+        record.get().setLocked(locked);
+        var file = installed.recordFile()
+                .orElseGet(() -> freeRecord(instance.folder(now.kind()), now.slug(), Optional.empty()));
+        puts.add(new Changes.Step(
+                new Change.Write(file, record.get().toToml().getBytes(StandardCharsets.UTF_8))));
+        overwrite.add(HistoryDiff.name(now));
+    }
+
+    private static Path freeRecord(Path folder, String slug, Optional<Path> replaced) {
+        var record = folder.resolve(".index").resolve(slug + ".pw.toml");
+        for (var number = 2; Files.exists(record) && !replaced.map(record::equals).orElse(false); number++) {
+            record = record.resolveSibling(slug + "-" + number + ".pw.toml");
+        }
+        return record;
     }
 
     private void write(History.Item wanted, Optional<Installed> current) throws IOException {
         var folder = instance.folder(wanted.kind());
-        var name = SafeName.check(wanted.filename()) + (wanted.enabled() ? "" : Installed.DISABLED);
+        if (!recoverable(wanted, Set.of())) {
+            unavailable.add(HistoryDiff.name(wanted));
+            return;
+        }
+        var name = wanted.filename() + (wanted.enabled() ? "" : Installed.DISABLED);
         if (!Changes.writable(instance, folder.resolve(name))) {
             unavailable.add(HistoryDiff.name(wanted));
             return;
         }
         current.ifPresent(installed -> removes.add(new Changes.Step(wanted.kind(), new Change.Remove(installed))));
-        puts.add(new Changes.Step(new Change.Write(folder.resolve(name), history.blob(instance, wanted.blob()))));
+        puts.add(new Changes.Step(new Change.Write(folder.resolve(name), history.content(instance, wanted.blob()))));
         if (wanted.record() != null) {
-            var replaced = current.flatMap(Installed::recordFile);
-            var slug = SafeName.check(wanted.slug());
-            var record = folder.resolve(".index").resolve(slug + ".pw.toml");
-            for (var number = 2; Files.exists(record) && !replaced.map(record::equals).orElse(false); number++) {
-                record = record.resolveSibling(slug + "-" + number + ".pw.toml");
-            }
+            var record = freeRecord(folder, wanted.slug(), current.flatMap(Installed::recordFile));
             puts.add(new Changes.Step(new Change.Write(record, wanted.record().getBytes(StandardCharsets.UTF_8))));
         }
         (current.isPresent() ? overwrite : install).add(HistoryDiff.name(wanted));
@@ -140,14 +206,12 @@ public final class Restore {
         var bySite = fetches.stream().collect(Collectors.groupingBy(
                 fetch -> fetch.wanted().recorded().orElseThrow().source(), LinkedHashMap::new, Collectors.toList()));
         bySite.forEach((site, wanted) -> {
-            Map<String, ProjectVersion> versions = Map.of();
+            var versions = byId(versions(site, ids(wanted, ModRecord::versionId)), ProjectVersion::id);
             Map<String, Project> projects = Map.of();
             try {
-                var catalog = planner.catalog(site);
-                versions = byId(catalog.versionsById(ids(wanted, ModRecord::versionId)), ProjectVersion::id);
-                projects = byId(catalog.projects(ids(wanted, ModRecord::projectId)), Project::id);
+                projects = byId(planner.catalog(site).projects(ids(wanted, ModRecord::projectId)), Project::id);
             } catch (ModrinthException e) {
-                // A silent site leaves what is installed as it is.
+                silent.add(site);
             }
             for (var fetch : wanted) {
                 var record = fetch.wanted().recorded().orElseThrow();
@@ -174,6 +238,12 @@ public final class Restore {
         return found.stream().collect(Collectors.toMap(id, Function.identity(), (first, second) -> first));
     }
 
+    // A history is a file anyone can share, so it only writes where this program looks for settings.
+    private static boolean setting(String path) {
+        return path.equals(History.ORGANIZE) || path.equals("options.txt") || path.equals("servers.dat")
+                || path.startsWith("config/") && !List.of(path.split("/")).contains("..");
+    }
+
     // Settings made after the point stay; one the history does not hold now is never written over.
     private void files(History.Snapshot current, History.Snapshot target) throws IOException {
         for (var entry : target.files().entrySet()) {
@@ -185,11 +255,15 @@ public final class Restore {
             var organize = path.equals(History.ORGANIZE);
             var name = organize ? Organization.FILE : path;
             var file = organize ? instance.root().resolve(Organization.FILE) : instance.gameDir().resolve(path);
-            if (!Changes.writable(instance, file) || now == null && Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            if (!setting(path) || !Changes.writable(instance, file)
+                    || now == null && Files.exists(file, LinkOption.NOFOLLOW_LINKS)
+                    && !(organize && History.unarranged(file))) {
                 unavailable.add(name);
                 continue;
             }
-            puts.add(new Changes.Step(new Change.Write(file, history.blob(instance, entry.getValue()))));
+            puts.add(new Changes.Step(new Change.Write(file, organize
+                    ? history.organisation(instance, entry.getValue())
+                    : history.content(instance, entry.getValue()))));
             overwrite.add(name);
         }
     }

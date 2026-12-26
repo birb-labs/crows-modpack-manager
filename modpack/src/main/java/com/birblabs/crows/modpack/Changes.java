@@ -115,8 +115,8 @@ public final class Changes {
             }
             var target = new LinkedHashMap<Path, Path>();
             for (var entry : journal.get().entries()) {
-                var path = instance.gameDir().resolve(entry.path());
-                if (!Objects.equals(digest(path), entry.after())) {
+                var path = resolve(instance.gameDir(), entry.path());
+                if (!entry.path().equals(History.ORGANIZE) && !Objects.equals(digest(path), entry.after())) {
                     throw new ModrinthException("undo_conflict");
                 }
                 target.put(path, entry.backup() == null ? null : last.resolve(entry.backup()));
@@ -233,6 +233,11 @@ public final class Changes {
         return gameDir.relativize(path).toString().replace('\\', '/');
     }
 
+    // The game folder may be a link, so ".." is dropped from the text and not followed on disk.
+    private static Path resolve(Path gameDir, String path) {
+        return gameDir.resolve(path).normalize();
+    }
+
     // The target maps every path to touch to what it must hold, or null to remove it.
     private void plan(Map<Path, Path> target, Instance instance, Step step, Path staging) throws IOException {
         var folder = step.kind() == null ? null : instance.folder(step.kind());
@@ -259,7 +264,7 @@ public final class Changes {
             }
             case Change.Write write -> {
                 var content = staging.resolve(UUID.randomUUID().toString());
-                Files.write(content, write.content());
+                write.content().writeTo(content);
                 target.put(write.file().toAbsolutePath().normalize(), content);
             }
         }
@@ -330,7 +335,9 @@ public final class Changes {
             throws IOException {
         var name = enabled ? installed.filename() : installed.filename() + Installed.DISABLED;
         var destination = installed.file().resolveSibling(name);
-        if (Trees.exists(destination) && !Trees.digest(destination).equals(Trees.digest(installed.file()))) {
+        var leaving = target.containsKey(destination) && target.get(destination) == null;
+        if (!leaving && Trees.exists(destination)
+                && !Trees.digest(destination).equals(Trees.digest(installed.file()))) {
             throw new ModrinthException("name_taken");
         }
         var copy = staging.resolve(UUID.randomUUID().toString());
@@ -437,7 +444,7 @@ public final class Changes {
         var complete = true;
         for (var number = 0; number < entries.size(); number++) {
             var entry = entries.get(number);
-            var path = gameDir.resolve(entry.path());
+            var path = resolve(gameDir, entry.path());
             try {
                 Trees.delete(part(path, number));
                 Trees.delete(aside(path, number));
@@ -451,7 +458,7 @@ public final class Changes {
         }
         for (var number = 0; number < entries.size(); number++) {
             var entry = entries.get(number);
-            var path = gameDir.resolve(entry.path());
+            var path = resolve(gameDir, entry.path());
             try {
                 var now = digest(path);
                 if (Objects.equals(now, before(pending, entry))) {

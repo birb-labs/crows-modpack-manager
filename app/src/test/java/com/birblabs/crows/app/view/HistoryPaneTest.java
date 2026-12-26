@@ -18,6 +18,7 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -32,7 +33,7 @@ class HistoryPaneTest {
     private static final HistoryDiff.Changelog CHANGES = new HistoryDiff.Changelog(List.of("Sodium"), List.of(),
             List.of(new HistoryDiff.Update("Iris", "iris-1.jar", "iris-2.jar"),
                     new HistoryDiff.Update("own.jar", "own.jar", "own.jar")),
-            List.of(), List.of("Lithium"), List.of("options.txt"),
+            List.of(), List.of("Lithium"), List.of(), List.of(), List.of("options.txt"),
             Optional.of(new HistoryDiff.Update("", "1.20.1 Fabric 1", "1.21 Fabric 2")));
 
     @BeforeAll
@@ -59,13 +60,24 @@ class HistoryPaneTest {
         return pane;
     }
 
+    @SuppressWarnings("unchecked")
+    private static ListView<History.Point> versions(HistoryPane pane) {
+        return FxToolkit.find(pane, ListView.class, "history-points");
+    }
+
+    private static void layOut(HistoryPane pane) {
+        new javafx.scene.Scene(pane, 900, 600);
+        pane.applyCss();
+        pane.layout();
+    }
+
     private static ModpacksState.Past past(Restore.Plan plan) {
         return new ModpacksState.Past(POINTS, "two", false, CHANGES, plan);
     }
 
     private static Restore.Plan plan(List<com.birblabs.crows.modpack.Changes.Step> steps) {
         return new Restore.Plan(steps, List.of("Back"), List.of("Gone"), List.of(), List.of(), List.of("options.txt"),
-                List.of("Lost"), Optional.of(new HistoryDiff.Update("", "1.21 Fabric 2", "1.20.1 Fabric 1")));
+                List.of("Lost"), Optional.of(new HistoryDiff.Update("", "1.21 Fabric 2", "1.20.1 Fabric 1")), List.of());
     }
 
     @Test
@@ -73,6 +85,7 @@ class HistoryPaneTest {
         var views = new Views();
         FxToolkit.run(() -> {
             var pane = shown(views, past(null));
+            layOut(pane);
 
             var text = texts(pane);
             assertTrue(text.contains(MESSAGES.get("history.kind.CHANGE", "Sodium")), text);
@@ -82,7 +95,7 @@ class HistoryPaneTest {
             assertTrue(text.contains("options.txt"), text);
             assertFalse(text.contains(MESSAGES.get("history.removed")), text);
 
-            FxToolkit.find(pane, Button.class, "point-one").fire();
+            versions(pane).getSelectionModel().select(1);
             FxToolkit.find(pane, ToggleButton.class, "compare-NOW").fire();
             FxToolkit.find(pane, Button.class, "history-restore").fire();
             FxToolkit.find(pane, Button.class, "history-close").fire();
@@ -128,17 +141,38 @@ class HistoryPaneTest {
     }
 
     @Test
-    void everyVersionTakesOnlyTheRoomOfItsTwoLines() {
+    void aLongHistoryBuildsOnlyTheRowsInSight() {
         var views = new Views();
         FxToolkit.run(() -> {
-            var pane = shown(views, past(null));
-            new javafx.scene.Scene(pane, 900, 600);
-            pane.applyCss();
-            pane.layout();
+            var many = java.util.stream.IntStream.range(0, 2000)
+                    .mapToObj(number -> new History.Point("p" + number, History.Kind.NAMED, "n" + number,
+                            Instant.parse("2026-12-01T10:00:00Z")))
+                    .toList();
+            var pane = shown(views, new ModpacksState.Past(many, "p0", false, null, null));
+            layOut(pane);
 
-            var row = FxToolkit.find(pane, Button.class, "point-two");
+            var rows = versions(pane).lookupAll(".list-cell").stream()
+                    .map(node -> (javafx.scene.control.ListCell<?>) node)
+                    .filter(cell -> !cell.isEmpty())
+                    .toList();
 
-            assertTrue(row.getHeight() > 20 && row.getHeight() < 90, "height " + row.getHeight());
+            assertTrue(!rows.isEmpty() && rows.size() < 40, "rows " + rows.size());
+            rows.forEach(row -> assertTrue(row.getHeight() > 20 && row.getHeight() < 90,
+                    "height " + row.getHeight()));
+        });
+        assertEquals(List.of(), views.calls);
+    }
+
+    @Test
+    void saysWhenASiteDidNotAnswer() {
+        var views = new Views();
+        FxToolkit.run(() -> {
+            var plan = new Restore.Plan(List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                    List.of("Lost"), Optional.empty(), List.of(com.birblabs.crows.modpack.ModRecord.Source.MODRINTH));
+
+            var text = texts(shown(views, past(plan)));
+
+            assertTrue(text.contains(MESSAGES.get("history.silent", "Modrinth")), text);
         });
     }
 

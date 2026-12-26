@@ -80,6 +80,13 @@ class RestoreTest {
         changes.apply(instance, plan.steps(), "label");
     }
 
+    private String listed(String version) {
+        return """
+                {"id":"%s","project_id":"a","name":"A","version_number":"1","version_type":"release",
+                 "date_published":"2026-01-01T00:00:00Z","files":[{"url":"https://example.com/a.jar",
+                 "filename":"a.jar","primary":true,"size":1,"hashes":{"sha512":"0"}}]}""".formatted(version);
+    }
+
     private void onSite(String version, String filename, String content) throws NoSuchAlgorithmException {
         var bytes = content.getBytes(StandardCharsets.UTF_8);
         var sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(bytes));
@@ -87,8 +94,8 @@ class RestoreTest {
         server.json("/versions", 200, """
                 [{"id":"%s","project_id":"a","name":"A","version_number":"1","version_type":"release",
                   "date_published":"2026-01-01T00:00:00Z","files":[{"url":"%s/files/%s","filename":"%s",
-                  "primary":true,"size":%d,"hashes":{"sha512":"%s"}}]}]"""
-                .formatted(version, server.uri(), version, filename, bytes.length, sha));
+                  "primary":true,"size":%d,"hashes":{"sha512":"%s"}}]},%s]"""
+                .formatted(version, server.uri(), version, filename, bytes.length, sha, listed("v2")));
         server.json("/projects", 200, "[{\"id\":\"a\",\"slug\":\"a\",\"title\":\"A\"}]");
     }
 
@@ -176,6 +183,7 @@ class RestoreTest {
             assertEquals(List.of("A"), plan.unavailable(), "status " + status);
             assertEquals(List.of("options.txt"), plan.overwrite());
             assertEquals(1, plan.steps().size());
+            assertEquals(status == 500 ? List.of(ModRecord.Source.MODRINTH) : List.of(), plan.silent());
         }
     }
 
@@ -216,5 +224,105 @@ class RestoreTest {
 
         assertEquals(Optional.of(new HistoryDiff.Update("", "1.21 Fabric 0.16", "1.20.1 Forge 47")),
                 plan(point).platform());
+    }
+
+    private void sparse(String name, long size) throws IOException {
+        try (var file = new RandomAccessFile(path(name).toFile(), "rw")) {
+            file.setLength(size);
+        }
+    }
+
+    @Test
+    void bringsBackAKeptFileTooLargeToHoldAtOnce() throws IOException {
+        sparse("mods/big.jar", 55L * 1024 * 1024);
+        var point = point();
+        Files.delete(path("mods/big.jar"));
+
+        apply(plan(point));
+
+        assertEquals(55L * 1024 * 1024, Files.size(path("mods/big.jar")));
+    }
+
+    @Test
+    void neverRemovesAVersionItsSiteNoLongerGives() throws Exception {
+        var point = point();
+        file("mods/a-1.jar", "one");
+        mod("a-1.jar", "v1");
+
+        for (var status : List.of(200, 500)) {
+            server.json("/versions", status, "[]");
+
+            var plan = plan(point);
+
+            assertEquals(List.of("A"), plan.unavailable(), "status " + status);
+            assertEquals(List.of(), plan.remove());
+            assertTrue(plan.steps().isEmpty());
+        }
+        server.json("/versions", 200, "[" + listed("v1") + "]");
+
+        assertEquals(List.of("A"), plan(point).remove());
+    }
+
+    @Test
+    void listsANameThisSystemCannotWrite() throws IOException {
+        file("mods/od:d.jar", "mine");
+        var point = point();
+        Files.delete(path("mods/od:d.jar"));
+
+        var plan = plan(point);
+
+        assertEquals(List.of("od:d.jar"), plan.unavailable());
+        assertTrue(plan.steps().isEmpty());
+    }
+
+    @Test
+    void writesBackOnlyWhatAHistoryHolds() throws IOException {
+        file("options.txt", "a");
+        var point = point();
+        var read = history.read(instance, point);
+        var blob = read.files().get("options.txt");
+        var crafted = new History.Snapshot(read.minecraft(), read.loader(), read.loaderVersion(), read.items(),
+                java.util.Map.of("../instance.cfg", blob, "logs/x.log", blob, "config/../../instance.cfg", blob));
+
+        var plan = Restore.plan(instance, crafted, history, planner);
+
+        assertEquals(List.of("../instance.cfg", "config/../../instance.cfg", "logs/x.log"), plan.unavailable());
+        assertTrue(plan.steps().isEmpty());
+    }
+
+    @Test
+    void restoresTheUpdateLock() throws IOException {
+        file("mods/a-1.jar", "one");
+        mod("a-1.jar", "v1");
+        var point = point();
+        var record = path("mods/.index/a.pw.toml");
+        Files.writeString(record, "x-prismlauncher-lock-update = true\n" + Files.readString(record));
+
+        var plan = plan(point);
+        apply(plan);
+
+        assertEquals(List.of("A"), plan.overwrite());
+        assertFalse(ModRecord.read(record).orElseThrow().locked());
+    }
+
+    @Test
+    void goingBackThroughALinkedGameFolderCanBeUndone() throws IOException {
+        var elsewhere = dir.resolve("elsewhere/game");
+        Files.createDirectories(elsewhere.getParent());
+        Files.move(instance.gameDir(), elsewhere);
+        Files.createSymbolicLink(instance.gameDir(), elsewhere);
+        var organize = instance.root().resolve(Organization.FILE);
+        var first = """
+                {"shelves":{"MOD":{"folders":[{"id":"1","name":"A","parent":""}],"members":{},"closed":[]}}}""";
+        Files.writeString(organize, first);
+        var point = point();
+        var second = first.replace("\"A\"", "\"B\"");
+        Files.writeString(organize, second);
+
+        apply(plan(point));
+        assertTrue(Files.readString(organize).contains("\"A\""));
+        changes.undo(instance);
+
+        assertEquals(second, Files.readString(organize));
     }
 }

@@ -116,6 +116,14 @@ public final class ModRecord {
         return text("x-prismlauncher-release-type");
     }
 
+    public String hash() {
+        return text("download", "hash");
+    }
+
+    public String hashFormat() {
+        return text("download", "hash-format");
+    }
+
     public Source source() {
         if (config.contains(List.of("update", "modrinth"))) {
             return Source.MODRINTH;

@@ -1655,13 +1655,27 @@ class ModpacksControllerTest {
         controller.remove(installed("A"));
         drain();
 
-        assertNull(controller.state().messageKey());
+        assertEquals("modpacks.history_failed", controller.state().messageKey());
         assertEquals(List.of(), titles());
 
         controller.history();
         drain();
 
         assertEquals("error.history_error", controller.state().messageKey());
+        assertNull(past());
+    }
+
+    @Test
+    void closingTheHistoryDropsWhatWasStillOnItsWay() {
+        openAlpha();
+        var waiting = new ArrayDeque<Runnable>();
+        worker = waiting::add;
+        controller.history();
+
+        controller.closeHistory();
+        waiting.forEach(Runnable::run);
+        drain();
+
         assertNull(past());
     }
 }

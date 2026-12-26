@@ -3,6 +3,7 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.History;
 import com.birblabs.crows.modpack.HistoryDiff;
+import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Restore;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -11,9 +12,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.BiConsumer;
-import javafx.scene.Node;
+import java.util.stream.Collectors;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
@@ -31,7 +34,9 @@ final class HistoryPane extends VBox {
     private final TextField name = new TextField();
     private final Button save = new Button();
     private final Button close = new Button();
-    private final VBox points = new VBox(8);
+    private final ListView<History.Point> points = new ListView<>();
+    private final Label empty = Ui.label("", "muted");
+    private boolean selecting;
     private final VBox detail = new VBox(12);
     private Shown shown;
     private Messages messages;
@@ -54,15 +59,22 @@ final class HistoryPane extends VBox {
         var bar = new HBox(heading, name, save, close);
         bar.getStyleClass().add("bar");
 
-        var list = new ScrollPane(points);
-        list.setFitToWidth(true);
-        list.setPrefWidth(300);
-        list.setMinWidth(220);
+        // A list, so a long history builds only the rows in sight.
+        points.setId("history-points");
+        points.setPrefWidth(300);
+        points.setMinWidth(220);
+        points.setPlaceholder(empty);
+        points.setCellFactory(list -> new Row());
+        points.getSelectionModel().selectedItemProperty().addListener((property, old, point) -> {
+            if (!selecting && point != null) {
+                actions.selectPoint(point.id());
+            }
+        });
         var changes = new ScrollPane(detail);
         changes.setFitToWidth(true);
         changes.setMinWidth(0);
         HBox.setHgrow(changes, Priority.ALWAYS);
-        var body = new HBox(14, list, changes);
+        var body = new HBox(14, points, changes);
         VBox.setVgrow(body, Priority.ALWAYS);
         getChildren().setAll(bar, body);
     }
@@ -84,12 +96,19 @@ final class HistoryPane extends VBox {
         close.setAccessibleText(messages.get("history.close"));
         close.setTooltip(Ui.tip(messages.get("history.close")));
 
-        points.getChildren().setAll(past.points().stream().map(this::row).toList());
-        if (past.points().isEmpty()) {
-            points.getChildren().add(Ui.label(messages.get(busy ? "modpacks.loading" : "history.empty"), "muted"));
-        }
-        detail.getChildren().clear();
+        empty.setText(messages.get(busy ? "modpacks.loading" : "history.empty"));
         var selected = past.points().stream().filter(point -> point.id().equals(past.selected())).findFirst();
+        selecting = true;
+        if (!points.getItems().equals(past.points())) {
+            points.getItems().setAll(past.points());
+        }
+        // While the next point is read, the row the user moved to stays selected.
+        if (!busy || points.getSelectionModel().isEmpty()) {
+            selected.ifPresentOrElse(points.getSelectionModel()::select, points.getSelectionModel()::clearSelection);
+        }
+        selecting = false;
+        points.refresh();
+        detail.getChildren().clear();
         if (selected.isEmpty()) {
             return;
         }
@@ -100,23 +119,30 @@ final class HistoryPane extends VBox {
         }
     }
 
-    private Node row(History.Point point) {
-        // Labels that wrap inside a button claim the height of one word per line.
-        var when = new Label(date(point));
-        when.getStyleClass().addAll("muted", "small");
-        var text = new VBox(new Label(title(point)), when);
-        text.setMinWidth(0);
-        var row = new Button();
-        row.setId("point-" + point.id());
-        row.setAccessibleText(title(point) + ", " + date(point));
-        row.getStyleClass().add("instance-card");
-        if (point.id().equals(shown.past().selected())) {
-            row.getStyleClass().add("selected");
+    private final class Row extends ListCell<History.Point> {
+        private final Label title = new Label();
+        private final Label when = new Label();
+        private final VBox text = new VBox(title, when);
+
+        Row() {
+            when.getStyleClass().addAll("muted", "small");
+            text.setMinWidth(0);
+            setPrefWidth(0);
         }
-        row.setGraphic(text);
-        row.setMaxWidth(Double.MAX_VALUE);
-        row.setOnAction(event -> actions.selectPoint(point.id()));
-        return row;
+
+        @Override
+        protected void updateItem(History.Point point, boolean none) {
+            super.updateItem(point, none);
+            if (none || point == null) {
+                setGraphic(null);
+                setAccessibleText(null);
+                return;
+            }
+            title.setText(title(point));
+            when.setText(date(point));
+            setAccessibleText(title(point) + ", " + date(point));
+            setGraphic(text);
+        }
     }
 
     private void changes(History.Point point, ModpacksState.Past past, boolean busy) {
@@ -136,6 +162,8 @@ final class HistoryPane extends VBox {
             section("history.updated", found.updated().stream().map(HistoryPane::line).toList());
             section("history.enabled", found.enabled());
             section("history.disabled", found.disabled());
+            section("history.locked", found.locked());
+            section("history.unlocked", found.unlocked());
             section("history.files", found.files());
             found.platform().ifPresent(platform -> detail.getChildren()
                     .add(Ui.label(platform.from() + " -> " + platform.to())));
@@ -152,6 +180,12 @@ final class HistoryPane extends VBox {
         detail.getChildren().add(Ui.label(messages.get("history.restore.title"), "heading"));
         plan.platform().ifPresent(platform -> detail.getChildren()
                 .add(Ui.notice(messages.get("history.platform", platform.to(), platform.from()), "error")));
+        if (!plan.silent().isEmpty()) {
+            var sites = plan.silent().stream()
+                    .map(site -> site == ModRecord.Source.CURSEFORGE ? "CurseForge" : "Modrinth")
+                    .collect(Collectors.joining(", "));
+            detail.getChildren().add(Ui.notice(messages.get("history.silent", sites), "error"));
+        }
         if (plan.steps().isEmpty()) {
             detail.getChildren().add(Ui.label(messages.get("history.nothing_to_restore"), "muted"));
         }
@@ -211,6 +245,8 @@ final class HistoryPane extends VBox {
         section.accept("history.updated", changes.updated().stream().map(HistoryPane::line).toList());
         section.accept("history.enabled", changes.enabled());
         section.accept("history.disabled", changes.disabled());
+        section.accept("history.locked", changes.locked());
+        section.accept("history.unlocked", changes.unlocked());
         section.accept("history.files", changes.files());
         changes.platform().ifPresent(platform ->
                 text.append('\n').append(platform.from()).append(" -> ").append(platform.to()).append('\n'));

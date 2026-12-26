@@ -689,4 +689,30 @@ class ChangesTest {
         assertTrue(Files.exists(mods().resolve("a.jar.disabled")));
         assertEquals(record.toToml(), Files.readString(mods().resolve(".index/a.pw.toml")));
     }
+
+    @Test
+    void undoDoesNotMindTheOrganisationTheProgramRewroteSince() throws IOException {
+        var organize = instance.root().resolve(Organization.FILE);
+        Files.writeString(organize, "before");
+        changes.apply(instance, List.of(write(organize, "restored")), "label");
+        Files.writeString(organize, "a group was closed");
+
+        changes.undo(instance);
+
+        assertEquals("before", Files.readString(organize));
+    }
+
+    @Test
+    void aFileMayTakeTheNameOfOneBeingRemoved() throws IOException {
+        file("mods/foo.jar", "newer");
+        file("mods/foo.jar.disabled", "older");
+        var listed = Library.list(instance, ContentKind.MOD);
+        var enabled = listed.stream().filter(Installed::enabled).findFirst().orElseThrow();
+        var disabled = listed.stream().filter(item -> !item.enabled()).findFirst().orElseThrow();
+
+        apply(new Change.Remove(enabled), new Change.Toggle(disabled, true));
+
+        assertEquals("older", Files.readString(mods().resolve("foo.jar")));
+        assertFalse(Files.exists(mods().resolve("foo.jar.disabled")));
+    }
 }

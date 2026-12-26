@@ -129,6 +129,9 @@ public final class ModpacksController implements ModpackActions {
     private UserLibrary user = UserLibrary.empty();
     private ModpacksState.Draft draft;
     private ModpacksState.Past past;
+    // Counted up when the history is closed, so an answer still on its way does not open it again.
+    private int pastRequest;
+    private static final String HISTORY_FAILED = "modpacks.history_failed";
 
     // A confirmed change waiting for files only the user can download.
     private List<Changes.Step> held = List.of();
@@ -1251,8 +1254,8 @@ public final class ModpacksController implements ModpackActions {
         updates.clear();
         var label = undoable == null ? "" : undoable;
         edit(() -> {
-            recorded(edited, History.Kind.UNDO, label, () -> changes.undo(edited));
-            return content(edited, content);
+            var warning = recorded(edited, History.Kind.UNDO, label, () -> changes.undo(edited));
+            return warned(content(edited, content), warning);
         });
     }
 
@@ -1262,14 +1265,21 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         var target = instance;
-        run(() -> {
-            mark(target, History.Kind.OTHER, "");
+        var saved = new boolean[1];
+        show(() -> {
+            saved[0] = mark(target, History.Kind.OTHER, "");
             return read(target, null, false);
-        }, made -> past = made);
+        }, made -> {
+            past = made;
+            if (!saved[0]) {
+                messageKey = HISTORY_FAILED;
+            }
+        });
     }
 
     @Override
     public void closeHistory() {
+        pastRequest++;
         past = null;
         onChange.run();
     }
@@ -1294,7 +1304,7 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         var target = instance;
-        run(() -> {
+        show(() -> {
             history.save(target, History.Kind.NAMED, name.strip());
             return read(target, null, false);
         }, made -> past = made);
@@ -1307,13 +1317,22 @@ public final class ModpacksController implements ModpackActions {
         }
         var target = instance;
         var shown = past;
-        run(() -> Restore.plan(target, history.read(target, id), history, planner),
+        show(() -> Restore.plan(target, history.read(target, id), history, planner),
                 plan -> past = new ModpacksState.Past(shown.points(), id, shown.withNow(), shown.changes(), plan));
     }
 
     private void showPast(String selected, boolean withNow) {
         var target = instance;
-        run(() -> read(target, selected, withNow), made -> past = made);
+        show(() -> read(target, selected, withNow), made -> past = made);
+    }
+
+    private <T> void show(Supplier<T> work, Consumer<T> done) {
+        var asked = pastRequest;
+        run(work, result -> {
+            if (asked == pastRequest) {
+                done.accept(result);
+            }
+        });
     }
 
     // The newest point where none is asked for.
@@ -1409,27 +1428,30 @@ public final class ModpacksController implements ModpackActions {
                 () -> recorded(edited, after, label, () -> changes.apply(edited, steps, label))));
     }
 
-    // A point before, in case something changed outside, and one after.
-    private void recorded(Instance target, History.Kind after, String label, Runnable change) {
-        mark(target, History.Kind.OTHER, "");
+    // A point before, in case something changed outside, and one after. Returns the notice to show, if any.
+    private String recorded(Instance target, History.Kind after, String label, Runnable change) {
+        var before = mark(target, History.Kind.OTHER, "");
         change.run();
-        mark(target, after, label);
+        return mark(target, after, label) && before ? null : HISTORY_FAILED;
     }
 
     // A history that cannot be written must not stop what the user asked for.
-    private void mark(Instance target, History.Kind kind, String detail) {
+    private boolean mark(Instance target, History.Kind kind, String detail) {
         try {
             var first = kind == History.Kind.OTHER && history.points(target).isEmpty();
             history.save(target, first ? History.Kind.START : kind, detail);
+            return true;
         } catch (RuntimeException e) {
             e.printStackTrace();
+            return false;
         }
     }
 
     // A mod that changed outside means the list on screen is stale: it is read again and the reason shown.
-    private Content editing(Instance target, ContentKind content, Runnable edit) {
+    private Content editing(Instance target, ContentKind content, Supplier<String> edit) {
+        String warning = null;
         try {
-            edit.run();
+            warning = edit.get();
         } catch (ModrinthException e) {
             if (!e.code().equals("changed_outside")) {
                 throw e;
@@ -1438,7 +1460,13 @@ public final class ModpacksController implements ModpackActions {
             return new Content(found.installed(), found.undoable(), "error." + e.code(), found.organization(),
                     found.library());
         }
-        return content(target, content);
+        return warned(content(target, content), warning);
+    }
+
+    private static Content warned(Content read, String warning) {
+        return warning == null
+                ? read
+                : new Content(read.installed(), read.undoable(), warning, read.organization(), read.library());
     }
 
     /** Reads again what Prism may have changed, without holding the screen. */

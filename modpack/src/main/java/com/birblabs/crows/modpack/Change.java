@@ -1,5 +1,7 @@
 package com.birblabs.crows.modpack;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -16,8 +18,16 @@ public sealed interface Change {
         }
     }
 
+    interface Content {
+        void writeTo(Path target) throws IOException;
+    }
+
     /** A file of the instance that is not content of its own, such as a setting. */
-    record Write(Path file, byte[] content) implements Change {}
+    record Write(Path file, Content content) implements Change {
+        public Write(Path file, byte[] content) {
+            this(file, target -> Files.write(target, content));
+        }
+    }
 
     record Remove(Installed target) implements Change {}
 

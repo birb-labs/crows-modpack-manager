@@ -15,10 +15,12 @@ public final class HistoryDiff {
     public record Update(String name, String from, String to) {}
 
     public record Changelog(List<String> added, List<String> removed, List<Update> updated, List<String> enabled,
-            List<String> disabled, List<String> files, Optional<Update> platform) {
+            List<String> disabled, List<String> locked, List<String> unlocked, List<String> files,
+            Optional<Update> platform) {
         public boolean isEmpty() {
             return added.isEmpty() && removed.isEmpty() && updated.isEmpty() && enabled.isEmpty()
-                    && disabled.isEmpty() && files.isEmpty() && platform.isEmpty();
+                    && disabled.isEmpty() && locked.isEmpty() && unlocked.isEmpty() && files.isEmpty()
+                    && platform.isEmpty();
         }
     }
 
@@ -34,6 +36,8 @@ public final class HistoryDiff {
         var updated = new ArrayList<Update>();
         var enabled = new ArrayList<String>();
         var disabled = new ArrayList<String>();
+        var locked = new ArrayList<String>();
+        var unlocked = new ArrayList<String>();
         for (var pair : pairs(from.items(), to.items())) {
             var old = pair.from();
             var now = pair.to();
@@ -48,9 +52,12 @@ public final class HistoryDiff {
                 if (old.enabled() != now.enabled()) {
                     (now.enabled() ? enabled : disabled).add(name(now));
                 }
+                if (locked(old) != locked(now)) {
+                    (locked(now) ? locked : unlocked).add(name(now));
+                }
             }
         }
-        for (var list : List.of(added, removed, enabled, disabled)) {
+        for (var list : List.of(added, removed, enabled, disabled, locked, unlocked)) {
             list.sort(String.CASE_INSENSITIVE_ORDER);
         }
         updated.sort(Comparator.comparing(Update::name, String.CASE_INSENSITIVE_ORDER));
@@ -64,7 +71,7 @@ public final class HistoryDiff {
                 .toList();
         var before = platform(from);
         var after = platform(to);
-        return new Changelog(added, removed, updated, enabled, disabled, files,
+        return new Changelog(added, removed, updated, enabled, disabled, locked, unlocked, files,
                 before.equals(after) ? Optional.empty() : Optional.of(new Update("", before, after)));
     }
 
@@ -104,13 +111,19 @@ public final class HistoryDiff {
 
     static boolean sameVersion(History.Item old, History.Item now) {
         if (project(old).isPresent() && project(now).isPresent()) {
+            // A file patched by hand is kept whole, and is not the version its record names.
             return project(old).equals(project(now))
-                    && old.recorded().orElseThrow().versionId().equals(now.recorded().orElseThrow().versionId());
+                    && old.recorded().orElseThrow().versionId().equals(now.recorded().orElseThrow().versionId())
+                    && Objects.equals(old.blob(), now.blob());
         }
         if (old.blob() != null && now.blob() != null) {
             return old.blob().equals(now.blob());
         }
         return old.filename().equals(now.filename()) && old.size() == now.size();
+    }
+
+    static boolean locked(History.Item item) {
+        return item.recorded().filter(ModRecord::locked).isPresent();
     }
 
     static String name(History.Item item) {

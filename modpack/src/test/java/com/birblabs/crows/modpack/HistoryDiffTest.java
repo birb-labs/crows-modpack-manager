@@ -69,4 +69,14 @@ class HistoryDiffTest {
                 log.platform());
         assertTrue(HistoryDiff.between(from, from).isEmpty());
     }
+
+    @Test
+    void tellsWhichUpdateLocksChanged() {
+        var open = recorded("a", "a.jar", "1", true);
+        var shut = new History.Item(ContentKind.MOD, "a.jar", true,
+                "x-prismlauncher-lock-update = true\n" + open.record(), "a", null, 1);
+
+        assertEquals(List.of("A"), HistoryDiff.between(snapshot(List.of(open)), snapshot(List.of(shut))).locked());
+        assertEquals(List.of("A"), HistoryDiff.between(snapshot(List.of(shut)), snapshot(List.of(open))).unlocked());
+    }
 }
