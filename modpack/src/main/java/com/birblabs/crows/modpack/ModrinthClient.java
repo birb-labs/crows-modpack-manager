@@ -37,19 +37,16 @@ public final class ModrinthClient {
     public static final URI DEFAULT = URI.create("https://api.modrinth.com/v2");
 
     private static final Gson GSON = new Gson();
-    private static final Duration CALL = Duration.ofSeconds(20);
     private static final Duration DOWNLOAD = Duration.ofMinutes(10);
     private static final int PAGE = 20;
     private static final int BATCH = 100;
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
-            .followRedirects(HttpClient.Redirect.NORMAL).build();
+    private final Web web;
     private final String base;
-    private final String userAgent;
 
     public ModrinthClient(URI base, String userAgent) {
         this.base = base.toString().replaceAll("/+$", "");
-        this.userAgent = userAgent;
+        this.web = new Web(userAgent);
     }
 
     private record Hit(@SerializedName("project_id") String projectId, String slug, String title, String author,
@@ -177,8 +174,8 @@ public final class ModrinthClient {
         Path temporary = null;
         try {
             temporary = Files.createTempFile(target.toAbsolutePath().getParent(), "download", ".part");
-            var request = HttpRequest.newBuilder(source).header("User-Agent", userAgent).timeout(CALL).build();
-            var response = await(request, BodyHandlers.ofFile(temporary), DOWNLOAD);
+            var request = web.request(source).build();
+            var response = web.await(request, BodyHandlers.ofFile(temporary), DOWNLOAD);
             if (response.statusCode() != 200 || !sha512(temporary).equalsIgnoreCase(file.sha512())) {
                 throw new ModrinthException("bad_download");
             }
@@ -232,43 +229,18 @@ public final class ModrinthClient {
     private Map<String, ProjectVersion> versionsByHash(String path, Object body) {
         var request = request(path).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body))).build();
-        Map<String, RawVersion> answer = read(request, new TypeToken<Map<String, RawVersion>>() {}.getType());
+        Map<String, RawVersion> answer = web.json(request, new TypeToken<Map<String, RawVersion>>() {}.getType());
         var versions = new LinkedHashMap<String, ProjectVersion>();
         answer.forEach((hash, raw) -> versions.put(hash, version(raw)));
         return versions;
     }
 
     private <T> T get(String path, Type type) {
-        return read(request(path).build(), type);
+        return web.json(request(path).build(), type);
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create(base + path)).header("User-Agent", userAgent).timeout(CALL);
-    }
-
-    private <T> T read(HttpRequest request, Type type) {
-        var response = await(request, BodyHandlers.ofByteArray(), CALL);
-        if (response.statusCode() / 100 != 2) {
-            throw new ModrinthException("server_error");
-        }
-        try {
-            return required(GSON.fromJson(new String(response.body(), StandardCharsets.UTF_8), type));
-        } catch (JsonParseException e) {
-            throw new ModrinthException("server_error", e);
-        }
-    }
-
-    private <T> HttpResponse<T> await(HttpRequest request, HttpResponse.BodyHandler<T> handler, Duration limit) {
-        var pending = http.sendAsync(request, handler);
-        try {
-            return pending.get(limit.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new ModrinthException("offline", e);
-        } catch (ExecutionException | TimeoutException e) {
-            pending.cancel(true);
-            throw new ModrinthException("offline", e);
-        }
+        return web.request(URI.create(base + path));
     }
 
     private static Project project(Detail detail, String author) {

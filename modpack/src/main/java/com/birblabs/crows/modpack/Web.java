@@ -1,0 +1,62 @@
+package com.birblabs.crows.modpack;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import java.lang.reflect.Type;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/** Requests with a deadline that turn every failure into a code the screen can explain. */
+final class Web {
+    static final Duration CALL = Duration.ofSeconds(20);
+
+    private static final Gson GSON = new Gson();
+
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NORMAL).build();
+    private final String userAgent;
+
+    Web(String userAgent) {
+        this.userAgent = userAgent;
+    }
+
+    HttpRequest.Builder request(URI uri) {
+        return HttpRequest.newBuilder(uri).header("User-Agent", userAgent).timeout(CALL);
+    }
+
+    <T> T json(HttpRequest request, Type type) {
+        var response = await(request, HttpResponse.BodyHandlers.ofByteArray(), CALL);
+        if (response.statusCode() / 100 != 2) {
+            throw new ModrinthException("server_error");
+        }
+        try {
+            T value = GSON.fromJson(new String(response.body(), StandardCharsets.UTF_8), type);
+            if (value == null) {
+                throw new ModrinthException("server_error");
+            }
+            return value;
+        } catch (JsonParseException e) {
+            throw new ModrinthException("server_error", e);
+        }
+    }
+
+    <T> HttpResponse<T> await(HttpRequest request, HttpResponse.BodyHandler<T> handler, Duration limit) {
+        var pending = http.sendAsync(request, handler);
+        try {
+            return pending.get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ModrinthException("offline", e);
+        } catch (ExecutionException | TimeoutException e) {
+            pending.cancel(true);
+            throw new ModrinthException("offline", e);
+        }
+    }
+}

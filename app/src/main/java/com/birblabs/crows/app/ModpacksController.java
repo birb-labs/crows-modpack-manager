@@ -10,9 +10,12 @@ import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.Library;
+import com.birblabs.crows.modpack.Loader;
+import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.ModrinthException;
+import com.birblabs.crows.modpack.NewInstance;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.SearchQuery;
@@ -32,10 +35,13 @@ import java.util.stream.Collectors;
 public final class ModpacksController implements ModpackActions {
     private record Content(List<Installed> installed, String undoable) {}
 
+    private record Created(Instance instance, List<ModpacksState.Summary> summaries) {}
+
     private final Instances instances;
     private final Planner planner;
     private final Changes changes;
     private final ModrinthClient client;
+    private final MetaClient meta;
     private final Executor background;
     private final Consumer<Runnable> ui;
     private final Runnable onChange;
@@ -57,17 +63,19 @@ public final class ModpacksController implements ModpackActions {
     private List<String> warnings = List.of();
     private Path warned;
     private String undoable;
+    private ModpacksState.Draft draft;
 
     // Replies that belong to an instance, or to a mod page, that was left are dropped.
     private int generation;
     private int pageRequest;
 
     public ModpacksController(Instances instances, Planner planner, Changes changes, ModrinthClient client,
-            Executor background, Consumer<Runnable> ui, Runnable onChange) {
+            MetaClient meta, Executor background, Consumer<Runnable> ui, Runnable onChange) {
         this.instances = instances;
         this.planner = planner;
         this.changes = changes;
         this.client = client;
+        this.meta = meta;
         this.background = background;
         this.ui = ui;
         this.onChange = onChange;
@@ -76,15 +84,61 @@ public final class ModpacksController implements ModpackActions {
     public ModpacksState state() {
         var open = instance == null ? null : new ModpacksState.Open(instance, kind, searching, filter, installed,
                 new LinkedHashMap<>(updates), results, page, plan, warnings, undoable);
-        return new ModpacksState(summaries, open, pending > 0, messageKey);
+        return new ModpacksState(summaries, open, draft, pending > 0, messageKey);
+    }
+
+    @Override
+    public void newInstance() {
+        run(meta::minecraft, versions -> draft = new ModpacksState.Draft(versions,
+                versions.isEmpty() ? "" : versions.getFirst(), Optional.empty(), List.of(), ""));
+    }
+
+    @Override
+    public void choose(String minecraft, Loader loader, String loaderVersion) {
+        if (draft == null) {
+            return;
+        }
+        var chosen = Optional.ofNullable(loader);
+        if (minecraft.equals(draft.minecraft()) && chosen.equals(draft.loader()) && loaderVersion != null) {
+            draft = new ModpacksState.Draft(draft.minecraftVersions(), minecraft, chosen, draft.loaderVersions(),
+                    loaderVersion);
+            onChange.run();
+            return;
+        }
+        draft = new ModpacksState.Draft(draft.minecraftVersions(), minecraft, chosen, List.of(), "");
+        var wanted = draft;
+        if (loader == null) {
+            onChange.run();
+            return;
+        }
+        run(() -> meta.versions(loader, minecraft), versions -> {
+            if (draft == wanted) {
+                draft = new ModpacksState.Draft(wanted.minecraftVersions(), minecraft, chosen, versions,
+                        versions.isEmpty() ? "" : versions.getFirst().version());
+            }
+        });
+    }
+
+    @Override
+    public void create(String name) {
+        var wanted = draft;
+        if (wanted == null || pending > 0 || wanted.loader().isPresent() && wanted.loaderVersion().isEmpty()) {
+            return;
+        }
+        run(() -> {
+            var created = NewInstance.create(instances.folder(), name, wanted.minecraft(), wanted.loader(),
+                    wanted.loaderVersion());
+            return new Created(created, summaries());
+        }, done -> {
+            draft = null;
+            summaries = done.summaries();
+            open(done.instance());
+        });
     }
 
     @Override
     public void refresh() {
-        run(() -> instances.list().stream()
-                .map(found -> new ModpacksState.Summary(found, instances.icon(found),
-                        Library.list(found, ContentKind.MOD).size()))
-                .toList(), listed -> {
+        run(this::summaries, listed -> {
             summaries = listed;
             if (instance != null) {
                 load();
@@ -211,6 +265,7 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void cancel() {
+        draft = null;
         plan = null;
         warnings = List.of();
         warned = null;
@@ -299,6 +354,13 @@ public final class ModpacksController implements ModpackActions {
             changes.undo(edited);
             return content(edited, content);
         }, this::loaded);
+    }
+
+    private List<ModpacksState.Summary> summaries() {
+        return instances.list().stream()
+                .map(found -> new ModpacksState.Summary(found, instances.icon(found),
+                        Library.list(found, ContentKind.MOD).size()))
+                .toList();
     }
 
     private void planUpdates(List<InstallPlan.Item> chosen) {

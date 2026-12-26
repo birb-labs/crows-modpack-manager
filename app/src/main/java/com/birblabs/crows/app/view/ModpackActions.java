@@ -3,9 +3,16 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
+import com.birblabs.crows.modpack.Loader;
 
 public interface ModpackActions {
     void refresh();
+
+    void newInstance();
+
+    void choose(String minecraft, Loader loader, String loaderVersion);
+
+    void create(String name);
 
     void open(Instance instance);
 

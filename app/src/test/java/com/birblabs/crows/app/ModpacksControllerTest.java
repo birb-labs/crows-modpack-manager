@@ -10,6 +10,8 @@ import com.birblabs.crows.app.view.ModpacksState;
 import com.birblabs.crows.modpack.Changes;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instances;
+import com.birblabs.crows.modpack.Loader;
+import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.Planner;
 import java.io.IOException;
@@ -42,7 +44,7 @@ class ModpacksControllerTest {
         var client = new ModrinthClient(server.uri(), "tests");
         controller = new ModpacksController(new Instances(dir.resolve("instances"), dir.resolve("own")),
                 new Planner(client), new Changes(dir.resolve("undo"), client, target -> running), client,
-                Runnable::run, ui::add, () -> {});
+                new MetaClient(server.uri(), "tests"), Runnable::run, ui::add, () -> {});
     }
 
     @AfterEach
@@ -280,6 +282,35 @@ class ModpacksControllerTest {
         assertEquals("error.offline", controller.state().messageKey());
         assertEquals(List.of("A"), titles());
         assertFalse(controller.state().busy());
+    }
+
+    @Test
+    void createsAndOpensTheNewInstance() {
+        server.json("/net.minecraft/index.json", 200, """
+                {"versions":[{"version":"1.20.1","type":"release","releaseTime":"2023-06-12T00:00:00+00:00"}]}""");
+        server.json("/net.minecraftforge/index.json", 200, """
+                {"versions":[{"version":"47.4.10","recommended":true,"releaseTime":"2025-01-01T00:00:00+00:00",
+                              "requires":[{"uid":"net.minecraft","equals":"1.20.1"}]}]}""");
+
+        controller.newInstance();
+        drain();
+        assertEquals("1.20.1", controller.state().draft().minecraft());
+
+        controller.choose("1.20.1", Loader.FORGE, null);
+        drain();
+        assertEquals("47.4.10", controller.state().draft().loaderVersion());
+
+        controller.create(" ");
+        drain();
+        assertEquals("error.invalid_name", controller.state().messageKey());
+
+        controller.create("My pack");
+        drain();
+
+        assertNull(controller.state().draft());
+        assertEquals("My pack", open().instance().name());
+        assertEquals("47.4.10", open().instance().loaderVersion());
+        assertEquals(2, controller.state().instances().size());
     }
 
     @Test

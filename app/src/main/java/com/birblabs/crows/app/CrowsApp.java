@@ -28,6 +28,7 @@ import com.birblabs.crows.core.update.UpdateResult;
 import com.birblabs.crows.core.update.UpdateService;
 import com.birblabs.crows.modpack.Changes;
 import com.birblabs.crows.modpack.Instances;
+import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.RunningInstances;
@@ -223,11 +224,11 @@ public final class CrowsApp extends Application implements ViewActions {
         var own = env.getOrDefault("INST_DIR", "");
         var instances = new Instances(Instances.locate(env, Os.current(), Path.of(System.getProperty("user.home"))),
                 own.isBlank() ? dirs.root() : Path.of(own));
-        var client = new ModrinthClient(ModrinthClient.DEFAULT,
-                "birb-labs/crows-modpack-manager/" + running);
+        var agent = "birb-labs/crows-modpack-manager/" + running;
+        var client = new ModrinthClient(ModrinthClient.DEFAULT, agent);
         return new ModpacksController(instances, new Planner(client),
                 new Changes(dirs.root().resolve("undo"), client, RunningInstances::running), client,
-                modpacksWorker, Platform::runLater, this::render);
+                new MetaClient(MetaClient.DEFAULT, agent), modpacksWorker, Platform::runLater, this::render);
     }
 
     private static void browse(URI url) {
