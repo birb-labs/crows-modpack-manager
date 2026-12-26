@@ -1,0 +1,4 @@
+CurseForge in the same list as Modrinth, for signed-in users
+CurseForge mods can switch versions, be locked and be updated, as can resource packs and shaders
+Files the author only releases through the website are taken from the Downloads folder
+New download priority setting between Modrinth and CurseForge

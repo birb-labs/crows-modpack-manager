@@ -1,0 +1,4 @@
+CurseForge na mesma lista do Modrinth, para quem entra numa conta
+Mods do CurseForge podem trocar de versão, travar e atualizar, além de texturas e shaders
+Arquivos que o autor só libera pelo site são pegos da pasta Downloads
+Nova opção de prioridade de download entre Modrinth e CurseForge
