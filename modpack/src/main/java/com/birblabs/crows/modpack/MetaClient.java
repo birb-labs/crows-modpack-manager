@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 /** The version lists Prism itself installs from. */
 public final class MetaClient {
@@ -16,6 +17,8 @@ public final class MetaClient {
             List<Require> requires) {}
 
     private record Index(List<Entry> versions) {}
+
+    private record Component(List<Integer> compatibleJavaMajors) {}
 
     public record LoaderVersion(String version, boolean recommended) {}
 
@@ -47,6 +50,14 @@ public final class MetaClient {
                         .reversed())
                 .map(entry -> new LoaderVersion(entry.version(), entry.recommended()))
                 .toList();
+    }
+
+    public List<Integer> javaMajors(String minecraft) {
+        Component component =
+                web.json(web.request(URI.create(base + "/net.minecraft/" + minecraft + ".json")).build(),
+                        Component.class);
+        return component.compatibleJavaMajors() == null ? List.of()
+                : component.compatibleJavaMajors().stream().filter(Objects::nonNull).toList();
     }
 
     private List<Entry> index(String uid) {
