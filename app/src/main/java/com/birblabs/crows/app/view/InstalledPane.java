@@ -200,7 +200,11 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         tags.setId("selection-tags");
         tags.getStyleClass().add("tool");
         tags.getItems().setAll(tagging().menu(items, messages));
-        selectionBar.update(messages, items.size(), List.of(move, tags), table::unselect);
+        var collect = new MenuButton(messages.get("collections.add"));
+        collect.setId("selection-collect");
+        collect.getStyleClass().add("tool");
+        collect.getItems().setAll(collecting(items));
+        selectionBar.update(messages, items.size(), List.of(move, tags, collect), table::unselect);
     }
 
     // Folders in the order of their paths, then the top and a new one.
@@ -265,7 +269,14 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         move.getItems().setAll(targets(items));
         var tags = new Menu(messages.get("tags.title"));
         tags.getItems().setAll(tagging().menu(items, messages));
-        return new ContextMenu(move, tags);
+        var collect = new Menu(messages.get("collections.add"));
+        collect.getItems().setAll(collecting(items));
+        return new ContextMenu(move, tags, collect);
+    }
+
+    private List<MenuItem> collecting(List<Installed> items) {
+        return CollectionMenu.entries(library, messages,
+                id -> actions.collect(id, messages.get("collections.new_name"), items));
     }
 
     private TagChips.Tagging tagging() {

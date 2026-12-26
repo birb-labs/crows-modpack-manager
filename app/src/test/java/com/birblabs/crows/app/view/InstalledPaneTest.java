@@ -410,4 +410,23 @@ class InstalledPaneTest {
             assertEquals(List.of("column"), first);
         });
     }
+
+    @Test
+    void the_selection_can_go_into_a_collection() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+            pane.library(UserLibrary.empty().createCollection("kit", "Kit"));
+            pane.update(Views.MESSAGES, shelved(mods, Shelf.EMPTY, Map.of()), Column.defaults(), false);
+            new Scene(new VBox(pane, pane.tools()), 1000, 600);
+            table(pane).getSelectionModel().selectAll();
+
+            var menu = FxToolkit.find(pane, MenuButton.class, "selection-collect");
+            menu.getItems().getFirst().fire();
+            assertTrue(last("collect").startsWith("collect kit New collection ["), last("collect"));
+
+            menu.getItems().getLast().fire();
+            assertTrue(last("collect").startsWith("collect  New collection ["), last("collect"));
+        });
+    }
 }

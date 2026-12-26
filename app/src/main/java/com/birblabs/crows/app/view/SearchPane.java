@@ -5,6 +5,7 @@ import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
+import com.birblabs.crows.modpack.UserLibrary;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +18,7 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.MenuButton;
 import javafx.scene.image.Image;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -32,6 +34,7 @@ final class SearchPane extends VBox implements ItemTable.Cells {
     private Messages messages;
     private List<Discovery.Listing> results = List.of();
     private Map<ProjectRef, ModRecord.Source> installed = Map.of();
+    private UserLibrary library = UserLibrary.empty();
     private boolean busy;
 
     SearchPane(ModpackActions actions, Function<String, Image> images) {
@@ -48,6 +51,10 @@ final class SearchPane extends VBox implements ItemTable.Cells {
 
     HBox tools() {
         return table.tools();
+    }
+
+    void library(UserLibrary value) {
+        library = value;
     }
 
     void onColumns(Consumer<Set<Column>> listener) {
@@ -118,10 +125,24 @@ final class SearchPane extends VBox implements ItemTable.Cells {
             var name = entry.other().isPresent()
                     ? messages.get("modpacks.installed_from", Badges.name(from.get()))
                     : messages.get("modpacks.installed_already");
-            return List.of(view, icon("present-" + slug, Icon.CHECK, name, true, () -> {}));
+            return List.of(view, collect(entry), icon("present-" + slug, Icon.CHECK, name, true, () -> {}));
         }
-        return List.of(view, icon("install-" + slug, Icon.DOWN, messages.get("modpacks.install"), busy,
+        return List.of(view, collect(entry), icon("install-" + slug, Icon.DOWN, messages.get("modpacks.install"), busy,
                 () -> actions.install(entry.shown().ref(), null)));
+    }
+
+    private MenuButton collect(Discovery.Listing entry) {
+        var project = entry.shown();
+        var menu = new MenuButton();
+        menu.setId("collect-" + project.slug());
+        menu.getStyleClass().addAll("row-action", "icon-button");
+        menu.setGraphic(Icon.COLLECT.node(18));
+        menu.setAccessibleText(messages.get("collections.add"));
+        menu.setTooltip(Ui.tip(messages.get("collections.add")));
+        menu.getItems().setAll(CollectionMenu.entries(library, messages,
+                id -> actions.collectProject(id, messages.get("collections.new_name"), project.ref(),
+                        project.title())));
+        return menu;
     }
 
     void imagesArrived() {

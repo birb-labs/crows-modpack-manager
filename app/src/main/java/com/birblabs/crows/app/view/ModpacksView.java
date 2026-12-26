@@ -42,6 +42,8 @@ import javafx.util.Duration;
 public final class ModpacksView extends VBox {
     private enum Side { INSTALLED, SEARCH }
 
+    private enum Home { INSTANCES, COLLECTIONS }
+
     private final ModpackActions actions;
     private final Map<Path, Image> icons = new HashMap<>();
 
@@ -50,7 +52,11 @@ public final class ModpacksView extends VBox {
     private final TextField instanceFilter = new TextField();
     private final Button newInstance = new Button();
     private final FlowPane cards = new FlowPane(14, 14);
-    private final VBox home;
+    private final VBox home = new VBox(14);
+    private final VBox instanceList;
+    private final HBox sections = new HBox();
+    private final CollectionsPane collections;
+    private Home section = Home.INSTANCES;
 
     private final Button back = new Button();
     private final Label name = Ui.label("", "heading");
@@ -138,7 +144,9 @@ public final class ModpacksView extends VBox {
         var scroll = new ScrollPane(cards);
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll, Priority.ALWAYS);
-        home = new VBox(14, bar(instanceFilter, newInstance), scroll);
+        instanceList = new VBox(14, bar(instanceFilter, newInstance), scroll);
+        VBox.setVgrow(instanceList, Priority.ALWAYS);
+        this.collections = new CollectionsPane(actions, images::get);
 
         back.setId("modpacks-back");
         back.getStyleClass().addAll("ghost", "icon-button");
@@ -215,8 +223,9 @@ public final class ModpacksView extends VBox {
                     || before.open() != null || before.draft() != null || before.busy() != modpacks.busy()) {
                 cards();
             }
+            home(relabel);
             show(home);
-            keepFocus(instanceFilter);
+            keepFocus(section == Home.INSTANCES ? instanceFilter : sections.getChildren().getFirst());
             return;
         }
         var root = open.instance().root();
@@ -232,6 +241,7 @@ public final class ModpacksView extends VBox {
         choices(open, relabel);
         warning(open);
         installed.library(modpacks.library());
+        results.library(modpacks.library());
         page.library(modpacks.library());
         installed.grouping(view.prefs().grouping());
         installed.update(messages, open, view.prefs().installed(), modpacks.busy());
@@ -245,6 +255,20 @@ public final class ModpacksView extends VBox {
         show(instance);
         keepFocus(!open.blocked().isEmpty() ? blocked : open.pending() != null ? install
                 : open.chooser() != null ? versions : open.searching() ? search : filter);
+    }
+
+    private void home(boolean relabel) {
+        if (relabel || sections.getChildren().isEmpty()) {
+            sections.getChildren().setAll(new SegmentedControl<>("home", List.of(Home.values()), section,
+                    value -> messages.get("modpacks.home." + value.name()), value -> {
+                        section = value;
+                        update(view, state);
+                    }));
+        }
+        if (section == Home.COLLECTIONS) {
+            collections.update(messages, state.library(), state.instances(), state.about(), state.busy());
+        }
+        set(home, List.of(sections, section == Home.INSTANCES ? instanceList : collections));
     }
 
     private void keepFocus(Node fallback) {
@@ -358,6 +382,9 @@ public final class ModpacksView extends VBox {
     }
 
     private void imagesArrived() {
+        if (state.open() == null && section == Home.COLLECTIONS) {
+            collections.imagesArrived();
+        }
         results.imagesArrived();
         installed.imagesArrived();
         if (split.getChildren().contains(page)) {
