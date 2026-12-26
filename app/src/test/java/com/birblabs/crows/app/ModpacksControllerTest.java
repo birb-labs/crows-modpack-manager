@@ -9,10 +9,12 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.birblabs.crows.account.FakeServer;
 import com.birblabs.crows.app.view.ModpacksState;
 import com.birblabs.crows.modpack.Changes;
+import com.birblabs.crows.modpack.CurseForgeClient;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
+import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.Planner;
@@ -49,7 +51,8 @@ class ModpacksControllerTest {
         mod("alpha", "a", "a-1.jar");
         var client = new ModrinthClient(server.uri(), "tests");
         controller = new ModpacksController(new Instances(dir.resolve("instances"), dir.resolve("own")),
-                new Planner(client), new Changes(dir.resolve("undo"), client, target -> running), client,
+                new Planner(client, new CurseForgeClient(server::uri, () -> "session", "tests"),
+                        () -> ModRecord.Source.MODRINTH), new Changes(dir.resolve("undo"), client, target -> running), client,
                 new MetaClient(server.uri(), "tests"), Runnable::run, ui::add, () -> {});
         server.json("/versions", 200, "[]");
     }

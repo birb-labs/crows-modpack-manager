@@ -1,49 +1,69 @@
 package com.birblabs.crows.modpack;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class Planner {
-    private record Step(InstallPlan.Action action, ProjectVersion version, Optional<Installed> current) {}
+    public record Updates(List<InstallPlan.Item> items, Optional<String> failure) {}
 
-    private final ModrinthClient client;
-    private final Sums sums = new Sums();
+    /** Records for files that had none, and where each file is found on the other site. */
+    public record Identified(Map<Path, ModRecord> records, Map<Path, ProjectRef> twins) {}
 
-    public Planner(ModrinthClient client) {
-        this.client = client;
+    private record Step(InstallPlan.Action action, ProjectVersion version, Optional<Installed> current) {
+        ProjectRef ref() {
+            return new ProjectRef(version.source(), version.projectId());
+        }
     }
 
-    public InstallPlan install(Instance instance, ContentKind kind, String projectId, Optional<String> versionId,
+    private final Map<ModRecord.Source, Catalog> catalogs = new LinkedHashMap<>();
+    private final Supplier<ModRecord.Source> preferred;
+
+    public Planner(Catalog modrinth, Catalog curseforge, Supplier<ModRecord.Source> preferred) {
+        catalogs.put(modrinth.source(), modrinth);
+        catalogs.put(curseforge.source(), curseforge);
+        this.preferred = preferred;
+    }
+
+    public InstallPlan install(Instance instance, ContentKind kind, ProjectRef project, Optional<String> versionId,
             List<Installed> installed) {
         requireLoader(instance, kind);
-        var version = versionId.map(client::version).or(() -> newest(instance, kind, projectId));
+        var catalog = catalogs.get(project.source());
+        var projects = new Projects();
+        var version = versionId.map(id -> catalog.version(project.id(), id))
+                .or(() -> newest(instance, kind, project));
         if (version.isEmpty()) {
-            var title = title(projects(List.of(projectId)), projectId);
-            return new InstallPlan(List.of(), List.of(), List.of(), List.of(title), List.of());
+            var title = projects.title(project);
+            return new InstallPlan(List.of(), List.of(), List.of(), List.of(title), List.of(), List.of());
         }
         var present = new Present(installed);
-        var current = present.find(projectId);
+        var current = present.find(project);
+        if (current.isEmpty() && present.recordsElsewhere(project.source())) {
+            current = projects.get(project).flatMap(found -> present.alike(found, true));
+        }
+        var chosen = version.get();
         var action = current.isPresent() ? InstallPlan.Action.REPLACE : InstallPlan.Action.INSTALL;
-        if (current.filter(found -> !found.enabled() && present.versionOf(found).equals(version.get().id()))
-                .isPresent()) {
+        if (current.filter(found -> !found.enabled() && present.isAt(found, chosen)).isPresent()) {
             action = InstallPlan.Action.ENABLE;
         }
-        return resolve(instance, kind, List.of(new Step(action, version.get(), current)), present);
+        return resolve(instance, kind, List.of(new Step(action, chosen, current)), present, projects);
     }
 
     /** Adds what the chosen versions require and is not there yet. */
@@ -52,46 +72,106 @@ public final class Planner {
         requireLoader(instance, kind);
         return resolve(instance, kind,
                 chosen.stream().map(item -> new Step(item.action(), item.version(), item.current())).toList(),
-                new Present(installed));
+                new Present(installed), new Projects());
     }
 
-    public List<InstallPlan.Item> updates(Instance instance, ContentKind kind, List<Installed> installed) {
+    /** Each mod is asked about on the site of its record. */
+    public Updates updates(Instance instance, ContentKind kind, List<Installed> installed) {
         requireLoader(instance, kind);
         var unlocked = installed.stream()
                 .filter(item -> item.record().filter(record -> !record.locked()).isPresent())
                 .toList();
-        var newer = client.newer(unlocked, kind, instance.loader(), instance.minecraft());
-        var projects = projects(newer.values().stream().map(ProjectVersion::projectId).toList());
-        return unlocked.stream()
-                .filter(item -> newer.containsKey(item.file())
-                        && projects.containsKey(newer.get(item.file()).projectId()))
-                .map(item -> new InstallPlan.Item(InstallPlan.Action.REPLACE,
-                        projects.get(newer.get(item.file()).projectId()), newer.get(item.file()), Optional.of(item)))
-                .toList();
-    }
-
-    /** Recognises files that came without a record. */
-    public Map<Path, ModRecord> identify(List<Installed> installed) {
-        var unknown = hashed(installed.stream()
-                .filter(item -> !item.directory() && item.record().isEmpty())
-                .toList());
-        var versions = client.byHashes(List.copyOf(unknown.keySet()));
-        var projects = projects(versions.values().stream().map(ProjectVersion::projectId).toList());
-        var records = new LinkedHashMap<Path, ModRecord>();
-        versions.forEach((hash, version) -> {
-            var item = unknown.get(hash);
-            var project = projects.get(version.projectId());
-            if (item != null && project != null) {
-                records.put(item.file(), ModRecord.of(project, version, item.filename()));
+        var items = new HashMap<Path, InstallPlan.Item>();
+        var failures = new ArrayList<ModrinthException>();
+        var asked = 0;
+        for (var catalog : catalogs.values()) {
+            if (unlocked.stream().noneMatch(item -> item.record().orElseThrow().source() == catalog.source())) {
+                continue;
             }
-        });
-        return records;
+            asked++;
+            try {
+                var newer = catalog.newer(unlocked, kind, instance.loader(), instance.minecraft());
+                var projects = byId(catalog, newer.values().stream().map(ProjectVersion::projectId).toList());
+                unlocked.forEach(item -> {
+                    var version = newer.get(item.file());
+                    if (version != null && projects.containsKey(version.projectId())) {
+                        items.put(item.file(), new InstallPlan.Item(InstallPlan.Action.REPLACE,
+                                projects.get(version.projectId()), version, Optional.of(item)));
+                    }
+                });
+            } catch (ModrinthException e) {
+                failures.add(e);
+            }
+        }
+        if (asked > 0 && failures.size() == asked) {
+            throw failures.getFirst();
+        }
+        return new Updates(unlocked.stream().map(item -> items.get(item.file())).filter(Objects::nonNull).toList(),
+                failures.stream().map(ModrinthException::code).findFirst());
     }
 
-    public static List<String> dependents(List<Installed> installed, String projectId) {
+    /** Recognises files that came without a record, and finds recorded ones on the other site. */
+    public Identified identify(List<Installed> installed) {
+        var unknown = installed.stream()
+                .filter(item -> !item.directory() && item.record().isEmpty())
+                .toList();
+        var known = new LinkedHashMap<ModRecord.Source, Map<Path, ModRecord>>();
+        var twins = new LinkedHashMap<Path, ProjectRef>();
+        var failures = new ArrayList<ModrinthException>();
+        for (var catalog : catalogs.values()) {
+            var files = installed.stream()
+                    .filter(item -> !item.directory() && item.record()
+                            .filter(record -> record.source() == catalog.source()).isEmpty())
+                    .map(Installed::file)
+                    .toList();
+            if (files.isEmpty()) {
+                continue;
+            }
+            try {
+                var versions = catalog.recognise(files);
+                var unrecorded = unknown.stream().filter(item -> versions.containsKey(item.file())).toList();
+                var projects = byId(catalog, unrecorded.stream()
+                        .map(item -> versions.get(item.file()).projectId())
+                        .toList());
+                var records = new LinkedHashMap<Path, ModRecord>();
+                unrecorded.forEach(item -> {
+                    var version = versions.get(item.file());
+                    var project = projects.get(version.projectId());
+                    if (project != null) {
+                        records.put(item.file(), ModRecord.of(project, version, item.filename()));
+                    }
+                });
+                known.put(catalog.source(), records);
+                installed.stream()
+                        .filter(item -> item.record().isPresent() && versions.containsKey(item.file()))
+                        .forEach(item -> twins.put(item.file(),
+                                new ProjectRef(catalog.source(), versions.get(item.file()).projectId())));
+            } catch (ModrinthException e) {
+                failures.add(e);
+            }
+        }
+        // With nothing named and a site that did not answer, the caller is told why.
+        if (!unknown.isEmpty() && !failures.isEmpty() && known.values().stream().allMatch(Map::isEmpty)) {
+            throw failures.getFirst();
+        }
+        var records = new LinkedHashMap<Path, ModRecord>();
+        Stream.concat(Stream.of(preferred.get()), catalogs.keySet().stream())
+                .distinct()
+                .forEach(source -> known.getOrDefault(source, Map.of()).forEach((file, record) -> {
+                    if (records.putIfAbsent(file, record) != null) {
+                        twins.put(file, record.ref());
+                    }
+                }));
+        return new Identified(records, twins);
+    }
+
+    /** Which enabled mods would miss the target, also known as its twin on the other site. */
+    public static List<String> dependents(List<Installed> installed, Installed target, Optional<ProjectRef> twin) {
+        var refs = Stream.concat(target.record().map(ModRecord::ref).stream(), twin.stream()).toList();
         return installed.stream()
-                .filter(item -> item.enabled()
-                        && item.record().filter(record -> record.requiredProjects().contains(projectId)).isPresent())
+                .filter(item -> item.enabled() && !item.file().equals(target.file())
+                        && item.record().filter(record -> refs.stream().anyMatch(ref -> ref.source() == record.source()
+                                && record.requiredProjects().contains(ref.id()))).isPresent())
                 .map(Installed::title)
                 .toList();
     }
@@ -102,36 +182,47 @@ public final class Planner {
         }
     }
 
-    private InstallPlan resolve(Instance instance, ContentKind kind, List<Step> roots, Present present) {
-        var steps = new LinkedHashMap<String, Step>();
-        var optional = new LinkedHashSet<String>();
+    private InstallPlan resolve(Instance instance, ContentKind kind, List<Step> roots, Present present,
+            Projects projects) {
+        var steps = new LinkedHashMap<ProjectRef, Step>();
+        var optional = new LinkedHashSet<ProjectRef>();
         var conflicts = new LinkedHashSet<String>();
-        var unavailable = new LinkedHashSet<String>();
+        var unavailable = new LinkedHashSet<ProjectRef>();
+        var elsewhere = new LinkedHashSet<String>();
         var queue = new ArrayDeque<Step>(roots);
-        roots.forEach(step -> steps.put(step.version().projectId(), step));
+        roots.forEach(step -> steps.put(step.ref(), step));
         while (!queue.isEmpty()) {
-            for (var dependency : queue.remove().version().dependencies()) {
+            var parent = queue.remove().version();
+            var source = parent.source();
+            for (var dependency : parent.dependencies()) {
                 var required = dependency.type().equals("required");
                 var pinned = dependency.versionId() != null && (required || dependency.projectId() == null)
-                        ? lookup(dependency.versionId())
+                        ? lookup(source, dependency.projectId(), dependency.versionId())
                         : Optional.<ProjectVersion>empty();
                 var id = dependency.projectId() != null
                         ? dependency.projectId()
                         : pinned.map(ProjectVersion::projectId).orElse(null);
                 if (id == null) {
                     if (required && dependency.versionId() != null) {
-                        unavailable.add(dependency.versionId());
+                        unavailable.add(new ProjectRef(source, dependency.versionId()));
                     }
                     continue;
                 }
-                if (required && steps.containsKey(id)) {
+                var ref = new ProjectRef(source, id);
+                if (required && steps.containsKey(ref)) {
                     continue;
                 }
-                var found = present.find(id).orElse(null);
+                var found = present.find(ref).orElse(null);
+                if (found == null && present.recordsElsewhere(source)) {
+                    found = projects.get(ref).flatMap(project -> present.alike(project, false)).orElse(null);
+                }
+                if (required && found != null && recordedElsewhere(found, source)) {
+                    elsewhere.add(found.title());
+                }
                 switch (dependency.type()) {
                     case "optional" -> {
                         if (found == null) {
-                            optional.add(id);
+                            optional.add(ref);
                         }
                     }
                     case "incompatible" -> {
@@ -143,19 +234,23 @@ public final class Planner {
                         if (found != null && found.enabled()) {
                             continue;
                         }
-                        var step = found != null
-                                ? present.version(found)
+                        if (found == null && planned(ref, steps.keySet(), projects)) {
+                            continue;
+                        }
+                        var installed = found;
+                        var step = installed != null
+                                ? present.version(installed, source)
                                         .map(version -> new Step(InstallPlan.Action.ENABLE, version,
-                                                Optional.of(found)))
+                                                Optional.of(installed)))
                                 : pinned.filter(version -> fits(instance, kind, version))
-                                        .or(() -> newest(instance, kind, id))
+                                        .or(() -> newest(instance, kind, ref))
                                         .map(version -> new Step(InstallPlan.Action.INSTALL, version,
                                                 Optional.empty()));
                         if (step.isPresent()) {
-                            steps.put(id, step.get());
+                            steps.put(step.get().ref(), step.get());
                             queue.add(step.get());
                         } else {
-                            unavailable.add(id);
+                            unavailable.add(ref);
                         }
                     }
                     default -> {
@@ -167,32 +262,44 @@ public final class Planner {
         if (kind == ContentKind.MOD) {
             conflicts.addAll(present.rejecting(steps.values()));
         }
-        var projects = projects(Stream.of(steps.keySet(), optional, unavailable)
-                .flatMap(Collection::stream)
-                .toList());
-        steps.keySet().stream().filter(id -> !projects.containsKey(id)).forEach(unavailable::add);
+        projects.load(Stream.of(steps.keySet(), optional, unavailable).flatMap(Collection::stream).toList());
+        steps.keySet().stream().filter(ref -> !projects.has(ref)).forEach(unavailable::add);
         var items = steps.entrySet().stream()
-                .filter(entry -> projects.containsKey(entry.getKey()))
-                .map(entry -> new InstallPlan.Item(entry.getValue().action(), projects.get(entry.getKey()),
+                .filter(entry -> projects.has(entry.getKey()))
+                .map(entry -> new InstallPlan.Item(entry.getValue().action(), projects.get(entry.getKey()).orElseThrow(),
                         entry.getValue().version(), entry.getValue().current()))
                 .toList();
         return new InstallPlan(items,
-                optional.stream().filter(projects::containsKey).map(id -> projects.get(id).title()).toList(),
+                optional.stream().filter(projects::has).map(projects::title).toList(),
                 List.copyOf(conflicts),
-                unavailable.stream().map(id -> title(projects, id)).toList(),
-                duplicates(items, present.installed));
+                unavailable.stream().map(projects::title).toList(),
+                duplicates(items, present.installed),
+                List.copyOf(elsewhere));
     }
 
-    // A mod Modrinth does not recognise by its sum may still be one of those being installed.
+    // Two sites may ask for one library, each by its own id.
+    private static boolean planned(ProjectRef wanted, Set<ProjectRef> steps, Projects projects) {
+        var others = steps.stream().filter(ref -> ref.source() != wanted.source()).toList();
+        if (others.isEmpty()) {
+            return false;
+        }
+        projects.load(others);
+        return projects.get(wanted)
+                .filter(project -> others.stream()
+                        .flatMap(ref -> projects.get(ref).stream())
+                        .anyMatch(other -> plain(other.title()).equals(plain(project.title()))
+                                || plain(other.slug()).equals(plain(project.slug()))))
+                .isPresent();
+    }
+
+    // A mod neither site nor name ties to what is installed may still be one of those being installed.
     private static List<String> duplicates(List<InstallPlan.Item> items, List<Installed> installed) {
-        var wanted = items.stream()
-                .filter(item -> item.action() == InstallPlan.Action.INSTALL)
-                .map(item -> plain(item.project().title()))
-                .collect(Collectors.toSet());
         return installed.stream()
-                .filter(item -> item.enabled() && item.record()
-                        .filter(record -> record.source() == ModRecord.Source.MODRINTH).isEmpty())
-                .filter(item -> wanted.contains(plain(item.title())))
+                .filter(item -> item.enabled() && items.stream()
+                        .anyMatch(planned -> planned.action() == InstallPlan.Action.INSTALL
+                                && item.record().filter(record -> record.source() == planned.version().source())
+                                        .isEmpty()
+                                && plain(item.title()).equals(plain(planned.project().title()))))
                 .map(Installed::title)
                 .toList();
     }
@@ -202,9 +309,15 @@ public final class Planner {
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
     }
 
-    private Optional<ProjectVersion> lookup(String versionId) {
+    private static boolean recordedElsewhere(Installed item, ModRecord.Source source) {
+        return item.record()
+                .filter(record -> record.source() != source && record.source() != ModRecord.Source.NONE)
+                .isPresent();
+    }
+
+    private Optional<ProjectVersion> lookup(ModRecord.Source source, String projectId, String versionId) {
         try {
-            return Optional.of(client.version(versionId));
+            return Optional.of(catalogs.get(source).version(projectId, versionId));
         } catch (ModrinthException e) {
             if (!e.code().equals("not_found")) {
                 throw e;
@@ -213,21 +326,19 @@ public final class Planner {
         }
     }
 
-    private Map<String, Project> projects(List<String> ids) {
-        return client.projects(ids.stream().distinct().toList()).stream()
+    private static Map<String, Project> byId(Catalog catalog, List<String> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return catalog.projects(ids.stream().distinct().toList()).stream()
                 .collect(Collectors.toMap(Project::id, Function.identity(), (first, second) -> first));
     }
 
-    private static String title(Map<String, Project> projects, String id) {
-        var project = projects.get(id);
-        return project == null ? id : project.title();
-    }
-
-    private Optional<ProjectVersion> newest(Instance instance, ContentKind kind, String projectId) {
+    private Optional<ProjectVersion> newest(Instance instance, ContentKind kind, ProjectRef project) {
         List<ProjectVersion> versions;
         try {
-            versions = client.versions(projectId, ModrinthClient.loaderIds(kind, instance.loader()),
-                    Optional.of(instance.minecraft()));
+            versions = catalogs.get(project.source())
+                    .versions(project.id(), kind, instance.loader(), instance.minecraft());
         } catch (ModrinthException e) {
             if (!e.code().equals("not_found")) {
                 throw e;
@@ -245,91 +356,143 @@ public final class Planner {
                 && (kind != ContentKind.MOD || version.loaders().stream().anyMatch(loaders::contains));
     }
 
-    private static Map<String, Installed> byProject(List<Installed> installed) {
-        return installed.stream()
-                .filter(item -> item.record().filter(record -> record.source() == ModRecord.Source.MODRINTH).isPresent())
-                .collect(Collectors.toMap(item -> item.record().orElseThrow().projectId(), Function.identity(),
-                        (first, second) -> first.enabled() ? first : second));
+    // Project details, asked for once.
+    private final class Projects {
+        private final Map<ProjectRef, Project> known = new HashMap<>();
+        private final Set<ProjectRef> asked = new HashSet<>();
+
+        void load(Collection<ProjectRef> refs) {
+            var missing = refs.stream().filter(asked::add).toList();
+            catalogs.forEach((source, catalog) -> byId(catalog, missing.stream()
+                    .filter(ref -> ref.source() == source)
+                    .map(ProjectRef::id)
+                    .toList())
+                    .forEach((id, project) -> known.put(new ProjectRef(source, id), project)));
+        }
+
+        boolean has(ProjectRef ref) {
+            return known.containsKey(ref);
+        }
+
+        Optional<Project> get(ProjectRef ref) {
+            load(List.of(ref));
+            return Optional.ofNullable(known.get(ref));
+        }
+
+        String title(ProjectRef ref) {
+            return get(ref).map(Project::title).orElse(ref.id());
+        }
     }
 
-    // What the instance has, by Modrinth project. Files from elsewhere are recognised by their sum, and only
-    // when a project is not found among the Modrinth records.
+    // What the instance has: by record, then by what a site recognises in the files recorded elsewhere.
     private final class Present {
         private final List<Installed> installed;
-        private final Map<String, Installed> byRecord;
-        private final Map<Path, ProjectVersion> recognised = new HashMap<>();
-        private Map<String, Installed> bySum;
+        private final Map<ProjectRef, Installed> byRecord;
+        private final Map<ModRecord.Source, Map<String, Installed>> bySum = new HashMap<>();
+        private final Map<ModRecord.Source, Map<Path, ProjectVersion>> recognised = new HashMap<>();
 
         Present(List<Installed> installed) {
             this.installed = installed;
-            this.byRecord = byProject(installed);
+            this.byRecord = installed.stream()
+                    .filter(item -> item.record().filter(record -> record.source() != ModRecord.Source.NONE).isPresent())
+                    .collect(Collectors.toMap(item -> item.record().orElseThrow().ref(), Function.identity(),
+                            (first, second) -> first.enabled() ? first : second));
         }
 
-        Optional<Installed> find(String projectId) {
-            var found = byRecord.get(projectId);
-            return Optional.ofNullable(found != null ? found : bySum().get(projectId));
+        Optional<Installed> find(ProjectRef ref) {
+            var found = byRecord.get(ref);
+            return Optional.ofNullable(found != null ? found : bySum(ref.source()).get(ref.id()));
         }
 
-        Optional<ProjectVersion> version(Installed item) {
-            var known = recognised.get(item.file());
-            return known != null ? Optional.of(known) : lookup(versionOf(item));
+        boolean recordsElsewhere(ModRecord.Source source) {
+            return installed.stream().anyMatch(item -> recordedElsewhere(item, source));
         }
 
-        String versionOf(Installed item) {
-            var known = recognised.get(item.file());
-            return known != null ? known.id() : item.record().orElseThrow().versionId();
+        // The same mod from the other site can only be told by what it is called.
+        Optional<Installed> alike(Project project, boolean both) {
+            return installed.stream()
+                    .filter(item -> recordedElsewhere(item, project.source()))
+                    .filter(item -> {
+                        var name = plain(item.title()).equals(plain(project.title()));
+                        var slug = plain(item.record().orElseThrow().slug()).equals(plain(project.slug()));
+                        return both ? name && slug : name || slug;
+                    })
+                    .min(Comparator.comparing(item -> !item.enabled()));
+        }
+
+        boolean isAt(Installed item, ProjectVersion version) {
+            var known = recognised.getOrDefault(version.source(), Map.of()).get(item.file());
+            return known != null
+                    ? known.id().equals(version.id())
+                    : item.record().filter(record -> record.source() == version.source()
+                            && record.versionId().equals(version.id())).isPresent();
+        }
+
+        // The version the file holds, as the given site knows it or else as its own record says.
+        Optional<ProjectVersion> version(Installed item, ModRecord.Source source) {
+            var known = recognised.getOrDefault(source, Map.of()).get(item.file());
+            if (known != null) {
+                return Optional.of(known);
+            }
+            var record = item.record().orElseThrow();
+            return lookup(record.source(), record.projectId(), record.versionId());
         }
 
         // A mod already there may be the one that declares it cannot live with a new one.
         List<String> rejecting(Collection<Step> steps) {
-            var projects = steps.stream().map(step -> step.version().projectId()).collect(Collectors.toSet());
-            var versions = steps.stream().map(step -> step.version().id()).collect(Collectors.toSet());
-            var listed = new HashMap<String, Installed>();
-            byRecord.forEach((project, item) -> listed.put(item.record().orElseThrow().versionId(), item));
-            var others = new LinkedHashMap<ProjectVersion, Installed>();
-            client.versionsById(List.copyOf(listed.keySet()))
-                    .forEach(version -> others.put(version, listed.get(version.id())));
-            bySum().values().forEach(item -> others.put(recognised.get(item.file()), item));
-            return others.entrySet().stream()
-                    .filter(entry -> entry.getValue() != null && entry.getValue().enabled()
-                            && !projects.contains(entry.getKey().projectId()))
-                    .filter(entry -> entry.getKey().dependencies().stream()
-                            .anyMatch(dependency -> dependency.type().equals("incompatible")
-                                    && (projects.contains(dependency.projectId())
-                                            || versions.contains(dependency.versionId()))))
-                    .map(entry -> entry.getValue().title())
-                    .sorted()
-                    .toList();
-        }
-
-        private Map<String, Installed> bySum() {
-            if (bySum == null) {
-                var hashes = hashed(installed.stream()
-                        .filter(item -> !item.directory() && item.record()
-                                .filter(record -> record.source() == ModRecord.Source.MODRINTH).isEmpty())
-                        .toList());
-                bySum = new HashMap<>();
-                client.byHashes(List.copyOf(hashes.keySet())).forEach((hash, version) -> {
-                    var item = hashes.get(hash);
-                    if (item != null) {
-                        bySum.merge(version.projectId(), item, (first, second) -> first.enabled() ? first : second);
-                        recognised.put(item.file(), version);
+            var titles = new LinkedHashSet<String>();
+            catalogs.forEach((source, catalog) -> {
+                var ours = steps.stream().filter(step -> step.version().source() == source).toList();
+                if (ours.isEmpty()) {
+                    return;
+                }
+                var projects = ours.stream().map(step -> step.version().projectId()).collect(Collectors.toSet());
+                var versions = ours.stream().map(step -> step.version().id()).collect(Collectors.toSet());
+                var listed = new HashMap<String, Installed>();
+                byRecord.forEach((ref, item) -> {
+                    if (ref.source() == source) {
+                        listed.put(item.record().orElseThrow().versionId(), item);
                     }
                 });
-            }
-            return bySum;
+                var others = new LinkedHashMap<ProjectVersion, Installed>();
+                catalog.versionsById(List.copyOf(listed.keySet()))
+                        .forEach(version -> others.put(version, listed.get(version.id())));
+                bySum(source).values()
+                        .forEach(item -> others.put(recognised.get(source).get(item.file()), item));
+                others.forEach((version, item) -> {
+                    var rejects = item != null && item.enabled() && !projects.contains(version.projectId())
+                            && version.dependencies().stream()
+                                    .anyMatch(dependency -> dependency.type().equals("incompatible")
+                                            && (projects.contains(dependency.projectId())
+                                                    || versions.contains(dependency.versionId())));
+                    if (rejects) {
+                        titles.add(item.title());
+                    }
+                });
+            });
+            return titles.stream().sorted().toList();
         }
-    }
 
-    private Map<String, Installed> hashed(List<Installed> items) {
-        var hashes = new LinkedHashMap<String, Installed>();
-        for (var item : items) {
-            try {
-                hashes.put(sums.cached(item.file(), "sha512"), item);
-            } catch (IOException e) {
-                throw new ModrinthException("disk_error", e);
+        private Map<String, Installed> bySum(ModRecord.Source source) {
+            var found = bySum.get(source);
+            if (found != null) {
+                return found;
             }
+            var items = installed.stream()
+                    .filter(item -> !item.directory() && item.record()
+                            .filter(record -> record.source() == source).isEmpty())
+                    .toList();
+            var versions = items.isEmpty()
+                    ? Map.<Path, ProjectVersion>of()
+                    : catalogs.get(source).recognise(items.stream().map(Installed::file).toList());
+            var map = new HashMap<String, Installed>();
+            items.stream()
+                    .filter(item -> versions.containsKey(item.file()))
+                    .forEach(item -> map.merge(versions.get(item.file()).projectId(), item,
+                            (first, second) -> first.enabled() ? first : second));
+            recognised.put(source, versions);
+            bySum.put(source, map);
+            return map;
         }
-        return hashes;
     }
 }

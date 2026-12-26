@@ -20,7 +20,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 class PlannerTest {
     private final FakeServer server = new FakeServer();
-    private final Planner planner = new Planner(new ModrinthClient(server.uri(), "tests"));
+    private final FakeServer forge = new FakeServer();
+    private ModRecord.Source preferred = ModRecord.Source.MODRINTH;
+    private final Planner planner = new Planner(new ModrinthClient(server.uri(), "tests"),
+            new CurseForgeClient(forge::uri, () -> "session", "tests"), () -> preferred);
 
     @TempDir
     Path dir;
@@ -33,6 +36,7 @@ class PlannerTest {
     @AfterEach
     void stop() {
         server.close();
+        forge.close();
     }
 
     private Instance instance() {
@@ -93,8 +97,16 @@ class PlannerTest {
                 .sorted().toList();
     }
 
+    private static ProjectRef onModrinth(String id) {
+        return new ProjectRef(ModRecord.Source.MODRINTH, id);
+    }
+
+    private static ProjectRef onCurseForge(String id) {
+        return new ProjectRef(ModRecord.Source.CURSEFORGE, id);
+    }
+
     private InstallPlan install(String project) {
-        return planner.install(instance(), ContentKind.MOD, project, Optional.empty(), library());
+        return planner.install(instance(), ContentKind.MOD, onModrinth(project), Optional.empty(), library());
     }
 
     @Test
@@ -140,7 +152,7 @@ class PlannerTest {
         var vanilla = new Instance(dir, "A", "default", "1.20.1", Optional.empty(), "");
 
         var refused = assertThrows(ModrinthException.class,
-                () -> planner.install(vanilla, ContentKind.MOD, "a", Optional.empty(), List.of()));
+                () -> planner.install(vanilla, ContentKind.MOD, onModrinth("a"), Optional.empty(), List.of()));
         var updates = assertThrows(ModrinthException.class,
                 () -> planner.updates(vanilla, ContentKind.MOD, List.of()));
 
@@ -191,7 +203,7 @@ class PlannerTest {
         server.json("/version/a1", 200, version("a1", "a", "release", "2025-01-01T00:00:00Z"));
         catalogue("a");
 
-        var plan = planner.install(instance(), ContentKind.MOD, "a", Optional.of("a1"), library());
+        var plan = planner.install(instance(), ContentKind.MOD, onModrinth("a"), Optional.of("a1"), library());
 
         assertEquals(List.of("REPLACE a a1"), summary(plan.items()));
         assertEquals("a.jar", plan.items().getFirst().current().orElseThrow().filename());
@@ -224,7 +236,7 @@ class PlannerTest {
 
         var updates = planner.updates(instance(), ContentKind.MOD, library());
 
-        assertEquals(List.of("REPLACE a a2"), summary(updates));
+        assertEquals(List.of("REPLACE a a2"), summary(updates.items()));
         var asked = server.requests.stream().filter(request -> request.path().equals("/version_files/update")).toList();
         assertEquals(1, asked.size());
         assertTrue(asked.getFirst().text().contains("\"version_types\":[\"release\"]"), asked.getFirst().text());
@@ -236,7 +248,7 @@ class PlannerTest {
         answers(version("%1", "%", "beta", "2026-01-01T00:00:00Z"),
                 version("%2", "%", "alpha", "2026-02-01T00:00:00Z"));
 
-        assertEquals(List.of("REPLACE a a2"), summary(planner.updates(instance(), ContentKind.MOD, library())));
+        assertEquals(List.of("REPLACE a a2"), summary(planner.updates(instance(), ContentKind.MOD, library()).items()));
         assertTrue(server.requests.stream().anyMatch(
                 request -> request.text().contains("\"version_types\":[\"release\",\"beta\",\"alpha\"]")));
     }
@@ -247,7 +259,7 @@ class PlannerTest {
         answers(version("%9", "%", "release", "2026-05-01T00:00:00Z"),
                 version("%2", "%", "release", "2026-02-01T00:00:00Z"));
 
-        assertEquals(List.of(), planner.updates(instance(), ContentKind.MOD, library()));
+        assertEquals(List.of(), planner.updates(instance(), ContentKind.MOD, library()).items());
     }
 
     @Test
@@ -258,7 +270,7 @@ class PlannerTest {
                 + version("a1", "a", "release", "2026-01-01T00:00:00Z") + "}");
         catalogue("a");
 
-        var found = planner.identify(library()).get(file);
+        var found = planner.identify(library()).records().get(file);
 
         assertEquals("A", found.name());
         assertEquals("renamed.jar", found.filename());
@@ -272,7 +284,9 @@ class PlannerTest {
         installed("b", "b1", "release", false, false, "lib");
         installed("lib", "l1", "release", true, false);
 
-        assertEquals(List.of("A"), Planner.dependents(library(), "lib"));
+        var target = library().stream().filter(item -> item.filename().equals("lib.jar")).findFirst().orElseThrow();
+
+        assertEquals(List.of("A"), Planner.dependents(library(), target, Optional.empty()));
     }
 
     @Test
@@ -312,7 +326,10 @@ class PlannerTest {
         modrinthKnows("lib-curse.jar", "lib");
         needsLibrary();
 
-        assertEquals(List.of("INSTALL a a1"), summary(install("a").items()));
+        var plan = install("a");
+
+        assertEquals(List.of("INSTALL a a1"), summary(plan.items()));
+        assertEquals(List.of("lib"), plan.elsewhere());
     }
 
     @Test
@@ -337,15 +354,15 @@ class PlannerTest {
     }
 
     @Test
-    void warnsAboutAModOfTheSameNameThatModrinthDoesNotKnow() throws IOException {
+    void aDependencyThereUnderTheSameNameFromCurseForgeIsNotInstalledAgain() throws IOException {
         fromCurseForge("Lib", true);
         server.json("/version_files", 200, "{}");
         needsLibrary();
 
         var plan = install("a");
 
-        assertEquals(List.of("INSTALL a a1", "INSTALL lib lib9"), summary(plan.items()));
-        assertEquals(List.of("Lib"), plan.duplicates());
+        assertEquals(List.of("INSTALL a a1"), summary(plan.items()));
+        assertEquals(List.of("Lib"), plan.elsewhere());
     }
 
     @Test
@@ -390,6 +407,214 @@ class PlannerTest {
                 version("%2", "%", "release", "2026-02-01T00:00:00Z"));
         catalogue("a");
 
-        assertEquals(List.of("REPLACE a a2"), summary(planner.updates(instance(), ContentKind.MOD, library())));
+        assertEquals(List.of("REPLACE a a2"), summary(planner.updates(instance(), ContentKind.MOD, library()).items()));
+    }
+
+    private static String cfFile(int id, int mod, String date, int... requires) {
+        var dependencies = java.util.stream.IntStream.of(requires)
+                .mapToObj(needed -> "{\"modId\":" + needed + ",\"relationType\":3}")
+                .collect(Collectors.joining(","));
+        return """
+                {"id":%d,"modId":%d,"displayName":"f%d","fileName":"f%d.jar","releaseType":1,"fileDate":"%s",
+                 "fileLength":1,"downloadUrl":"https://edge.forgecdn.net/f%d.jar","hashes":[{"value":"ab","algo":1}],
+                 "gameVersions":["1.20.1","Forge"],"dependencies":[%s]}"""
+                .formatted(id, mod, id, id, date, id, dependencies);
+    }
+
+    private static String cfMod(int id, String slug, int... latest) {
+        var index = java.util.stream.IntStream.of(latest)
+                .mapToObj(file -> "{\"gameVersion\":\"1.20.1\",\"fileId\":" + file + ",\"modLoader\":1}")
+                .collect(Collectors.joining(","));
+        return "{\"id\":%d,\"slug\":\"%s\",\"name\":\"%s\",\"latestFilesIndexes\":[%s]}"
+                .formatted(id, slug, slug.toUpperCase(), index);
+    }
+
+    private void forgeMods(String... mods) {
+        forge.json("POST", "/api/curseforge/mods", 200, "{\"data\":[" + String.join(",", mods) + "]}");
+    }
+
+    private void forgeVersion(int mod, int id, int... requires) {
+        forge.json("/api/curseforge/mods/" + mod + "/files/" + id, 200,
+                "{\"data\":" + cfFile(id, mod, "2026-01-01T00:00:00Z", requires) + "}");
+    }
+
+    private void forgeFiles(int mod, int id, int... requires) {
+        forge.json("/api/curseforge/mods/" + mod + "/files", 200,
+                "{\"data\":[" + cfFile(id, mod, "2026-01-01T00:00:00Z", requires) + "]}");
+    }
+
+    private void forgeKnows(String... matches) {
+        forge.json("POST", "/api/curseforge/fingerprints", 200,
+                "{\"data\":{\"exactMatches\":[" + String.join(",", matches) + "]}}");
+    }
+
+    private String match(String file, int id, int mod) throws IOException {
+        var print = Sums.fingerprint(dir.resolve("minecraft/mods/" + file));
+        return "{\"file\":" + cfFile(id, mod, "2026-01-01T00:00:00Z").replaceFirst("\\{",
+                "{\"fileFingerprint\":" + print + ",") + "}";
+    }
+
+    private InstallPlan installFromCurseForge(int mod, int file) {
+        return planner.install(instance(), ContentKind.MOD, onCurseForge(Integer.toString(mod)),
+                Optional.of(Integer.toString(file)), library());
+    }
+
+    @Test
+    void takesCurseForgeDependenciesFromCurseForge() {
+        forgeVersion(100, 1, 200);
+        forgeFiles(200, 2);
+        forgeMods(cfMod(100, "a"), cfMod(200, "lib"));
+        forgeKnows();
+
+        var plan = installFromCurseForge(100, 1);
+
+        assertEquals(List.of("INSTALL 100 1", "INSTALL 200 2"), summary(plan.items()));
+        assertTrue(server.requests.isEmpty(), server.requests.toString());
+    }
+
+    @Test
+    void aCurseForgeDependencyRecognisedByContentIsNotInstalledAgain() throws IOException {
+        installed("renamed", "r1", "release", true, false);
+        forgeVersion(100, 1, 200);
+        forgeKnows(match("renamed.jar", 2, 200));
+        forgeMods(cfMod(100, "a"), cfMod(200, "lib"));
+
+        var plan = installFromCurseForge(100, 1);
+
+        assertEquals(List.of("INSTALL 100 1"), summary(plan.items()));
+        assertEquals(List.of("RENAMED"), plan.elsewhere());
+    }
+
+    @Test
+    void choosingFromTheOtherSiteReplacesTheSameMod() throws IOException {
+        installed("lib", "l1", "release", true, false);
+        forgeVersion(200, 2);
+        forgeKnows();
+        forgeMods(cfMod(200, "lib"));
+
+        var plan = installFromCurseForge(200, 2);
+
+        assertEquals(List.of("REPLACE 200 2"), summary(plan.items()));
+        assertEquals("lib.jar", plan.items().getFirst().current().orElseThrow().filename());
+    }
+
+    @Test
+    void keepsDifferentModsThatShareOnlyAName() throws IOException {
+        fromCurseForge("a", true);
+        var record = dir.resolve("minecraft/mods/.index/a.pw.toml");
+        Files.move(record, record.resolveSibling("another-address.pw.toml"));
+        server.json("/version_files", 200, "{}");
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z"));
+        catalogue("a");
+
+        var plan = install("a");
+
+        assertEquals(List.of("INSTALL a a1"), summary(plan.items()));
+        assertEquals(List.of("a"), plan.duplicates());
+    }
+
+    @Test
+    void installsALibraryNeededFromBothSitesOnlyOnce() {
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z", "required:lib"));
+        available("lib", version("lib9", "lib", "release", "2026-01-01T00:00:00Z"));
+        catalogue("a", "lib");
+        forgeVersion(100, 1, 200);
+        forgeFiles(200, 2);
+        forgeMods(cfMod(100, "b"), cfMod(200, "lib"));
+        forgeKnows();
+        var chosen = new ArrayList<InstallPlan.Item>(install("a").items().stream()
+                .filter(item -> item.project().id().equals("a")).toList());
+        chosen.addAll(installFromCurseForge(100, 1).items().stream()
+                .filter(item -> item.project().id().equals("100")).toList());
+
+        var plan = planner.complete(instance(), ContentKind.MOD, chosen, library());
+
+        assertEquals(1, plan.items().stream().filter(item -> item.project().slug().equals("lib")).count(),
+                summary(plan.items()).toString());
+    }
+
+    @Test
+    void updatesEachModOnItsOwnSite() throws IOException {
+        installed("a", "a1", "release", true, false);
+        fromCurseForge("cf", true);
+        answers(version("%1", "%", "release", "2026-01-01T00:00:00Z"),
+                version("%2", "%", "release", "2026-02-01T00:00:00Z"));
+        forgeMods(cfMod(1, "cf", 3));
+        forge.json("POST", "/api/curseforge/files", 200, "{\"data\":[" + cfFile(2, 1, "2026-01-01T00:00:00Z") + ","
+                + cfFile(3, 1, "2026-02-01T00:00:00Z") + "]}");
+
+        var updates = planner.updates(instance(), ContentKind.MOD, library());
+
+        assertEquals(List.of("REPLACE 1 3", "REPLACE a a2"), summary(updates.items()));
+        assertEquals(Optional.empty(), updates.failure());
+    }
+
+    @Test
+    void keepsModrinthUpdatesWhenCurseForgeFails() throws IOException {
+        installed("a", "a1", "release", true, false);
+        fromCurseForge("cf", true);
+        answers(version("%1", "%", "release", "2026-01-01T00:00:00Z"),
+                version("%2", "%", "release", "2026-02-01T00:00:00Z"));
+        forge.json("POST", "/api/curseforge/mods", 503, "{}");
+
+        var updates = planner.updates(instance(), ContentKind.MOD, library());
+
+        assertEquals(List.of("REPLACE a a2"), summary(updates.items()));
+        assertEquals(Optional.of("curseforge_unavailable"), updates.failure());
+    }
+
+    @Test
+    void failsWhenNoSiteCanSayWhatIsNewer() throws IOException {
+        fromCurseForge("cf", true);
+        forge.json("POST", "/api/curseforge/mods", 503, "{}");
+
+        var error = assertThrows(ModrinthException.class,
+                () -> planner.updates(instance(), ContentKind.MOD, library()));
+
+        assertEquals("curseforge_unavailable", error.code());
+    }
+
+    @Test
+    void aFileBothSitesKnowFollowsThePreferenceAndKeepsTheTwin() throws IOException {
+        var file = Files.writeString(
+                Files.createDirectories(dir.resolve("minecraft/mods")).resolve("renamed.jar"), "x");
+        server.json("/version_files", 200, "{\"" + Sums.of(file, "sha512") + "\":"
+                + version("a1", "a", "release", "2026-01-01T00:00:00Z") + "}");
+        catalogue("a");
+        forgeKnows(match("renamed.jar", 2, 200));
+        forgeMods(cfMod(200, "lib"));
+
+        var modrinthFirst = planner.identify(library());
+        preferred = ModRecord.Source.CURSEFORGE;
+        var forgeFirst = planner.identify(library());
+
+        assertEquals(onModrinth("a"), modrinthFirst.records().get(file).ref());
+        assertEquals(onCurseForge("200"), modrinthFirst.twins().get(file));
+        assertEquals(onCurseForge("200"), forgeFirst.records().get(file).ref());
+        assertEquals(onModrinth("a"), forgeFirst.twins().get(file));
+    }
+
+    @Test
+    void findsTheTwinOfARecordedFile() throws IOException {
+        installed("a", "a1", "release", true, false);
+        forgeKnows(match("a.jar", 2, 200));
+
+        var found = planner.identify(library());
+
+        assertEquals(java.util.Map.of(), found.records());
+        assertEquals(onCurseForge("200"), found.twins().get(dir.resolve("minecraft/mods/a.jar")));
+    }
+
+    @Test
+    void warnsAboutDependentsRecordedOnTheOtherSite() throws IOException {
+        installed("lib", "l1", "release", true, false);
+        fromCurseForge("needs", true);
+        Files.writeString(dir.resolve("minecraft/mods/.index/needs.pw.toml"),
+                "[[x-prismlauncher-dependencies]]\naddonId = '200'\ntype = 'REQUIRED'\n",
+                java.nio.file.StandardOpenOption.APPEND);
+        var target = library().stream().filter(item -> item.filename().equals("lib.jar")).findFirst().orElseThrow();
+
+        assertEquals(List.of(), Planner.dependents(library(), target, Optional.empty()));
+        assertEquals(List.of("needs"), Planner.dependents(library(), target, Optional.of(onCurseForge("200"))));
     }
 }

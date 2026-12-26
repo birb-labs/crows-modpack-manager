@@ -18,6 +18,7 @@ import com.birblabs.crows.modpack.ModrinthException;
 import com.birblabs.crows.modpack.NewInstance;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.Project;
+import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.SearchQuery;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
@@ -254,7 +255,8 @@ public final class ModpacksController implements ModpackActions {
         var target = instance;
         var content = kind;
         var present = installed;
-        run(() -> planner.install(target, content, projectId, Optional.ofNullable(versionId), present),
+        run(() -> planner.install(target, content, new ProjectRef(ModRecord.Source.MODRINTH, projectId),
+                Optional.ofNullable(versionId), present),
                 found -> plan = found);
     }
 
@@ -288,8 +290,10 @@ public final class ModpacksController implements ModpackActions {
         var present = installed;
         run(() -> planner.updates(target, content, present), found -> {
             updates.clear();
-            found.forEach(item -> item.current().ifPresent(current -> updates.put(current.file(), item)));
-            if (found.isEmpty()) {
+            found.items().forEach(item -> item.current().ifPresent(current -> updates.put(current.file(), item)));
+            if (found.failure().isPresent()) {
+                messageKey = "error." + found.failure().get();
+            } else if (found.items().isEmpty()) {
                 messageKey = "modpacks.up_to_date";
             }
         });
@@ -313,9 +317,7 @@ public final class ModpacksController implements ModpackActions {
         if (instance == null || pending > 0) {
             return;
         }
-        var needing = target.record()
-                .map(record -> Planner.dependents(installed, record.projectId()))
-                .orElse(List.of());
+        var needing = Planner.dependents(installed, target, Optional.empty());
         if (!needing.isEmpty() && !target.file().equals(warned)) {
             warnings = needing;
             warned = target.file();
@@ -522,7 +524,7 @@ public final class ModpacksController implements ModpackActions {
         }
         background.execute(() -> {
             try {
-                var found = planner.identify(listed);
+                var found = planner.identify(listed).records();
                 ui.accept(() -> {
                     if (token == generation && installed == listed) {
                         installed = named(listed, found);
