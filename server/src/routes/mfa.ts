@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { issueCode } from '../codes';
 import { newTotpSecret, totpUri, verifyTotp } from '../crypto';
-import { consumeRecovery, issueRecoveryCodes, useTotp } from '../mfa';
+import { consumeRecovery, issueRecoveryCodes, secondFactors, useTotp } from '../mfa';
 import { takeAttempt } from '../ratelimit';
 import { requireAuth, requirePassword } from '../session';
+import { mfaRequired } from '../settings';
 import type { AppEnv } from '../types';
 import { loadUser } from '../users';
 import { ApiError, now, readBody, sha256 } from '../util';
@@ -33,6 +34,8 @@ mfa.post('/me/totp/enable', requireAuth, async (c) => {
 mfa.post('/me/totp/disable', requireAuth, async (c) => {
   await requirePassword(c, (await readBody(c.req)).text('key'));
   const id = c.var.userId;
+  const factors = await secondFactors(c.env.DB, id);
+  if (factors.totp && !factors.passkeys.length && (await mfaRequired(c.env.DB))) throw new ApiError(403, 'mfa_required');
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE users SET totp_secret = NULL, totp_enabled = 0 WHERE id = ?').bind(id),
     c.env.DB.prepare('DELETE FROM recovery_codes WHERE user_id = ?1 AND NOT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?1)').bind(id),

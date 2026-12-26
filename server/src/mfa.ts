@@ -34,3 +34,11 @@ export const clearMfa = (db: D1Database, userId: string) =>
     db.prepare("DELETE FROM links WHERE user_id = ? AND kind = 'passkey'").bind(userId),
     db.prepare('DELETE FROM challenges WHERE user_id = ?').bind(userId),
   ]);
+
+export const secondFactors = async (db: D1Database, userId: string) => {
+  const [user, passkeys] = await db.batch<Record<string, unknown>>([
+    db.prepare('SELECT totp_enabled FROM users WHERE id = ?').bind(userId),
+    db.prepare('SELECT id FROM passkeys WHERE user_id = ?').bind(userId),
+  ]);
+  return { totp: !!user!.results[0]?.totp_enabled, passkeys: passkeys!.results.map((row) => row.id as string) };
+};

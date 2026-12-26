@@ -1,4 +1,5 @@
 import { ITERATIONS, kdfOf } from './crypto';
+import { mfaRequired } from './settings';
 import type { Role } from './types';
 import { ApiError } from './util';
 
@@ -82,6 +83,7 @@ export const accountOf = async (db: D1Database, id: string) => {
     ).bind(id),
   ]);
   return {
+    mfaRequired: await mfaRequired(db),
     id: user.id,
     username: user.username,
     email: user.email,

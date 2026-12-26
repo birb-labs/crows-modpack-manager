@@ -1,8 +1,8 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { createLink } from '../links';
-import { clearMfa } from '../mfa';
+import { clearMfa, secondFactors } from '../mfa';
 import { requireAuth } from '../session';
-import { registrationOpen, setRegistration } from '../settings';
+import { mfaRequired, registrationOpen, setMfaRequired, setRegistration } from '../settings';
 import type { AppEnv } from '../types';
 import { loadUser } from '../users';
 import { assertAvailable, assertEmail, assertUsername } from '../validate';
@@ -41,6 +41,7 @@ admin.get('/admin/users', async (c) => {
   return c.json({
     users: results.map((user) => ({ ...user, disabled: !!user.disabled, pending: !!user.pending })),
     registrationOpen: await registrationOpen(c.env.DB),
+    requireMfa: await mfaRequired(c.env.DB),
   });
 });
 
@@ -92,8 +93,15 @@ admin.post('/admin/users/:id/reset-mfa', async (c) => {
 });
 
 admin.put('/admin/settings', async (c) => {
-  const open = (await readBody(c.req)).raw.registrationOpen;
-  if (typeof open !== 'boolean') throw new ApiError(400, 'invalid_request');
-  await setRegistration(c.env.DB, open);
+  const { registrationOpen: open, requireMfa } = (await readBody(c.req)).raw;
+  const given = [open, requireMfa].filter((value) => value !== undefined);
+  if (!given.length || given.some((value) => typeof value !== 'boolean')) throw new ApiError(400, 'invalid_request');
+  // Whoever demands it has to be able to go on managing the server
+  if (requireMfa) {
+    const own = await secondFactors(c.env.DB, c.var.userId);
+    if (!own.totp && !own.passkeys.length) throw new ApiError(409, 'mfa_disabled');
+  }
+  if (typeof open === 'boolean') await setRegistration(c.env.DB, open);
+  if (typeof requireMfa === 'boolean') await setMfaRequired(c.env.DB, requireMfa);
   return c.body(null, 204);
 });

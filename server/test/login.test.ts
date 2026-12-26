@@ -36,6 +36,7 @@ describe('password login', () => {
     const user = await createUser({ username: 'fresh' });
     const { body } = await api('/api/me', { token: user.token });
     expect(body).toEqual({
+      mfaRequired: false,
       id: user.id,
       username: 'fresh',
       email: 'fresh@example.com',

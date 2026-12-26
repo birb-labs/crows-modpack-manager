@@ -10,9 +10,10 @@ import { isoUint8Array } from '@simplewebauthn/server/helpers';
 import { Hono } from 'hono';
 import { issueCode, PKCE_CHALLENGE } from '../codes';
 import { consumeLink, createLink, findLink } from '../links';
-import { issueRecoveryCodes } from '../mfa';
+import { issueRecoveryCodes, secondFactors } from '../mfa';
 import { takeAttempt } from '../ratelimit';
 import { requireAuth, requirePassword } from '../session';
+import { mfaRequired } from '../settings';
 import type { AppEnv, Env } from '../types';
 import { loadUser } from '../users';
 import { ApiError, b64url, clientIp, fromB64url, now, randomToken, readBody, sha256 } from '../util';
@@ -50,6 +51,9 @@ passkeys.post('/me/passkeys/link', requireAuth, async (c) => {
 
 passkeys.post('/me/passkeys/:id/delete', requireAuth, async (c) => {
   await requirePassword(c, (await readBody(c.req)).text('key'));
+  const factors = await secondFactors(c.env.DB, c.var.userId);
+  const last = !factors.totp && factors.passkeys.length === 1 && factors.passkeys[0] === c.req.param('id');
+  if (last && (await mfaRequired(c.env.DB))) throw new ApiError(403, 'mfa_required');
   const removed = await c.env.DB.prepare('DELETE FROM passkeys WHERE id = ? AND user_id = ? RETURNING id')
     .bind(c.req.param('id'), c.var.userId)
     .first();
