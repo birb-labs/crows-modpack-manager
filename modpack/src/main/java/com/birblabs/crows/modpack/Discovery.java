@@ -42,8 +42,14 @@ public final class Discovery {
         }
     }
 
+    /** The categories offered; incomplete when a site did not answer. */
+    public record Tags(List<SearchTag> offered, boolean complete) {}
+
     private static final int PAGE = 20;
     private static final int ROUNDS = 3;
+    private static final int MOST_ROUNDS = 10;
+    // The server relays a limited number of requests to CurseForge, and each address is one.
+    private static final int MOST_LOOKUPS = 40;
     private static final long NONE = Long.MIN_VALUE;
 
     private record Page(List<Project> projects, Optional<ModrinthException> failure, boolean asked) {
@@ -53,6 +59,12 @@ public final class Discovery {
     }
 
     private record Ranked(Listing listing, int rank, int side) {}
+
+    // What one search may still ask by address, and why it stopped asking.
+    private static final class Lookups {
+        private int left = MOST_LOOKUPS;
+        private volatile String failure;
+    }
 
     private final Catalog modrinth;
     private final Catalog curseforge;
@@ -87,9 +99,10 @@ public final class Discovery {
     }
 
     /** The categories of both sites under one set of names. */
-    public List<SearchTag> tags(ContentKind kind) {
+    public Tags tags(ContentKind kind) {
         var byName = new TreeMap<String, SearchTag>(String.CASE_INSENSITIVE_ORDER);
-        Stream.of(modrinth, curseforge).forEach(catalog -> {
+        var complete = true;
+        for (var catalog : List.of(modrinth, curseforge)) {
             try {
                 catalog.tags(kind).forEach(tag -> byName.merge(tag.name(), tag, (first, second) -> new SearchTag(
                         first.name(),
@@ -97,9 +110,10 @@ public final class Discovery {
                         first.curseforge() != null ? first.curseforge() : second.curseforge())));
             } catch (ModrinthException e) {
                 // The other site's tags are still worth offering.
+                complete = false;
             }
-        });
-        return List.copyOf(byName.values());
+        }
+        return new Tags(List.copyOf(byName.values()), complete);
     }
 
     /** The same mod on the other site, looked up by its address there. */
@@ -127,29 +141,41 @@ public final class Discovery {
 
     private record Outcome(Results results, ModrinthException failure) {}
 
-    // In a given order, more is asked of the site that holds things back until enough can be shown.
+    // More is asked until something can be added, since filters and the order may hold a whole page back.
     private Outcome page(SearchQuery query, Results shown) {
-        if (query.filters().sort() == SearchSort.RELEVANCE) {
-            return fetch(query, shown, true, true);
-        }
+        var ordered = query.filters().sort() != SearchSort.RELEVANCE;
+        var before = shown.entries().size();
         var outcome = new Outcome(release(query, shown), null);
-        for (var round = 0; round < ROUNDS; round++) {
+        var lookups = new Lookups();
+        for (var round = 0; round < MOST_ROUNDS && outcome.failure() == null; round++) {
             var state = outcome.results();
-            if (!state.further() || state.entries().size() >= shown.entries().size() + PAGE / 2) {
+            var added = state.entries().size() - before;
+            if (!state.further() || added >= (ordered ? PAGE / 2 : 1) || added > 0 && round >= ROUNDS) {
                 break;
             }
-            var both = state.seen().isEmpty();
+            var both = !ordered || state.seen().isEmpty();
             var blocked = state.modrinthMore()
                     && (!state.curseforgeMore() || state.modrinthFloor() >= state.curseforgeFloor());
-            outcome = fetch(query, state, both || blocked, both || !blocked);
-            if (outcome.failure() != null) {
-                break;
-            }
+            outcome = fetch(query, state, both || blocked, both || !blocked, lookups);
         }
-        return outcome;
+        var state = outcome.results();
+        if (state.entries().size() > before) {
+            return outcome;
+        }
+        if (!state.held().isEmpty()) {
+            return new Outcome(release(query, state, NONE), outcome.failure());
+        }
+        // Page after page brought nothing to show, so no more is offered.
+        return outcome.failure() == null && state.further() ? new Outcome(ended(state), null) : outcome;
     }
 
-    private Outcome fetch(SearchQuery query, Results shown, boolean askModrinth, boolean askCurseForge) {
+    private static Results ended(Results results) {
+        return new Results(results.entries(), results.modrinthOffset(), results.curseforgeOffset(), false, false,
+                results.failures(), results.held(), results.seen(), results.modrinthFloor(), results.curseforgeFloor());
+    }
+
+    private Outcome fetch(SearchQuery query, Results shown, boolean askModrinth, boolean askCurseForge,
+            Lookups lookups) {
         Page fromModrinth;
         Page fromCurseForge;
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -167,18 +193,22 @@ public final class Discovery {
         var modrinthFirst = preferred.get() == ModRecord.Source.MODRINTH;
         var fresh = merge(modrinthFirst ? fromModrinth.projects() : fromCurseForge.projects(),
                 modrinthFirst ? fromCurseForge.projects() : fromModrinth.projects());
-        if (fromModrinth.answered()) {
+        // Asked even when its own pages are over, to pair what only CurseForge still brings.
+        if (fromModrinth.failure().isEmpty() && !shown.failures().containsKey("modrinth")) {
             fresh = paired(fresh, known, query.kind(), modrinthFirst, seen);
         }
         if (query.filters().sort() == SearchSort.DOWNLOADS && fromCurseForge.failure().isEmpty()
                 && !shown.failures().containsKey("curseforge") && has(query, SearchTag::curseforge)) {
-            fresh = weighed(fresh, known, query.kind(), modrinthFirst, seen);
+            fresh = weighed(fresh, known, query.kind(), modrinthFirst, seen, lookups);
         }
         fresh = running(fresh, seen, query.filters().environment());
         var all = append(known, fresh);
         var failures = new LinkedHashMap<String, String>();
         note(failures, "modrinth", fromModrinth, shown);
         note(failures, "curseforge", fromCurseForge, shown);
+        if (lookups.failure != null) {
+            failures.putIfAbsent("curseforge", lookups.failure);
+        }
         var relevance = query.filters().sort() == SearchSort.RELEVANCE;
         var listed = relevance ? all.size() : shown.entries().size();
         var results = new Results(List.copyOf(all.subList(0, listed)),
@@ -197,8 +227,17 @@ public final class Discovery {
     }
 
     private static Results release(SearchQuery query, Results results) {
-        var threshold = Math.max(results.modrinthMore() ? results.modrinthFloor() : NONE,
-                results.curseforgeMore() ? results.curseforgeFloor() : NONE);
+        var modrinth = results.modrinthMore() ? results.modrinthFloor() : NONE;
+        var curseforge = results.curseforgeMore() ? results.curseforgeFloor() : NONE;
+        if (query.filters().sort() != SearchSort.DOWNLOADS || !results.modrinthMore() || !results.curseforgeMore()) {
+            return release(query, results, Math.max(modrinth, curseforge));
+        }
+        // A mod not met yet may have as much as each site still holds, added up.
+        return release(query, results,
+                modrinth > Long.MAX_VALUE - curseforge ? Long.MAX_VALUE : modrinth + curseforge);
+    }
+
+    private static Results release(SearchQuery query, Results results, long threshold) {
         var sort = query.filters().sort();
         var ready = results.held().stream()
                 .filter(listing -> key(listing, results.seen(), sort) >= threshold)
@@ -362,22 +401,24 @@ public final class Discovery {
 
     // A sum needs both counts, so CurseForge is asked, one address at a time, about what only Modrinth brought.
     private List<Listing> weighed(List<Listing> fresh, List<Listing> shown, ContentKind kind, boolean modrinthFirst,
-            Map<ProjectRef, Project> seen) {
+            Map<ProjectRef, Project> seen, Lookups lookups) {
         var listed = shown.stream().flatMap(Listing::refs).collect(Collectors.toSet());
-        var lookups = new LinkedHashMap<Listing, CompletableFuture<List<Project>>>();
+        var asked = new LinkedHashMap<Listing, CompletableFuture<List<Project>>>();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (var listing : fresh) {
                 var project = listing.shown();
                 if (project.source() == ModRecord.Source.MODRINTH && listing.other().isEmpty()
-                        && !project.slug().isBlank() && !listed.contains(project.ref())) {
-                    lookups.put(listing, CompletableFuture.supplyAsync(
-                            () -> found(curseforge, project.slug(), kind), executor));
+                        && !project.slug().isBlank() && !listed.contains(project.ref())
+                        && lookups.failure == null && lookups.left > 0) {
+                    lookups.left--;
+                    asked.put(listing, CompletableFuture.supplyAsync(
+                            () -> found(curseforge, project.slug(), kind, lookups), executor));
                 }
             }
         }
         var taken = new HashSet<>(Stream.concat(shown.stream(), fresh.stream()).flatMap(Listing::refs).toList());
         return fresh.stream()
-                .map(listing -> !lookups.containsKey(listing) ? listing : lookups.get(listing).join().stream()
+                .map(listing -> !asked.containsKey(listing) ? listing : asked.get(listing).join().stream()
                         .filter(project -> !taken.contains(project.ref()) && same(listing.shown(), project))
                         .findFirst()
                         .map(project -> {
@@ -391,10 +432,11 @@ public final class Discovery {
                 .toList();
     }
 
-    private static List<Project> found(Catalog catalog, String slug, ContentKind kind) {
+    private static List<Project> found(Catalog catalog, String slug, ContentKind kind, Lookups lookups) {
         try {
             return catalog.bySlug(List.of(slug), kind);
         } catch (ModrinthException e) {
+            lookups.failure = e.code();
             return List.of();
         }
     }

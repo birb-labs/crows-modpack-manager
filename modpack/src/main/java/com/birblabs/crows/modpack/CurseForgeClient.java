@@ -141,10 +141,8 @@ public final class CurseForgeClient implements Catalog {
     public Map<String, About> about(List<String> ids) {
         var about = new LinkedHashMap<String, About>();
         mods(ids).forEach(mod -> {
-            var categories = list(mod.categories()).stream().map(Named::name).filter(Objects::nonNull).toList();
-            // Only the main category counts, and the only one is the main one.
-            var library = (mod.primaryCategoryId() == LIBRARIES || categories.size() == 1)
-                    && Categories.library(categories, mod.name(), mod.slug(), mod.summary());
+            var categories = names(mod);
+            var library = library(mod, categories);
             about.put(Long.toString(mod.id()), new About(text(mod.name()),
                     mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
                     list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).toList(), library,
@@ -404,9 +402,19 @@ public final class CurseForgeClient implements Catalog {
                 list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).findFirst().orElse(""),
                 text(mod.summary()), text(body), mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
                 (long) mod.downloadCount(), 0, "",
-                list(mod.categories()).stream().map(Named::name).filter(Objects::nonNull).toList(),
+                library(mod, names(mod)) ? names(mod) : Categories.notLibraries(names(mod)),
                 list(mod.screenshots()).stream().map(Picture::url).filter(Objects::nonNull).toList(), links,
                 text(mod.dateModified()), "", text(mod.dateCreated()));
+    }
+
+    private static List<String> names(Mod mod) {
+        return list(mod.categories()).stream().map(Named::name).filter(Objects::nonNull).toList();
+    }
+
+    // Only the main category counts, and the only one is the main one.
+    private static boolean library(Mod mod, List<String> categories) {
+        return (mod.primaryCategoryId() == LIBRARIES || categories.size() == 1)
+                && Categories.library(categories, mod.name(), mod.slug(), mod.summary());
     }
 
     private static void link(Map<String, String> links, String name, String url) {

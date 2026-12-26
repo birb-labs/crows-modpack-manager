@@ -52,7 +52,11 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             Chooser chooser, Shelf shelf, Past past, Editor editor, Searching search) {}
 
     /** What a search of the open instance asks for, and what there is to choose from. */
-    public record Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions) {}
+    public record Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions, boolean complete) {
+        public Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions) {
+            this(filters, tags, versions, true);
+        }
+    }
 
     /**
      * The history of the open instance, newest first. Changes is what the selected point changed, or what is

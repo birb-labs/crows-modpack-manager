@@ -808,6 +808,31 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void aCategoryListMissingASiteIsAskedAgain() {
+        server.json("/tag/category", 200, "[{\"name\":\"magic\",\"project_type\":\"mod\"}]");
+        server.json("/api/curseforge/categories", 500, "{}");
+        server.json("/search", 200, hits("b"));
+        server.json("/projects", 200, "[]");
+        forgeSearch();
+        openAlpha();
+        controller.searching(true);
+        drain();
+        var partial = open().search().tags().getFirst();
+        assertFalse(open().search().complete());
+        controller.filters(open().search().filters().withTags(Set.of(partial)));
+        drain();
+        assertEquals(0, asked("categoryIds="));
+
+        server.json("/api/curseforge/categories", 200, "{\"data\":[{\"id\":419,\"name\":\"Magic\"}]}");
+        controller.search("");
+        drain();
+
+        assertTrue(open().search().complete());
+        assertEquals(Set.of(new SearchTag("Magic", "magic", 419)), open().search().filters().tags());
+        assertEquals(1, asked("categoryIds="));
+    }
+
+    @Test
     void morePagesUntilBothRunOut() {
         openAlpha();
         server.json("/search", 200, hits(IntStream.range(0, 20).mapToObj(i -> "m" + i).toArray(String[]::new)));

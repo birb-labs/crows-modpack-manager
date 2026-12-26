@@ -1,6 +1,8 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
@@ -173,6 +175,23 @@ class SearchPaneTest {
 
             assertTrue(!FxToolkit.find(bar, MenuButton.class, "search-loaders").isManaged());
             assertTrue(!FxToolkit.find(bar, MenuButton.class, "search-environment").isManaged());
+        });
+    }
+
+    @Test
+    void a_category_of_one_site_wears_its_icon() {
+        FxToolkit.run(() -> {
+            var bar = new SearchFilterBar(views.record(ModpackActions.class));
+            bar.update(Views.MESSAGES, ContentKind.MOD, filtered(defaults()));
+
+            assertNotNull(box(bar, "search-tags", "search-tag-Addons").getGraphic());
+            assertNull(box(bar, "search-tags", "search-tag-Magic").getGraphic());
+
+            // A list missing a site cannot say what only one of them has.
+            bar.update(Views.MESSAGES, ContentKind.MOD,
+                    new ModpacksState.Searching(defaults(), List.of(ADDONS, MAGIC), List.of(), false));
+
+            assertNull(box(bar, "search-tags", "search-tag-Addons").getGraphic());
         });
     }
 

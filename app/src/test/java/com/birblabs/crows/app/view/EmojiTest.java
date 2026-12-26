@@ -1,6 +1,7 @@
 package com.birblabs.crows.app.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.regex.Pattern;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 class EmojiTest {
@@ -35,6 +37,25 @@ class EmojiTest {
             var shaped = shapes(emoji);
             assertTrue(shaped.matches("\\[[^\\[\\]]+]"), emoji + " became " + shaped);
         }
+    }
+
+    @Test
+    void findsAJoinedEmojiHoweverItsSelectorsAreWritten() {
+        // Eye in a speech bubble, fully qualified, and a rainbow flag typed without its selector.
+        var eye = new String(new int[] {0x1F441, 0xFE0F, 0x200D, 0x1F5E8, 0xFE0F}, 0, 5);
+        var flag = new String(new int[] {0x1F3F3, 0x200D, 0x1F308}, 0, 3);
+
+        assertEquals(1, Emoji.html(eye).split("<img", -1).length - 1);
+        assertEquals(1, Emoji.html(flag).split("<img", -1).length - 1);
+    }
+
+    @Test
+    void goesThroughALongPlainTextAtOnce() {
+        var text = "<p>" + "Plain words about a mod, version 1.20.1 - #1 * 2. ".repeat(40_000) + "</p>";
+
+        var written = assertTimeoutPreemptively(Duration.ofSeconds(3), () -> Emoji.html(text));
+
+        assertEquals(text, written);
     }
 
     @Test

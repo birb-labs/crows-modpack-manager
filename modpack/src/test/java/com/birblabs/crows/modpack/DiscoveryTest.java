@@ -76,18 +76,115 @@ class DiscoveryTest {
 
         var first = discovery.search(ordered(SearchSort.DOWNLOADS));
 
-        assertEquals(IntStream.range(0, 20).mapToObj(i -> "c" + i).toList(), names(first));
+        assertEquals(IntStream.range(0, 10).mapToObj(i -> "c" + i).toList(), names(first));
         assertTrue(first.further());
 
         var next = discovery.more(ordered(SearchSort.DOWNLOADS), first);
 
-        assertEquals(names(first), names(next).subList(0, 20));
-        assertEquals(55, next.entries().size());
-        assertEquals(55, names(next).stream().distinct().count());
-        var downloads = next.entries().stream().map(entry -> entry.shown().downloads()).toList();
+        assertEquals(names(first), names(next).subList(0, 10));
+        assertEquals(52, next.entries().size());
+
+        var last = discovery.more(ordered(SearchSort.DOWNLOADS), next);
+
+        assertEquals(names(next), names(last).subList(0, 52));
+        assertEquals(60, names(last).stream().distinct().count());
+        var downloads = last.entries().stream().map(entry -> entry.shown().downloads()).toList();
         assertEquals(downloads.stream().sorted(Comparator.reverseOrder()).toList(), downloads);
-        assertEquals(List.of(0), modrinth.offsets);
-        assertEquals(List.of(0, 20), curseforge.offsets);
+        assertEquals(List.of(0, 20), modrinth.offsets);
+        assertEquals(List.of(0, 20, 40), curseforge.offsets);
+    }
+
+    @Test
+    void holdsWhatAModFoundOnNeitherSiteCouldStillPass() {
+        var twice = counted(MODRINTH, "twice", 980, 0, "both");
+        var alsoTwice = counted(CURSEFORGE, "twice", 980, 0, "");
+        modrinth.page(0, pageOf(MODRINTH, "m", 1000, 1));
+        modrinth.page(20, twice);
+        curseforge.page(0, pageOf(CURSEFORGE, "c", 1000, 1));
+        curseforge.page(20, alsoTwice);
+        curseforge.address(alsoTwice);
+
+        var results = discovery.search(ordered(SearchSort.DOWNLOADS));
+
+        assertEquals("twice", names(results).getFirst());
+    }
+
+    @Test
+    void looksUpOnlySoManyAddressesInOneSearch() {
+        for (var page = 0; page < 10; page++) {
+            modrinth.page(page * 20, pageOf(MODRINTH, "m" + page + "-", 10_000 - page * 20, 1));
+        }
+        curseforge.page(0, pageOf(CURSEFORGE, "c", 100, 1));
+
+        discovery.search(ordered(SearchSort.DOWNLOADS));
+
+        assertEquals(40, curseforge.slugCalls.size());
+    }
+
+    @Test
+    void stopsLookingUpAddressesAfterAFailureAndSaysSo() {
+        for (var page = 0; page < 10; page++) {
+            modrinth.page(page * 20, pageOf(MODRINTH, "m" + page + "-", 10_000 - page * 20, 1));
+        }
+        curseforge.page(0, pageOf(CURSEFORGE, "c", 100, 1));
+        curseforge.addressFailure = new ModrinthException("rate_limited");
+
+        var results = discovery.search(ordered(SearchSort.DOWNLOADS));
+
+        assertTrue(curseforge.slugCalls.size() <= 20, curseforge.slugCalls.size() + " lookups");
+        assertEquals(Map.of("curseforge", "rate_limited"), results.failures());
+    }
+
+    private void unconfirmedOnCurseForge(int pages) {
+        for (var page = 0; page < pages; page++) {
+            curseforge.page(page * 20, pageOf(CURSEFORGE, "x" + page + "-", 100_000 - page * 1000, 10));
+        }
+    }
+
+    private void confirmedOnModrinth() {
+        modrinth.page(0, IntStream.range(0, 5)
+                .mapToObj(i -> counted(MODRINTH, "here" + i, 50 - i, 0, "client"))
+                .toArray(Project[]::new));
+    }
+
+    @Test
+    void asksFurtherUntilSomethingCanBeAdded() {
+        var client = query(QUERY.filters().withEnvironment(Environment.CLIENT));
+        confirmedOnModrinth();
+        unconfirmedOnCurseForge(6);
+        var deep = counted(CURSEFORGE, "deep", 1, 0, "");
+        curseforge.page(120, deep);
+        modrinth.address(counted(MODRINTH, "deep", 1, 0, "client"));
+
+        var first = discovery.search(client);
+        var next = discovery.more(client, first);
+
+        assertEquals(5, first.entries().size());
+        assertEquals("deep", names(next).getLast());
+        assertEquals(6, next.entries().size());
+    }
+
+    @Test
+    void stopsOfferingMoreWhenNothingCanBeConfirmed() {
+        var client = query(QUERY.filters().withEnvironment(Environment.CLIENT));
+        confirmedOnModrinth();
+        unconfirmedOnCurseForge(20);
+
+        var next = discovery.more(client, discovery.search(client));
+
+        assertEquals(5, next.entries().size());
+        assertFalse(next.further());
+    }
+
+    @Test
+    void showsWhatItHoldsRatherThanNothing() {
+        var client = query(QUERY.filters().withEnvironment(Environment.CLIENT).withSort(SearchSort.DOWNLOADS));
+        confirmedOnModrinth();
+        unconfirmedOnCurseForge(20);
+
+        var results = discovery.search(client);
+
+        assertEquals(List.of("here0", "here1", "here2", "here3", "here4"), names(results));
     }
 
     @Test
@@ -158,11 +255,12 @@ class DiscoveryTest {
         modrinth.tags = List.of(new SearchTag("Magic", "magic", null), new SearchTag("Worldgen", "worldgen", null));
         curseforge.tags = List.of(new SearchTag("Addons", null, 426), new SearchTag("Magic", null, 419));
 
-        assertEquals(List.of(new SearchTag("Addons", null, 426), new SearchTag("Magic", "magic", 419),
-                new SearchTag("Worldgen", "worldgen", null)), discovery.tags(ContentKind.MOD));
+        assertEquals(new Discovery.Tags(List.of(new SearchTag("Addons", null, 426),
+                new SearchTag("Magic", "magic", 419), new SearchTag("Worldgen", "worldgen", null)), true),
+                discovery.tags(ContentKind.MOD));
 
         curseforge.tags = null;
-        assertEquals(modrinth.tags, discovery.tags(ContentKind.MOD));
+        assertEquals(new Discovery.Tags(modrinth.tags, false), discovery.tags(ContentKind.MOD));
     }
 
     @Test
@@ -311,6 +409,7 @@ class DiscoveryTest {
         final List<Integer> offsets = new ArrayList<>();
         final List<List<String>> slugCalls = Collections.synchronizedList(new ArrayList<>());
         ModrinthException failure;
+        ModrinthException addressFailure;
         List<SearchTag> tags = List.of();
 
         Stub(ModRecord.Source source) {
@@ -361,6 +460,9 @@ class DiscoveryTest {
         @Override
         public List<Project> bySlug(List<String> slugs, ContentKind kind) {
             slugCalls.add(slugs);
+            if (addressFailure != null) {
+                throw addressFailure;
+            }
             return slugs.stream().filter(addresses::containsKey).map(addresses::get).toList();
         }
 

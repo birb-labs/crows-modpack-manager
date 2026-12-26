@@ -45,6 +45,7 @@ final class SearchFilterBar extends FlowPane {
     private Messages messages;
     private SearchFilters current;
     private Object shape;
+    private boolean complete;
 
     SearchFilterBar(ModpackActions actions) {
         this.actions = actions;
@@ -62,7 +63,8 @@ final class SearchFilterBar extends FlowPane {
         // What is chosen stays offered even when the lists did not arrive.
         var offeredVersions = union(current.minecraft(), searching.versions());
         var offeredTags = union(List.copyOf(current.tags()), searching.tags());
-        var now = List.of(messages, offeredVersions, offeredTags);
+        complete = searching.complete();
+        var now = List.of(messages, offeredVersions, offeredTags, complete);
         if (!now.equals(shape)) {
             shape = now;
             fill(offeredVersions, offeredTags);
@@ -95,10 +97,7 @@ final class SearchFilterBar extends FlowPane {
                         on -> current.withMinecraft(List.copyOf(toggled(current.minecraft(), version, on)))))
                 .toList());
         tagBoxes.clear();
-        tags.getItems().setAll(offeredTags.stream()
-                .map(tag -> check("search-tag-" + tag.name(), tag.name(), tagBoxes, tag,
-                        on -> current.withTags(toggled(current.tags(), tag, on))))
-                .toList());
+        tags.getItems().setAll(offeredTags.stream().map(this::tag).toList());
         choices(environment, "search-environment", Environment.values(), environmentChoices,
                 value -> messages.get("search.environment." + value.name()), value -> current.withEnvironment(value));
         choices(sort, "search-sort", SearchSort.values(), sortChoices,
@@ -109,6 +108,16 @@ final class SearchFilterBar extends FlowPane {
         tip(environment, "search.environment.hint");
         tip(sort, "search.sort");
         reset.setText(messages.get("search.reset"));
+    }
+
+    // A category that only one site has says which.
+    private CustomMenuItem tag(SearchTag tag) {
+        var item = check("search-tag-" + tag.name(), tag.name(), tagBoxes, tag,
+                on -> current.withTags(toggled(current.tags(), tag, on)));
+        if (complete && (tag.modrinth() == null || tag.curseforge() == null)) {
+            tagBoxes.get(tag).setGraphic((tag.modrinth() != null ? Icon.MODRINTH : Icon.CURSEFORGE).node(14));
+        }
+        return item;
     }
 
     private <T> CustomMenuItem check(String id, String text, Map<T, CheckBox> boxes, T key,

@@ -458,7 +458,10 @@ public final class ModrinthClient implements Catalog {
                 required(detail.title()), author,
                 text(detail.description()), text(detail.body()), text(detail.iconUrl()), detail.downloads(),
                 detail.followers(), detail.license() == null ? "" : text(detail.license().id()),
-                list(detail.categories()), gallery, links, text(detail.updated()),
+                Categories.library(list(detail.categories()), detail.title(), detail.slug(), detail.description())
+                        ? list(detail.categories())
+                        : Categories.notLibraries(list(detail.categories())),
+                gallery, links, text(detail.updated()),
                 side(detail.client(), detail.server()), text(detail.published()));
     }
 

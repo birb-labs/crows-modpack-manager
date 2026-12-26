@@ -317,6 +317,12 @@ class ModrinthClientTest {
         assertFalse(about.get("p4").library());
         assertEquals(List.of("game-mechanics", "library"), about.get("p5").categories());
         assertTrue(about.get("p5").library());
+
+        var projects = client.projects(List.of("p1", "p2", "p3", "p4", "p5"));
+        var shown = projects.stream().collect(java.util.stream.Collectors.toMap(Project::id, Project::categories));
+        assertEquals(List.of("library"), shown.get("p1"));
+        assertEquals(List.of("utility"), shown.get("p4"));
+        assertEquals(List.of("game-mechanics", "library"), shown.get("p5"));
         assertEquals(new Catalog.About("Ore", "", List.of(), false, List.of("worldgen")), about.get("p3"));
     }
 

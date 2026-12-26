@@ -58,6 +58,9 @@ final class ModPage extends VBox {
     private final Consumer<URI> openLink;
     private final RemoteImages images;
     private final HtmlPane web = new HtmlPane(this::open);
+    // What the description shown was prepared from, and the result.
+    private List<Object> prepared;
+    private String html;
     private final HBox heading = new HBox(8);
     private final FlowPane links = new FlowPane(8, 8);
     private final HBox parts = new HBox();
@@ -568,8 +571,13 @@ final class ModPage extends VBox {
         var project = page.project();
         var text = project.body().isBlank() ? project.description() : project.body();
         var forge = project.source() == ModRecord.Source.CURSEFORGE;
-        var next = forge ? DescriptionHtml.renderHtml(text, dark) : DescriptionHtml.render(text, dark);
-        web.show(next, forge ? plain(text) : text, repaint);
+        // Every change of the screen passes here, and a long description takes a while to prepare.
+        var source = List.<Object>of(text, forge, dark);
+        if (!source.equals(prepared)) {
+            prepared = source;
+            html = forge ? DescriptionHtml.renderHtml(text, dark) : DescriptionHtml.render(text, dark);
+        }
+        web.show(html, forge ? plain(text) : text, repaint);
         return web;
     }
 

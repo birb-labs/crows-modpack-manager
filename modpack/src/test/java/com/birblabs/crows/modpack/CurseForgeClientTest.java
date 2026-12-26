@@ -343,6 +343,12 @@ class CurseForgeClientTest {
         assertEquals(List.of("Map and Information"), about.get("3").categories());
         assertTrue(about.get("4").library());
         assertFalse(about.get("5").library());
+
+        var shown = client.projects(List.of("1", "3", "4")).stream()
+                .collect(java.util.stream.Collectors.toMap(Project::id, Project::categories));
+        assertEquals(List.of("API and Library"), shown.get("1"));
+        assertEquals(List.of("Map and Information"), shown.get("3"));
+        assertEquals(List.of("Map and Information", "API and Library"), shown.get("4"));
     }
 
     @Test
