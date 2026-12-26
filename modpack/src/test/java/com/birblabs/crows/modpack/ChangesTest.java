@@ -607,4 +607,86 @@ class ChangesTest {
 
         assertEquals("changed_outside", error.code());
     }
+
+    private Changes.Step write(Path file, String content) {
+        return new Changes.Step(new Change.Write(file, content.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void aWriteIsTakenBackByUndo() throws IOException {
+        file("options.txt", "old");
+        var organize = instance.root().resolve(Organization.FILE);
+        var nested = instance.gameDir().resolve("config/a/b.toml");
+
+        changes.apply(instance, List.of(write(instance.gameDir().resolve("options.txt"), "new"),
+                write(nested, "x"), write(organize, "{}")), "label");
+
+        assertEquals("new", Files.readString(instance.gameDir().resolve("options.txt")));
+        assertEquals("x", Files.readString(nested));
+        assertEquals("{}", Files.readString(organize));
+
+        changes.undo(instance);
+
+        assertEquals("old", Files.readString(instance.gameDir().resolve("options.txt")));
+        assertFalse(Files.exists(nested));
+        assertFalse(Files.exists(organize));
+    }
+
+    @Test
+    void oneChangeReachesSeveralFolders() throws IOException {
+        file("mods/a.jar", "a");
+        file("resourcepacks/p.zip", "p");
+        var pack = Library.list(instance, ContentKind.RESOURCE_PACK).getFirst();
+
+        changes.apply(instance, List.of(new Changes.Step(ContentKind.MOD, new Change.Remove(installed("a.jar"))),
+                new Changes.Step(ContentKind.RESOURCE_PACK, new Change.Toggle(pack, false))), "label");
+
+        assertFalse(Files.exists(mods().resolve("a.jar")));
+        assertTrue(Files.exists(instance.gameDir().resolve("resourcepacks/p.zip.disabled")));
+
+        changes.undo(instance);
+
+        assertTrue(Files.exists(mods().resolve("a.jar")));
+        assertTrue(Files.exists(instance.gameDir().resolve("resourcepacks/p.zip")));
+    }
+
+    @Test
+    void aFailedStepLeavesNothingWritten() throws IOException {
+        file("options.txt", "old");
+        var item = item(InstallPlan.Action.INSTALL, "a", "a.jar", null);
+        server.reply("/files/a", 404, "text/plain", new byte[0]);
+
+        assertThrows(ModrinthException.class, () -> changes.apply(instance, List.of(
+                write(instance.gameDir().resolve("options.txt"), "new"),
+                new Changes.Step(ContentKind.MOD, new Change.Put(item))), "label"));
+
+        assertEquals("old", Files.readString(instance.gameDir().resolve("options.txt")));
+    }
+
+    @Test
+    void refusesToWriteOutsideTheInstanceOrOverAFolder() throws IOException {
+        var outside = Files.createDirectories(dir.resolve("outside"));
+        Files.createSymbolicLink(instance.gameDir().resolve("config"), outside);
+        Files.createDirectories(instance.gameDir().resolve("options.txt"));
+
+        for (var target : List.of(dir.resolve("x.txt"), instance.gameDir().resolve("../../x.txt"),
+                instance.gameDir().resolve("config/x.txt"), instance.gameDir().resolve("options.txt"))) {
+            assertEquals("disk_error", code(() -> changes.apply(instance, List.of(write(target, "x")), "label")));
+        }
+        assertFalse(Files.exists(dir.resolve("x.txt")));
+        assertFalse(Files.exists(outside.resolve("x.txt")));
+        assertTrue(Files.isDirectory(instance.gameDir().resolve("options.txt")));
+    }
+
+    @Test
+    void aPutCanLeaveTheModDisabledWithTheRecordItHad() throws IOException {
+        var item = item(InstallPlan.Action.INSTALL, "a", "a.jar", null);
+        var record = ModRecord.of(item.project(), item.version(), "a.jar");
+        record.setLocked(true);
+
+        apply(new Change.Put(item, Optional.empty(), Optional.of(false), Optional.of(record)));
+
+        assertTrue(Files.exists(mods().resolve("a.jar.disabled")));
+        assertEquals(record.toToml(), Files.readString(mods().resolve(".index/a.pw.toml")));
+    }
 }

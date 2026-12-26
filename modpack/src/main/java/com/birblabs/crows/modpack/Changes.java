@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -32,6 +33,13 @@ public final class Changes {
     private static final String RECORD = ".pw.toml";
     private static final String PENDING = "new";
 
+    /** One change and the folder it belongs to, none for a plain file. */
+    public record Step(ContentKind kind, Change change) {
+        public Step(Change.Write write) {
+            this(null, write);
+        }
+    }
+
     private interface Work {
         void run(Path slot) throws IOException;
     }
@@ -50,22 +58,25 @@ public final class Changes {
     }
 
     public void apply(Instance instance, ContentKind kind, List<Change> changes, String label) {
+        apply(instance, changes.stream().map(change -> new Step(kind, change)).toList(), label);
+    }
+
+    public void apply(Instance instance, List<Step> steps, String label) {
         refuseWhileRunning(instance);
         recover(instance);
         var staging = slot(instance).resolve("staging");
         try {
             Trees.delete(staging);
             Files.createDirectories(staging);
-            var folder = instance.folder(kind);
-            verify(folder, changes);
+            verify(instance, steps);
             var target = new LinkedHashMap<Path, Path>();
-            for (var change : changes) {
-                plan(target, folder, change, staging);
+            for (var step : steps) {
+                plan(target, instance, step, staging);
             }
             refuseWhileRunning(instance);
             exclusively(instance, slot -> {
                 // Downloads take a while, and Prism may have been busy in the meantime.
-                verify(folder, changes);
+                verify(instance, steps);
                 swap(instance.gameDir(), target, label, slot, true);
             });
         } catch (IOException | UncheckedIOException e) {
@@ -150,13 +161,16 @@ public final class Changes {
     }
 
     // What the user acted on must still be what is on disk.
-    private static void verify(Path folder, List<Change> changes) throws IOException {
-        for (var change : changes) {
-            switch (change) {
-                case Change.Remove(var installed) -> unchanged(folder, installed);
-                case Change.Toggle(var installed, var enabled) -> unchanged(folder, installed);
-                case Change.Put(var item, var local) -> {
-                    if (item.action() != InstallPlan.Action.ENABLE && local.isEmpty()
+    private static void verify(Instance instance, List<Step> steps) throws IOException {
+        for (var step : steps) {
+            switch (step.change()) {
+                case Change.Remove(var installed) -> unchanged(instance.folder(step.kind()), installed);
+                case Change.Toggle(var installed, var enabled) ->
+                        unchanged(instance.folder(step.kind()), installed);
+                case Change.Put put -> {
+                    var item = put.item();
+                    var folder = instance.folder(step.kind());
+                    if (item.action() != InstallPlan.Action.ENABLE && put.local().isEmpty()
                             && item.version().file().url().isEmpty()) {
                         throw new ModrinthException("blocked");
                     }
@@ -166,7 +180,25 @@ public final class Changes {
                         throw new ModrinthException("changed_outside");
                     }
                 }
+                case Change.Write write -> inside(instance, write.file());
             }
+        }
+    }
+
+    // A path from a history or a linked folder must not lead a write out of the instance.
+    private static void inside(Instance instance, Path file) throws IOException {
+        var root = instance.root().toAbsolutePath().normalize();
+        var target = file.toAbsolutePath().normalize();
+        if (!target.startsWith(root) || Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+            throw new ModrinthException("disk_error");
+        }
+        var existing = target.getParent();
+        while (!Files.exists(existing)) {
+            existing = existing.getParent();
+        }
+        var real = existing.toRealPath();
+        if (!real.startsWith(root.toRealPath()) && !real.startsWith(instance.gameDir().toRealPath())) {
+            throw new ModrinthException("disk_error");
         }
     }
 
@@ -199,8 +231,9 @@ public final class Changes {
     }
 
     // The target maps every path to touch to what it must hold, or null to remove it.
-    private void plan(Map<Path, Path> target, Path folder, Change change, Path staging) throws IOException {
-        switch (change) {
+    private void plan(Map<Path, Path> target, Instance instance, Step step, Path staging) throws IOException {
+        var folder = step.kind() == null ? null : instance.folder(step.kind());
+        switch (step.change()) {
             case Change.Remove(var installed) -> {
                 if (hasTwin(installed)) {
                     target.put(installed.file(), null);
@@ -214,29 +247,37 @@ public final class Changes {
                     keepIdentified(target, folder, installed, staging);
                 }
             }
-            case Change.Put(var item, var local) -> {
-                if (item.action() == InstallPlan.Action.ENABLE) {
-                    rename(target, item.current().orElseThrow(), true, staging);
+            case Change.Put put -> {
+                if (put.item().action() == InstallPlan.Action.ENABLE) {
+                    rename(target, put.item().current().orElseThrow(), true, staging);
                 } else {
-                    put(target, folder, item, local, staging);
+                    put(target, folder, put, staging);
                 }
+            }
+            case Change.Write write -> {
+                var content = staging.resolve(UUID.randomUUID().toString());
+                Files.write(content, write.content());
+                target.put(write.file().toAbsolutePath().normalize(), content);
             }
         }
     }
 
-    private void put(Map<Path, Path> target, Path folder, InstallPlan.Item item, Optional<Path> local, Path staging)
-            throws IOException {
-        var name = SafeName.check(item.version().file().filename());
-        var slug = SafeName.check(item.project().slug());
-        var record = ModRecord.of(item.project(), item.version(), name);
-        var enabled = item.current().map(Installed::enabled).orElse(true);
+    private void put(Map<Path, Path> target, Path folder, Change.Put put, Path staging) throws IOException {
+        var item = put.item();
+        var name = SafeName.check(put.record().map(ModRecord::filename)
+                .orElseGet(() -> item.version().file().filename()));
+        var slug = SafeName.check(put.record().map(ModRecord::slug).orElseGet(() -> item.project().slug()));
+        var record = put.record().orElseGet(() -> ModRecord.of(item.project(), item.version(), name));
+        var enabled = put.enabled().orElseGet(() -> item.current().map(Installed::enabled).orElse(true));
         if (item.current().isPresent()) {
-            item.current().get().record().ifPresent(old -> record.setLocked(old.locked()));
+            if (put.record().isEmpty()) {
+                item.current().get().record().ifPresent(old -> record.setLocked(old.locked()));
+            }
             remove(target, item.current().get());
         }
         var download = staging.resolve(UUID.randomUUID().toString());
-        if (local.isPresent()) {
-            copy(local.get(), item.version().file(), download);
+        if (put.local().isPresent()) {
+            copy(put.local().get(), item.version().file(), download);
         } else {
             client.download(item.version().file(), download);
         }
