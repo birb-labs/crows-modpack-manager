@@ -36,7 +36,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     InstalledPane(ModpackActions actions, Function<String, Image> images) {
         this.actions = actions;
         this.table = new ItemTable("installed-list", true, images);
-        table.onOpen(key -> page(files.get(key)));
+        table.onOpen(key -> actions.details(files.get(key).file()));
         VBox.setVgrow(table, Priority.ALWAYS);
         getChildren().add(table);
     }
@@ -72,6 +72,9 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             files.put(row.key(), item);
             rows.add(row);
         }
+        var panel = open.panel();
+        table.beside(panel != null);
+        table.viewing(panel == null || panel.file() == null ? null : panel.file().toString());
         table.update(messages, rows, columns, messages.get(emptyKey(busy, open.installed().size())), this);
     }
 
@@ -134,7 +137,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     private Button button(Installed item, RowAction action) {
         var button = switch (action) {
             case PAGE -> icon("page", item, Icon.PAGE, "mod.page", () -> page(item));
-            case CHANGE_VERSION -> icon("version", item, Icon.SWAP, "mod.change_version", () -> page(item));
+            case CHANGE_VERSION -> icon("version", item, Icon.SWAP, "mod.change_version", () -> versions(item));
             case UPDATE -> icon("update", item, Icon.UP, "modpacks.update", () -> actions.update(item));
             case LOCK -> icon("lock", item, Icon.UNLOCK, "modpacks.lock", () -> actions.lock(item, true));
             case UNLOCK -> icon("unlock", item, Icon.LOCK, "modpacks.unlock", () -> actions.lock(item, false));
@@ -156,7 +159,18 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     }
 
     private void page(Installed item) {
-        item.record().filter(record -> record.source() != ModRecord.Source.NONE).ifPresent(record ->
-                actions.view(record.ref(), Optional.ofNullable(open.twins().get(item.file()))));
+        known(item).ifPresent(record -> actions.view(record.ref(), twin(item)));
+    }
+
+    private void versions(Installed item) {
+        known(item).ifPresent(record -> actions.versions(record.ref(), twin(item)));
+    }
+
+    private static Optional<ModRecord> known(Installed item) {
+        return item.record().filter(record -> record.source() != ModRecord.Source.NONE);
+    }
+
+    private Optional<ProjectRef> twin(Installed item) {
+        return Optional.ofNullable(open.twins().get(item.file()));
     }
 }

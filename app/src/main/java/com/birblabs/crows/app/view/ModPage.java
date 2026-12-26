@@ -3,19 +3,25 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.core.DataDirs;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.Insight;
+import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.Project;
-import com.birblabs.crows.modpack.ProjectVersion;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.FormatStyle;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -23,10 +29,7 @@ import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
-import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.TextArea;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -39,20 +42,19 @@ import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import org.jsoup.Jsoup;
 
-/** What is known about one project: its description, pictures, versions and links. */
+/** The side panel: what is known about one installed file or project. */
 final class ModPage extends VBox {
-    private enum Part { DESCRIPTION, GALLERY, VERSIONS }
+    private enum Part { DETAILS, DESCRIPTION, GALLERY }
 
     private final ModpackActions actions;
     private final Consumer<URI> openLink;
     private final RemoteImages images;
-    private final HBox heading = new HBox(12);
+    private final HBox heading = new HBox(8);
     private final FlowPane links = new FlowPane(8, 8);
     private final HBox parts = new HBox();
     private final VBox body = new VBox();
-    private final ListView<ProjectVersion> versions = new ListView<>();
-    private final TextArea changelog = new TextArea();
-    private final VBox versionsPart = new VBox(8, versions, changelog);
+    private final VBox details = new VBox(12);
+    private final ScrollPane detailsPart = new ScrollPane(details);
     private final FlowPane gallery = new FlowPane(10, 10);
     private final ScrollPane galleryPart = new ScrollPane(gallery);
     private WebView web;
@@ -60,14 +62,16 @@ final class ModPage extends VBox {
     private String html = "";
     private boolean activated;
     private Part part = Part.DESCRIPTION;
+    private int request = -1;
+    private Object partShape;
 
     private Messages messages;
     private Locale locale;
     private ModpacksState.Open open;
     private ModpacksState.Page page;
+    private Installed item;
     private boolean busy;
     private boolean dark = true;
-    private boolean closable;
 
     ModPage(ModpackActions actions, Consumer<URI> openLink, RemoteImages images) {
         this.actions = actions;
@@ -75,87 +79,101 @@ final class ModPage extends VBox {
         this.images = images;
         getStyleClass().add("mod-page");
         heading.setAlignment(Pos.CENTER_LEFT);
-        versions.setCellFactory(view -> new VersionRow());
-        versions.getSelectionModel().selectedItemProperty()
-                .addListener((observable, before, selected) -> changelog(selected));
-        changelog.setId("page-changelog");
-        changelog.setEditable(false);
-        changelog.setWrapText(true);
-        changelog.setPrefRowCount(6);
-        VBox.setVgrow(versions, Priority.ALWAYS);
-        galleryPart.setFitToWidth(true);
-        VBox.setVgrow(galleryPart, Priority.ALWAYS);
-        VBox.setVgrow(versionsPart, Priority.ALWAYS);
+        parts.setAlignment(Pos.CENTER_LEFT);
+        for (var scroll : List.of(detailsPart, galleryPart)) {
+            scroll.setFitToWidth(true);
+            VBox.setVgrow(scroll, Priority.ALWAYS);
+        }
         VBox.setVgrow(body, Priority.ALWAYS);
         getChildren().addAll(heading, links, parts, body);
     }
 
-    void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, boolean dark,
-            boolean closable) {
+    void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, boolean dark) {
+        var panel = open.panel();
         var before = page;
-        var fresh = before == null || !before.project().ref().equals(open.page().project().ref());
-        // Switching sites keeps the tab being read.
-        var switched = fresh && before != null
-                && open.page().other().filter(before.project().ref()::equals).isPresent();
-        var relabel = !locale.equals(this.locale);
-        var repaint = fresh || dark != this.dark;
+        var repaint = dark != this.dark || before == null;
         this.messages = messages;
         this.locale = locale;
         this.open = open;
         this.busy = busy;
         this.dark = dark;
-        this.closable = closable;
         page = open.page();
-        if (fresh) {
-            if (!switched) {
-                part = Part.DESCRIPTION;
-            }
-            changelog.clear();
+        item = open.installed().stream().filter(found -> found.file().equals(panel.file())).findFirst().orElse(null);
+        var available = page == null && ref() == null
+                ? List.of(Part.DETAILS)
+                : List.of(Part.values());
+        if (panel.request() != request) {
+            request = panel.request();
+            part = panel.details() ? Part.DETAILS : Part.DESCRIPTION;
         }
-        // A changelog or the other site arriving must not undo the version picked.
-        if (before == null || before.versions() != page.versions()) {
-            versions.getItems().setAll(page.versions());
-            gallery();
-        } else if (before != page) {
-            changelog(versions.getSelectionModel().getSelectedItem());
+        if (!available.contains(part)) {
+            part = Part.DETAILS;
         }
-        heading();
-        links();
-        if (fresh || relabel) {
-            parts.getChildren().setAll(new SegmentedControl<>("page", List.of(Part.values()), part,
+        var shape = List.of(request, locale, available);
+        if (!shape.equals(partShape)) {
+            partShape = shape;
+            parts.getChildren().setAll(new SegmentedControl<>("page", available, part,
                     value -> messages.get("modpacks.tab." + value.name()), value -> {
                         part = value;
                         show(false);
                     }));
         }
-        versions.setPlaceholder(Ui.label(messages.get("modpacks.no_versions"), "muted"));
-        versions.refresh();
+        heading();
+        links();
+        details();
+        gallery();
         show(repaint);
     }
 
     void imagesArrived() {
-        if (page != null) {
+        if (open != null && open.panel() != null) {
             heading();
             gallery();
         }
     }
 
+    // The project the panel is about, known even while its page has not arrived.
+    private ProjectRef ref() {
+        if (page != null) {
+            return page.project().ref();
+        }
+        return item == null ? null : item.record()
+                .filter(record -> record.source() != ModRecord.Source.NONE)
+                .map(ModRecord::ref)
+                .orElse(null);
+    }
+
+    private Optional<ProjectRef> other() {
+        if (page != null) {
+            return page.other();
+        }
+        return Optional.ofNullable(item == null ? null : open.twins().get(item.file()));
+    }
+
     private void heading() {
-        var project = page.project();
-        var title = Ui.label(project.title(), "heading");
-        var facts = String.join(" | ", facts(messages, locale, project));
-        var text = new VBox(title, Ui.label(facts, "muted", "small"));
+        var project = page == null ? null : page.project();
+        var title = project != null ? project.title() : item != null ? item.title() : "";
+        var under = project != null
+                ? String.join(" | ", facts(messages, locale, project))
+                : item != null ? item.filename() : "";
+        var known = ref() == null ? null : open.about().get(ref());
+        var icon = project != null ? project.iconUrl() : known != null ? known.iconUrl() : "";
+        var text = new VBox(Ui.label(title, "heading"), Ui.label(under, "muted", "small"));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
-        var installed = installedVersion(project.ref()) != null;
-        var install = Ui.button("page-install",
-                upper(installed ? "modpacks.installed_already" : "modpacks.install"), "primary", busy || installed,
-                () -> actions.install(project.ref(), null));
-        heading.getChildren().setAll(Pictures.tile(project.title(), images.get(project.iconUrl()), 48), text, install);
-        if (closable) {
-            heading.getChildren().add(Ui.button("page-close", upper("modpacks.close"), "ghost", false,
-                    actions::closePage));
+        heading.getChildren().setAll(Pictures.tile(title, images.get(icon), 40), text);
+        var ref = ref();
+        if (ref != null) {
+            heading.getChildren().add(Ui.icon("page-versions", Icon.SWAP, messages.get("mod.change_version"), "ghost",
+                    busy, () -> actions.versions(ref, other())));
+            var installed = installedVersion(open, ref) != null;
+            if (!installed && item == null) {
+                heading.getChildren().add(Ui.icon("page-install", Icon.DOWN, messages.get("modpacks.install"),
+                        "primary", busy, () -> actions.install(ref, null)));
+            }
         }
+        heading.getChildren().add(Ui.icon("page-close", Icon.X, messages.get("modpacks.close"), "ghost", false,
+                actions::closePage));
     }
 
     // CurseForge tells neither how many follow a project nor its license.
@@ -183,32 +201,59 @@ final class ModPage extends VBox {
                 : project.links().getOrDefault("website", "");
     }
 
+    static String installedVersion(ModpacksState.Open open, ProjectRef project) {
+        return open.installed().stream()
+                .flatMap(found -> found.record().stream())
+                .filter(record -> record.ref().equals(project))
+                .map(ModRecord::versionId)
+                .findFirst()
+                .orElse(null);
+    }
+
+    static String date(Locale locale, String instant) {
+        try {
+            return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+                    .withZone(ZoneId.systemDefault()).format(Instant.parse(instant));
+        } catch (DateTimeParseException e) {
+            return "";
+        }
+    }
+
+    static String plain(String html) {
+        return Jsoup.parseBodyFragment(html).body().wholeText().strip();
+    }
+
     private void links() {
-        var project = page.project();
         links.getChildren().clear();
+        if (page == null) {
+            return;
+        }
+        var project = page.project();
         if (page.other().isPresent()) {
-            var sides = new SegmentedControl<>("provider-side",
+            var sides = SegmentedControl.icons("provider-side",
                     List.of(ModRecord.Source.MODRINTH, ModRecord.Source.CURSEFORGE), project.source(), Badges::name,
-                    value -> actions.viewOther());
+                    ModPage::logo, value -> actions.viewOther());
             sides.setDisable(busy);
             links.getChildren().add(sides);
+        }
+        var site = address(project, open.kind());
+        if (!site.isEmpty()) {
+            var name = messages.get(project.source() == ModRecord.Source.MODRINTH
+                    ? "modpacks.open_modrinth"
+                    : "modpacks.open_curseforge");
+            links.getChildren().add(Ui.icon("page-site", Icon.GLOBE, name, "ghost", false, () -> open(site)));
         }
         for (var name : List.of("source", "issues", "wiki", "discord")) {
             var url = project.links().get(name);
             if (url != null) {
-                links.getChildren().add(link(messages.get("modpacks.link." + name), url));
+                links.getChildren().add(Ui.button(null, messages.get("modpacks.link." + name), "link", false,
+                        () -> open(url)));
             }
-        }
-        var site = address(project, open.kind());
-        if (!site.isEmpty()) {
-            links.getChildren().add(link(messages.get(project.source() == ModRecord.Source.MODRINTH
-                    ? "modpacks.open_modrinth"
-                    : "modpacks.open_curseforge"), site));
         }
     }
 
-    private Node link(String text, String url) {
-        return Ui.button(null, text, "link", false, () -> open(url));
+    static Icon logo(ModRecord.Source source) {
+        return source == ModRecord.Source.CURSEFORGE ? Icon.CURSEFORGE : Icon.MODRINTH;
     }
 
     private void open(String url) {
@@ -222,11 +267,117 @@ final class ModPage extends VBox {
         }
     }
 
+    private void details() {
+        details.getChildren().clear();
+        if (item == null) {
+            if (page != null) {
+                facts(messages, locale, page.project())
+                        .forEach(fact -> details.getChildren().add(Ui.label(fact)));
+            }
+            return;
+        }
+        field("details.file", item.directory() ? item.filename() : item.filename() + size(item.file()));
+        item.record().ifPresent(record -> {
+            field("details.version", record.versionNumber());
+            field("details.type", translated("modpacks.type.", record.releaseType()));
+            field("details.minecraft", String.join(", ", record.gameVersions()));
+            field("details.loader", String.join(", ", record.loaders()));
+            field("details.side", translated("details.side.", record.side()));
+            field("details.locked", messages.get(record.locked() ? "filter.yes" : "filter.no"));
+            sources(record.source(), open.twins().get(item.file()));
+        });
+        var facts = open.facts().get(item.file());
+        if (facts != null) {
+            links("details.required", facts.required(), true);
+            links("details.optional", facts.optional(), true);
+            section("details.dependents", facts.dependents().stream()
+                    .<Node>map(file -> Ui.label(title(file)))
+                    .toList());
+            links("details.incompatible", facts.incompatible(), false);
+        }
+    }
+
+    private String size(Path file) {
+        try {
+            var format = NumberFormat.getNumberInstance(locale);
+            format.setMaximumFractionDigits(1);
+            var bytes = Files.size(file);
+            return " (" + (bytes < 1_000_000
+                    ? format.format(bytes / 1_000.0) + " kB"
+                    : format.format(bytes / 1_000_000.0) + " MB") + ")";
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    private String translated(String prefix, String value) {
+        return messages.has(prefix + value) ? messages.get(prefix + value) : value;
+    }
+
+    private String title(Path file) {
+        return open.installed().stream()
+                .filter(found -> found.file().equals(file))
+                .map(Installed::title)
+                .findFirst()
+                .orElseGet(() -> file.getFileName().toString());
+    }
+
+    private void field(String key, String value) {
+        if (!value.isBlank()) {
+            var row = new VBox(Ui.label(messages.get(key), "muted", "small"), Ui.label(value));
+            details.getChildren().add(row);
+        }
+    }
+
+    private void sources(ModRecord.Source from, ProjectRef twin) {
+        if (from == ModRecord.Source.NONE) {
+            return;
+        }
+        var marks = new HBox(8, ItemTable.site(from, false));
+        if (twin != null && twin.source() != from) {
+            marks.getChildren().add(ItemTable.site(twin.source(), true));
+        }
+        details.getChildren().add(new VBox(Ui.label(messages.get("details.sources"), "muted", "small"), marks));
+    }
+
+    // Declared incompatibilities are only a problem when the other mod is there.
+    private void links(String key, List<Insight.Link> links, boolean needed) {
+        var rows = new ArrayList<Node>();
+        for (var link : links) {
+            var name = Ui.label(link.title());
+            name.setMinWidth(0);
+            HBox.setHgrow(name, Priority.ALWAYS);
+            name.setMaxWidth(Double.MAX_VALUE);
+            var state = Ui.label(messages.get("details.state." + link.state().name()), "small");
+            state.setMinWidth(USE_PREF_SIZE);
+            var wrong = needed ? link.state() != Insight.State.INSTALLED : link.state() == Insight.State.INSTALLED;
+            state.getStyleClass().add(wrong && !key.equals("details.optional") ? "warning-text" : "muted");
+            var row = new HBox(8, name, state);
+            row.setAlignment(Pos.CENTER_LEFT);
+            if (needed && link.state() == Insight.State.MISSING) {
+                row.getChildren().add(Ui.icon("install-dependency-" + link.project().id(), Icon.DOWN,
+                        messages.get("modpacks.install"), "ghost", busy,
+                        () -> actions.install(link.project(), null)));
+            }
+            rows.add(row);
+        }
+        section(key, rows);
+    }
+
+    private void section(String key, List<? extends Node> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        var section = new VBox(4, Ui.label(messages.get(key), "muted", "small"));
+        section.getChildren().addAll(rows);
+        details.getChildren().add(section);
+    }
+
     private void show(boolean repaint) {
         var node = switch (part) {
+            case DETAILS -> detailsPart;
             case DESCRIPTION -> description(repaint);
             case GALLERY -> galleryPart;
-            case VERSIONS -> versionsPart;
         };
         if (body.getChildren().size() != 1 || body.getChildren().getFirst() != node) {
             body.getChildren().setAll(node);
@@ -234,6 +385,9 @@ final class ModPage extends VBox {
     }
 
     private Node description(boolean repaint) {
+        if (page == null) {
+            return Ui.label(messages.get(busy ? "modpacks.loading" : "details.no_description"), "muted");
+        }
         var project = page.project();
         var text = project.body().isBlank() ? project.description() : project.body();
         var forge = project.source() == ModRecord.Source.CURSEFORGE;
@@ -264,6 +418,8 @@ final class ModPage extends VBox {
     private WebView webView() {
         var view = new WebView();
         view.setContextMenuEnabled(false);
+        view.setMinWidth(0);
+        view.setPrefWidth(1);
         VBox.setVgrow(view, Priority.ALWAYS);
         var engine = view.getEngine();
         engine.setJavaScriptEnabled(false);
@@ -302,104 +458,21 @@ final class ModPage extends VBox {
 
     private void gallery() {
         gallery.getChildren().clear();
-        for (var url : page.project().gallery()) {
-            var image = images.get(url);
-            if (image != null) {
-                var view = new ImageView(image);
-                view.setFitWidth(260);
-                view.setPreserveRatio(true);
-                gallery.getChildren().add(view);
+        if (page != null) {
+            for (var url : page.project().gallery()) {
+                var image = images.get(url);
+                if (image != null) {
+                    var view = new ImageView(image);
+                    view.setFitWidth(260);
+                    view.setPreserveRatio(true);
+                    gallery.getChildren().add(view);
+                }
             }
         }
         if (gallery.getChildren().isEmpty()) {
-            gallery.getChildren().add(Ui.label(messages.get(page.project().gallery().isEmpty()
+            gallery.getChildren().add(Ui.label(messages.get(page != null && page.project().gallery().isEmpty()
                     ? "modpacks.no_gallery"
                     : "modpacks.loading"), "muted"));
-        }
-    }
-
-    private void changelog(ProjectVersion version) {
-        if (messages == null) {
-            return;
-        }
-        var text = version == null ? "" : version.changelog();
-        if (version != null && version.source() == ModRecord.Source.CURSEFORGE) {
-            var fetched = page.changelogs().get(version.id());
-            if (fetched == null) {
-                changelog.setText(messages.get("modpacks.loading"));
-                actions.selectVersion(version.id());
-                return;
-            }
-            if (fetched.isEmpty()) {
-                changelog.setText(messages.get("modpacks.changelog_failed"));
-                return;
-            }
-            text = plain(fetched.get());
-        }
-        changelog.setText(text.isBlank() ? messages.get("modpacks.no_changelog") : text);
-    }
-
-    private static String plain(String html) {
-        return Jsoup.parseBodyFragment(html).body().wholeText().strip();
-    }
-
-    private String installedVersion(ProjectRef project) {
-        return open.installed().stream()
-                .flatMap(item -> item.record().stream())
-                .filter(record -> record.ref().equals(project))
-                .map(ModRecord::versionId)
-                .findFirst()
-                .orElse(null);
-    }
-
-    private static String date(Locale locale, String instant) {
-        try {
-            return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
-                    .withZone(ZoneId.systemDefault()).format(Instant.parse(instant));
-        } catch (DateTimeParseException e) {
-            return "";
-        }
-    }
-
-    private String upper(String key) {
-        return messages.get(key).toUpperCase(locale);
-    }
-
-    private final class VersionRow extends ListCell<ProjectVersion> {
-        VersionRow() {
-            setPrefWidth(0);
-        }
-
-        @Override
-        protected void updateItem(ProjectVersion version, boolean empty) {
-            super.updateItem(version, empty);
-            setText(null);
-            if (empty || version == null) {
-                setGraphic(null);
-                return;
-            }
-            var number = new Label(version.number());
-            var details = new Label(Stream.of(
-                            messages.has("modpacks.type." + version.type())
-                                    ? messages.get("modpacks.type." + version.type())
-                                    : version.type(),
-                            date(locale, version.published()),
-                            String.join(", ", version.loaders()),
-                            String.join(", ", version.gameVersions()))
-                    .filter(fact -> !fact.isEmpty())
-                    .collect(Collectors.joining(" | ")));
-            details.getStyleClass().addAll("muted", "small");
-            var text = new VBox(number, details);
-            text.setMinWidth(0);
-            HBox.setHgrow(text, Priority.ALWAYS);
-            var project = new ProjectRef(version.source(), version.projectId());
-            var current = version.id().equals(installedVersion(project));
-            var install = Ui.button(null, messages.get(current ? "modpacks.installed_already" : "modpacks.install"),
-                    "ghost", busy || current, () -> actions.install(project, version.id()));
-            install.getStyleClass().add("compact");
-            var row = new HBox(10, text, install);
-            row.setAlignment(Pos.CENTER_LEFT);
-            setGraphic(row);
         }
     }
 }

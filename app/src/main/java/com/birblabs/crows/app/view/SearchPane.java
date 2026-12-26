@@ -22,13 +22,12 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** Results on the left; the page of the chosen one on the right. What is already installed is dimmed. */
-final class SearchPane extends HBox implements ItemTable.Cells {
+/** What a search found. What is already installed is dimmed. */
+final class SearchPane extends VBox implements ItemTable.Cells {
     private final ModpackActions actions;
     private final ItemTable table;
     private final Button more = new Button();
     private final VBox missing = new VBox(8);
-    private final VBox left;
     private final Map<String, Discovery.Listing> found = new HashMap<>();
     private Messages messages;
     private List<Discovery.Listing> results = List.of();
@@ -36,7 +35,7 @@ final class SearchPane extends HBox implements ItemTable.Cells {
     private boolean busy;
 
     SearchPane(ModpackActions actions, Function<String, Image> images) {
-        super(14);
+        super(8);
         this.actions = actions;
         this.table = new ItemTable("search-results", false, images);
         table.onOpen(key -> page(found.get(key)));
@@ -44,11 +43,7 @@ final class SearchPane extends HBox implements ItemTable.Cells {
         more.getStyleClass().add("ghost");
         more.setOnAction(event -> actions.more());
         VBox.setVgrow(table, Priority.ALWAYS);
-        left = new VBox(8, missing, table, more);
-        left.setPrefWidth(1);
-        left.setMinWidth(260);
-        HBox.setHgrow(left, Priority.ALWAYS);
-        getChildren().add(left);
+        getChildren().addAll(missing, table, more);
     }
 
     HBox tools() {
@@ -59,8 +54,7 @@ final class SearchPane extends HBox implements ItemTable.Cells {
         table.onColumns(listener);
     }
 
-    void update(Messages messages, Locale locale, ModpacksState.Open open, Set<Column> columns, boolean busy,
-            ModPage page) {
+    void update(Messages messages, Locale locale, ModpacksState.Open open, Set<Column> columns, boolean busy) {
         this.messages = messages;
         this.busy = busy;
         installed = installed(open);
@@ -81,6 +75,7 @@ final class SearchPane extends HBox implements ItemTable.Cells {
             found.put(row.key(), entry);
             return row;
         }).toList();
+        table.beside(open.panel() != null);
         table.viewing(open.page() == null ? null : key(open.page().project().ref()));
         table.update(messages, rows, columns, messages.get(busy ? "modpacks.loading" : "modpacks.no_results"), this);
         if (changed && !appended) {
@@ -90,10 +85,6 @@ final class SearchPane extends HBox implements ItemTable.Cells {
         more.setManaged(open.further());
         more.setText(messages.get("modpacks.more").toUpperCase(locale));
         more.setDisable(busy);
-        var parts = page == null ? List.of(left) : List.of(left, page);
-        if (!getChildren().equals(parts)) {
-            getChildren().setAll(parts);
-        }
     }
 
     static ItemRow row(Discovery.Listing entry, ProjectVersion latest, boolean present) {

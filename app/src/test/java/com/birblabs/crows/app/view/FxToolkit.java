@@ -12,6 +12,7 @@ import java.util.concurrent.TimeoutException;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.ScrollPane;
 
 /** Screens can only be built where there is a display; elsewhere their tests are skipped. */
 final class FxToolkit {
@@ -70,6 +71,9 @@ final class FxToolkit {
 
     private static void collect(Node node, List<Node> into) {
         into.add(node);
+        if (node instanceof ScrollPane scroll && scroll.getSkin() == null && scroll.getContent() != null) {
+            collect(scroll.getContent(), into);
+        }
         if (node instanceof Parent parent) {
             parent.getChildrenUnmodifiable().forEach(child -> collect(child, into));
         }

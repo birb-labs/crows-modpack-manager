@@ -35,14 +35,24 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             List<Installed> installed, Map<Path, InstallPlan.Item> updates, List<Discovery.Listing> results,
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
-            Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest) {}
+            Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
+            Chooser chooser) {}
+
+    /** Other is the same mod on the other site. */
+    public record Page(Project project, Optional<ProjectRef> other) {}
 
     /**
-     * Other is the same mod on the other site; changelogs holds those fetched one version at a time, empty
-     * for one that could not be read.
+     * The side panel: the installed file it is about, if any, and whether it was asked for from the list, which
+     * starts it on the details. The request tells a new opening from a redraw.
      */
-    public record Page(Project project, List<ProjectVersion> versions, Optional<ProjectRef> other,
-            Map<String, Optional<String>> changelogs) {}
+    public record Panel(Path file, boolean details, int request) {}
+
+    /**
+     * Every version of one project; changelogs holds those fetched one version at a time, empty for one that
+     * could not be read.
+     */
+    public record Chooser(ProjectRef project, Optional<ProjectRef> other, String title,
+            List<ProjectVersion> versions, Map<String, Optional<String>> changelogs) {}
 
     public record Waiting(InstallPlan.Item item, Optional<Path> found) {}
 }

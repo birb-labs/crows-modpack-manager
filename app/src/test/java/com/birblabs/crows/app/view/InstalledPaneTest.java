@@ -69,7 +69,7 @@ class InstalledPaneTest {
             Map<ProjectRef, Catalog.About> about) {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
         return new ModpacksState.Open(instance, ContentKind.MOD, false, "", installed, Map.of(), List.of(), false,
-                Map.of(), null, null, List.of(), null, Map.of(), List.of(), facts, about, Map.of());
+                Map.of(), null, null, List.of(), null, Map.of(), List.of(), facts, about, Map.of(), null, null);
     }
 
     private InstalledPane shown(ModpacksState.Open open, Set<Column> columns) {
@@ -167,6 +167,8 @@ class InstalledPaneTest {
             assertEquals("lock " + locked + " false", views.calls.get(0));
             assertEquals("lock " + free + " true", views.calls.get(1));
             assertTrue(views.calls.get(2).startsWith("view " + free.record().orElseThrow().ref()));
+            FxToolkit.find(pane, Button.class, "version-b.jar").fire();
+            assertTrue(views.calls.get(3).startsWith("versions " + free.record().orElseThrow().ref()));
         });
     }
 

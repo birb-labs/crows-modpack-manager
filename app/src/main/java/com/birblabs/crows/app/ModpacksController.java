@@ -80,6 +80,10 @@ public final class ModpacksController implements ModpackActions {
     private final Map<ProjectRef, ProjectVersion> latest = new LinkedHashMap<>();
     private volatile int searchRequest;
     private ModpacksState.Page page;
+    private ModpacksState.Panel panel;
+    private int panelRequest;
+    private ModpacksState.Chooser chooser;
+    private int chooserRequest;
     private InstallPlan plan;
     private List<String> warnings = List.of();
     private Path warned;
@@ -117,7 +121,7 @@ public final class ModpacksController implements ModpackActions {
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
-                new LinkedHashMap<>(latest));
+                new LinkedHashMap<>(latest), panel, chooser);
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite);
     }
 
@@ -313,7 +317,48 @@ public final class ModpacksController implements ModpackActions {
         var request = ++pageRequest;
         var target = instance;
         var content = kind;
+        // Something installed has a panel to show while the site answers; anything else waits for the page.
+        var file = fileOf(first).or(() -> second.flatMap(this::fileOf)).orElse(null);
+        if (file != null) {
+            panel = new ModpacksState.Panel(file, false, ++panelRequest);
+            if (page != null && !page.project().ref().equals(first)) {
+                page = null;
+            }
+        }
         run(() -> usablePage(target, content, first, second), shown -> {
+            if (request == pageRequest) {
+                page = shown;
+                if (file == null) {
+                    panel = new ModpacksState.Panel(null, false, ++panelRequest);
+                }
+                if (other.isEmpty()) {
+                    findTwin(content);
+                }
+            }
+        });
+    }
+
+    @Override
+    public void details(Path file) {
+        var item = installed.stream().filter(found -> found.file().equals(file)).findFirst().orElse(null);
+        if (instance == null || item == null) {
+            return;
+        }
+        var request = ++pageRequest;
+        var content = kind;
+        panel = new ModpacksState.Panel(file, true, ++panelRequest);
+        var ref = item.record().filter(record -> record.source() != ModRecord.Source.NONE).map(ModRecord::ref);
+        if (ref.isPresent() && page != null && page.project().ref().equals(ref.get())) {
+            onChange.run();
+            return;
+        }
+        page = null;
+        if (ref.isEmpty()) {
+            onChange.run();
+            return;
+        }
+        var other = Optional.ofNullable(twins.get(file));
+        run(() -> page(ref.get(), other), shown -> {
             if (request == pageRequest) {
                 page = shown;
                 if (other.isEmpty()) {
@@ -331,36 +376,77 @@ public final class ModpacksController implements ModpackActions {
         var wanted = page.other().get();
         var back = Optional.of(page.project().ref());
         var request = ++pageRequest;
-        var target = instance;
-        var content = kind;
-        run(() -> page(wanted, versions(target, content, wanted), back), shown -> {
+        run(() -> page(wanted, back), shown -> {
             if (request == pageRequest) {
                 page = shown;
             }
         });
     }
 
+    @Override
+    public void versions(ProjectRef project, Optional<ProjectRef> other) {
+        if (instance == null) {
+            return;
+        }
+        var request = ++chooserRequest;
+        var target = instance;
+        var content = kind;
+        var title = title(project);
+        run(() -> catalogs.get(project.source())
+                .allVersions(project.id(), content, target.loader(), target.minecraft())
+                .stream()
+                .sorted(Comparator.comparing(ProjectVersion::publishedAt).reversed())
+                .toList(), found -> {
+                    if (request == chooserRequest) {
+                        chooser = new ModpacksState.Chooser(project, other, title, found, Map.of());
+                    }
+                });
+    }
+
+    private String title(ProjectRef project) {
+        if (page != null && page.project().ref().equals(project)) {
+            return page.project().title();
+        }
+        if (chooser != null && chooser.other().filter(project::equals).isPresent()) {
+            return chooser.title();
+        }
+        return fileOf(project).flatMap(file -> installed.stream().filter(item -> item.file().equals(file)).findFirst())
+                .map(Installed::title)
+                .or(() -> Optional.ofNullable(about.get(project)).map(Catalog.About::title))
+                .orElse(project.id());
+    }
+
+    private Optional<Path> fileOf(ProjectRef project) {
+        return installed.stream()
+                .filter(item -> item.record().filter(record -> record.ref().equals(project)).isPresent()
+                        || project.equals(twins.get(item.file())))
+                .map(Installed::file)
+                .findFirst();
+    }
+
     // The other side stands in when this one has nothing for the instance or cannot be reached.
     private ModpacksState.Page usablePage(Instance target, ContentKind content, ProjectRef first,
             Optional<ProjectRef> second) {
+        List<ProjectVersion> found;
         ModpacksState.Page shown;
         try {
-            shown = page(first, versions(target, content, first), second);
+            found = versions(target, content, first);
+            shown = page(first, second);
         } catch (ModrinthException e) {
             if (second.isEmpty()) {
                 throw e;
             }
             try {
-                return page(second.get(), versions(target, content, second.get()), Optional.of(first));
+                versions(target, content, second.get());
+                return page(second.get(), Optional.of(first));
             } catch (ModrinthException again) {
                 throw e;
             }
         }
-        if (shown.versions().isEmpty() && second.isPresent()) {
+        if (found.isEmpty() && second.isPresent()) {
             try {
-                var others = versions(target, content, second.get());
-                if (!others.isEmpty()) {
-                    return page(second.get(), others, Optional.of(first));
+                if (!versions(target, content, second.get()).isEmpty()) {
+                    return page(second.get(), Optional.of(first));
                 }
             } catch (ModrinthException e) {
                 return shown;
@@ -378,8 +464,8 @@ public final class ModpacksController implements ModpackActions {
                 .versions(project.id(), content, target.loader(), target.minecraft());
     }
 
-    private ModpacksState.Page page(ProjectRef project, List<ProjectVersion> versions, Optional<ProjectRef> other) {
-        return new ModpacksState.Page(catalogs.get(project.source()).project(project.id()), versions, other, Map.of());
+    private ModpacksState.Page page(ProjectRef project, Optional<ProjectRef> other) {
+        return new ModpacksState.Page(catalogs.get(project.source()).project(project.id()), other);
     }
 
     // The switch to the other site shows up once it answers; without an answer there is just no switch.
@@ -391,7 +477,7 @@ public final class ModpacksController implements ModpackActions {
                 var twin = discovery.twin(project, content);
                 ui.accept(() -> {
                     if (request == pageRequest && page != null && twin.isPresent()) {
-                        page = new ModpacksState.Page(page.project(), page.versions(), twin, page.changelogs());
+                        page = new ModpacksState.Page(page.project(), twin);
                         onChange.run();
                     }
                 });
@@ -403,12 +489,12 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void selectVersion(String versionId) {
-        if (page == null || page.project().source() != ModRecord.Source.CURSEFORGE
-                || page.changelogs().containsKey(versionId)) {
+        if (chooser == null || chooser.project().source() != ModRecord.Source.CURSEFORGE
+                || chooser.changelogs().containsKey(versionId)) {
             return;
         }
-        var request = pageRequest;
-        var project = page.project();
+        var request = chooserRequest;
+        var project = chooser.project();
         background.execute(() -> {
             Optional<String> text;
             try {
@@ -419,10 +505,11 @@ public final class ModpacksController implements ModpackActions {
             }
             var read = text;
             ui.accept(() -> {
-                if (request == pageRequest && page != null) {
-                    var changelogs = new LinkedHashMap<>(page.changelogs());
+                if (request == chooserRequest && chooser != null) {
+                    var changelogs = new LinkedHashMap<>(chooser.changelogs());
                     changelogs.put(versionId, read);
-                    page = new ModpacksState.Page(page.project(), page.versions(), page.other(), changelogs);
+                    chooser = new ModpacksState.Chooser(chooser.project(), chooser.other(), chooser.title(),
+                            chooser.versions(), changelogs);
                     onChange.run();
                 }
             });
@@ -433,7 +520,13 @@ public final class ModpacksController implements ModpackActions {
     public void closePage() {
         pageRequest++;
         page = null;
+        panel = null;
         onChange.run();
+    }
+
+    private void closeChooser() {
+        chooserRequest++;
+        chooser = null;
     }
 
     @Override
@@ -444,9 +537,14 @@ public final class ModpacksController implements ModpackActions {
         var target = instance;
         var content = kind;
         var present = installed;
-        var twin = page != null && page.project().ref().equals(project) ? page.other() : Optional.<ProjectRef>empty();
+        var twin = chooser != null && chooser.project().equals(project)
+                ? chooser.other()
+                : page != null && page.project().ref().equals(project) ? page.other() : Optional.<ProjectRef>empty();
         run(() -> planner.install(target, content, project, Optional.ofNullable(versionId), present, twin),
-                planned -> plan = planned);
+                planned -> {
+                    plan = planned;
+                    closeChooser();
+                });
     }
 
     @Override
@@ -550,6 +648,7 @@ public final class ModpacksController implements ModpackActions {
     public void cancel() {
         draft = null;
         plan = null;
+        closeChooser();
         drop();
         warnings = List.of();
         warned = null;
@@ -768,6 +867,8 @@ public final class ModpacksController implements ModpackActions {
         latest.clear();
         searchRequest++;
         page = null;
+        panel = null;
+        closeChooser();
         plan = null;
         drop();
         warnings = List.of();
@@ -790,12 +891,34 @@ public final class ModpacksController implements ModpackActions {
         if (content.messageKey() != null) {
             messageKey = content.messageKey();
         }
+        followPanel(content.installed());
         installed = content.installed();
         undoable = content.undoable();
         var files = installed.stream().map(Installed::file).collect(Collectors.toSet());
         updates.keySet().retainAll(files);
         twins.keySet().retainAll(files);
         identify();
+    }
+
+    // A change renames files: the panel stays with the same mod, or closes when that mod is gone.
+    private void followPanel(List<Installed> now) {
+        if (panel == null || panel.file() == null || now.stream().anyMatch(item -> item.file().equals(panel.file()))) {
+            return;
+        }
+        var before = installed.stream().filter(item -> item.file().equals(panel.file())).findFirst();
+        var found = before.flatMap(old -> now.stream()
+                        .filter(item -> old.record().isPresent() && item.record()
+                                .filter(record -> record.ref().equals(old.record().get().ref())).isPresent())
+                        .findFirst()
+                        .or(() -> now.stream().filter(item -> item.filename().equals(old.filename())).findFirst()))
+                .map(Installed::file);
+        if (found.isPresent()) {
+            panel = new ModpacksState.Panel(found.get(), panel.details(), panel.request());
+        } else {
+            pageRequest++;
+            page = null;
+            panel = null;
+        }
     }
 
     // Names files without a record, finds which are on both sites and reads what each one needs, in that order,

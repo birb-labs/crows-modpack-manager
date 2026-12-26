@@ -769,7 +769,7 @@ class ModpacksControllerTest {
         openAlpha();
         forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
         server.json("/api/curseforge/mods/5/files/7/changelog", 200, "{\"data\":\"Fixed things\"}");
-        controller.view(onCurseForge(5), Optional.empty());
+        controller.versions(onCurseForge(5), Optional.empty());
         drain();
 
         controller.selectVersion("7");
@@ -777,7 +777,7 @@ class ModpacksControllerTest {
         controller.selectVersion("7");
         drain();
 
-        assertEquals(Map.of("7", Optional.of("Fixed things")), open().page().changelogs());
+        assertEquals(Map.of("7", Optional.of("Fixed things")), open().chooser().changelogs());
         assertEquals(1, asked("/changelog"));
     }
 
@@ -786,7 +786,7 @@ class ModpacksControllerTest {
         openAlpha();
         forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
         server.json("/api/curseforge/mods/5/files/7/changelog", 503, "{}");
-        controller.view(onCurseForge(5), Optional.empty());
+        controller.versions(onCurseForge(5), Optional.empty());
         drain();
 
         controller.selectVersion("7");
@@ -794,8 +794,76 @@ class ModpacksControllerTest {
         controller.selectVersion("7");
         drain();
 
-        assertEquals(Map.of("7", Optional.empty()), open().page().changelogs());
+        assertEquals(Map.of("7", Optional.empty()), open().chooser().changelogs());
         assertEquals(1, asked("/changelog"));
+    }
+
+    @Test
+    void theVersionChooserAsksForEveryVersionAndInstallsTheOnePicked() {
+        openAlpha();
+        catalogue("b");
+        server.json("/project/b/version", 200, "[" + version("b", "b-1", "2026-01-01T00:00:00Z") + ","
+                + version("b", "b-2", "2026-02-01T00:00:00Z") + "]");
+        server.json("/version/b-1", 200, version("b", "b-1", "2026-01-01T00:00:00Z"));
+
+        controller.versions(onModrinth("b"), Optional.empty());
+        drain();
+
+        assertEquals(List.of("b-2", "b-1"),
+                open().chooser().versions().stream().map(found -> found.id()).toList());
+        assertFalse(server.requests.stream().anyMatch(request -> request.path().contains("game_versions")
+                && request.path().startsWith("/project/b/version")));
+
+        controller.install(onModrinth("b"), "b-1");
+        drain();
+
+        assertNull(open().chooser());
+        assertEquals("b-1", open().pending().items().getFirst().version().id());
+    }
+
+    @Test
+    void theDetailsOfAFileNobodyKnowsAskNothing() throws IOException {
+        Files.writeString(mods("alpha").resolve("z.jar"), "z");
+        openAlpha();
+        var before = server.requests.size();
+        var file = installed("z.jar").file();
+
+        controller.details(file);
+        drain();
+
+        assertEquals(file, open().panel().file());
+        assertTrue(open().panel().details());
+        assertNull(open().page());
+        assertEquals(before, server.requests.size());
+    }
+
+    @Test
+    void thePanelFollowsItsFileThroughAChange() {
+        openAlpha();
+        modrinthPage("a", version("a", "a-1", "2026-01-01T00:00:00Z"));
+        controller.details(installed("A").file());
+        drain();
+        assertEquals(onModrinth("a"), open().page().project().ref());
+
+        controller.enable(installed("A"), false);
+        drain();
+        assertEquals(installed("A").file(), open().panel().file());
+
+        controller.closePage();
+        assertNull(open().panel());
+        assertNull(open().page());
+    }
+
+    @Test
+    void viewingAPageOfSomethingInstalledKeepsItsFileAtHand() {
+        openAlpha();
+        modrinthPage("a", version("a", "a-1", "2026-01-01T00:00:00Z"));
+
+        controller.view(onModrinth("a"), Optional.empty());
+        drain();
+
+        assertEquals(installed("A").file(), open().panel().file());
+        assertFalse(open().panel().details());
     }
 
     // Installing CurseForge mod 5, which needs mod 6, neither of which the site lets be downloaded.

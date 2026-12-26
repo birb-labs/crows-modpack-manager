@@ -28,6 +28,9 @@ public interface Catalog {
 
     List<ProjectVersion> versions(String projectId, ContentKind kind, Optional<Loader> loader, String minecraft);
 
+    /** Every version of the project; where a site cannot list them all, at least those that fit the instance. */
+    List<ProjectVersion> allVersions(String projectId, ContentKind kind, Optional<Loader> loader, String minecraft);
+
     /** The newest version of each project that fits, for those that have one. */
     default Map<String, ProjectVersion> latestCompatible(List<String> projectIds, ContentKind kind,
             Optional<Loader> loader, String minecraft) {

@@ -133,6 +133,25 @@ public final class CurseForgeClient implements Catalog {
         var path = "/mods/" + encode(projectId) + "/files?gameVersion=" + encode(minecraft) + "&pageSize=" + FILES
                 // Several loaders cannot be asked for here, so those are sorted out afterwards.
                 + (loaders.size() == 1 ? "&modLoaderType=" + loaderNumber(loaders.getFirst()) : "");
+        return files(path).stream()
+                .map(CurseForgeClient::version)
+                .filter(version -> loaders.size() < 2 || version.loaders().stream().anyMatch(loaders::contains))
+                .toList();
+    }
+
+    @Override
+    public List<ProjectVersion> allVersions(String projectId, ContentKind kind, Optional<Loader> loader,
+            String minecraft) {
+        var files = files("/mods/" + encode(projectId) + "/files?pageSize=" + FILES);
+        var versions = new LinkedHashMap<String, ProjectVersion>();
+        files.stream().map(CurseForgeClient::version).forEach(version -> versions.put(version.id(), version));
+        if (files.size() == FILE_PAGES * FILES) {
+            versions(projectId, kind, loader, minecraft).forEach(version -> versions.put(version.id(), version));
+        }
+        return List.copyOf(versions.values());
+    }
+
+    private List<RawFile> files(String path) {
         var files = new ArrayList<RawFile>();
         for (var index = 0; index < FILE_PAGES * FILES; index += FILES) {
             List<RawFile> page = get(index == 0 ? path : path + "&index=" + index,
@@ -142,10 +161,7 @@ public final class CurseForgeClient implements Catalog {
                 break;
             }
         }
-        return files.stream()
-                .map(CurseForgeClient::version)
-                .filter(version -> loaders.size() < 2 || version.loaders().stream().anyMatch(loaders::contains))
-                .toList();
+        return files;
     }
 
     @Override

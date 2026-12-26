@@ -72,11 +72,11 @@ class SearchPaneTest {
         var results = List.of(new Discovery.Listing(project("a"), Optional.empty()),
                 new Discovery.Listing(project("b"), Optional.empty()));
         var open = new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(installed), Map.of(), results,
-                false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of());
+                false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null);
 
         FxToolkit.run(() -> {
             var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
-            pane.update(Views.MESSAGES, Locale.US, open, Column.defaults(), false, null);
+            pane.update(Views.MESSAGES, Locale.US, open, Column.defaults(), false);
             new Scene(new VBox(pane), 900, 600);
             pane.getScene().getRoot().applyCss();
             pane.getScene().getRoot().layout();

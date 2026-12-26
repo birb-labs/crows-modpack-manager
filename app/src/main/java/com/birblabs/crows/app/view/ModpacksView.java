@@ -69,6 +69,8 @@ public final class ModpacksView extends VBox {
     private final HBox options;
     private final SearchPane results;
     private final ModPage page;
+    private final VersionDialog versions;
+    private final HBox split = new HBox(14);
     private final InstallDialog install;
     private final BlockedDialog blocked;
     private final NewInstanceDialog creation;
@@ -89,6 +91,7 @@ public final class ModpacksView extends VBox {
         this.results = new SearchPane(actions, images::get);
         results.onColumns(columns -> prefs.accept(view.prefs().withSearch(columns)));
         this.page = new ModPage(actions, openLink, images);
+        this.versions = new VersionDialog(actions);
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
         this.creation = new NewInstanceDialog(actions);
@@ -146,8 +149,10 @@ public final class ModpacksView extends VBox {
         VBox.setVgrow(content, Priority.ALWAYS);
         VBox.setVgrow(installed, Priority.ALWAYS);
         VBox.setVgrow(results, Priority.ALWAYS);
-        VBox.setVgrow(page, Priority.ALWAYS);
-        HBox.setHgrow(page, Priority.ALWAYS);
+        VBox.setVgrow(split, Priority.ALWAYS);
+        split.setFillHeight(true);
+        page.setMinWidth(320);
+        page.setPrefWidth(380);
         instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, undo, updates), options, warning,
                 content);
 
@@ -207,11 +212,11 @@ public final class ModpacksView extends VBox {
         set(options, open.searching()
                 ? List.of(choices, search, results.tools())
                 : List.of(choices, filter, installed.tools()));
-        visible(options, open.pending() == null && open.blocked().isEmpty());
+        visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null);
         body(open);
         show(instance);
         keepFocus(!open.blocked().isEmpty() ? blocked : open.pending() != null ? install
-                : open.searching() ? search : filter);
+                : open.chooser() != null ? versions : open.searching() ? search : filter);
     }
 
     private void keepFocus(Node fallback) {
@@ -279,16 +284,31 @@ public final class ModpacksView extends VBox {
             set(content, List.of(install));
             return;
         }
-        if (open.page() != null) {
-            page.update(messages, language.locale(), open, busy, dark, !open.searching());
+        if (open.chooser() != null) {
+            versions.update(messages, language.locale(), open, busy);
+            set(content, List.of(versions));
+            return;
         }
+        versions.forget();
+        Region list;
         if (open.searching()) {
-            results.update(messages, language.locale(), open, view.prefs().search(), busy,
-                    open.page() == null ? null : page);
-            set(content, List.of(results));
+            results.update(messages, language.locale(), open, view.prefs().search(), busy);
+            list = results;
         } else {
-            set(content, List.of(open.page() == null ? installed : page));
+            list = installed;
         }
+        // The widths are fixed by the panel; the list takes what is left.
+        list.setMinWidth(0);
+        list.setPrefWidth(1);
+        HBox.setHgrow(list, Priority.ALWAYS);
+        var panel = open.panel();
+        if (panel != null && (panel.file() != null || open.page() != null)) {
+            page.update(messages, language.locale(), open, busy, dark);
+            set(split, List.of(list, page));
+        } else {
+            set(split, List.of(list));
+        }
+        set(content, List.of(split));
     }
 
     private void search() {
@@ -303,7 +323,7 @@ public final class ModpacksView extends VBox {
     private void imagesArrived() {
         results.imagesArrived();
         installed.imagesArrived();
-        if (state != null && state.open() != null && state.open().page() != null) {
+        if (split.getChildren().contains(page)) {
             page.imagesArrived();
         }
     }

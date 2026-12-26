@@ -220,6 +220,12 @@ class DiscoveryTest {
         }
 
         @Override
+        public List<ProjectVersion> allVersions(String projectId, ContentKind kind, Optional<Loader> loader,
+                String minecraft) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Map<String, About> about(List<String> ids) {
             throw new UnsupportedOperationException();
         }

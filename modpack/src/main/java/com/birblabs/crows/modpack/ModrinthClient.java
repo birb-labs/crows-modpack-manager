@@ -103,6 +103,12 @@ public final class ModrinthClient implements Catalog {
     }
 
     @Override
+    public List<ProjectVersion> allVersions(String projectId, ContentKind kind, Optional<Loader> loader,
+            String minecraft) {
+        return versions(projectId, loaderIds(kind, Optional.empty()), Optional.empty());
+    }
+
+    @Override
     public ProjectVersion version(String projectId, String versionId) {
         return version(versionId);
     }

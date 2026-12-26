@@ -92,6 +92,7 @@
 .mod-page { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 16; -fx-spacing: 10; }
 .mod-page .scroll-pane, .mod-page .scroll-pane > .viewport { -fx-background-color: -c-panel; }
 .dialog { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 20; -fx-spacing: 12; -fx-max-width: 460; }
+.versions-dialog { -fx-max-width: 760; }
 .dialog .scroll-pane, .dialog .scroll-pane > .viewport { -fx-background-color: -c-panel; }
 .icon { -fx-fill: transparent; -fx-stroke: -c-text; -fx-stroke-width: 2; -fx-stroke-line-cap: round; -fx-stroke-line-join: round; }
 .icon.brand { -fx-stroke: transparent; }

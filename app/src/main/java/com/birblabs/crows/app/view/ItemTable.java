@@ -71,6 +71,7 @@ final class ItemTable extends VBox {
     private Consumer<String> onOpen = key -> {};
     private Object filterShape;
     private Object columnShape;
+    private boolean beside;
 
     ItemTable(String id, boolean toggles, Function<String, Image> images) {
         this.toggles = toggles;
@@ -102,6 +103,7 @@ final class ItemTable extends VBox {
         columnMenu.setGraphic(Icon.COLUMNS.node(18));
         tools.setAlignment(Pos.CENTER_LEFT);
         tools.setMinWidth(USE_PREF_SIZE);
+        table.widthProperty().addListener((observable, before, width) -> fit());
         VBox.setVgrow(table, Priority.ALWAYS);
         getChildren().add(table);
     }
@@ -126,8 +128,8 @@ final class ItemTable extends VBox {
         columns.forEach((column, shown) -> {
             shown.setText(column == Column.PICTURE || column == Column.ENABLED ? ""
                     : messages.get("column." + column.name().toLowerCase(Locale.ROOT)));
-            shown.setVisible(!column.optional() || visible.contains(column));
         });
+        fit();
         if (!items.equals(rows)) {
             items.setAll(rows);
         }
@@ -144,6 +146,30 @@ final class ItemTable extends VBox {
             viewing = key;
             table.refresh();
         }
+    }
+
+    /** With the side panel open, the columns that do not fit make way for the name. */
+    void beside(boolean value) {
+        beside = value;
+        fit();
+    }
+
+    private void fit() {
+        var kept = EnumSet.noneOf(Column.class);
+        columns.keySet().stream()
+                .filter(column -> !column.optional() || visible.contains(column))
+                .forEach(kept::add);
+        if (beside) {
+            kept.add(Column.NAME);
+            var room = table.getWidth() - 16;
+            for (var spare : List.of(Column.CREATOR, Column.LOADER, Column.SOURCES, Column.VERSION, Column.PICTURE,
+                    toggles ? Column.ACTIONS : Column.PICTURE)) {
+                if (room > 0 && kept.stream().mapToDouble(column -> columns.get(column).getMinWidth()).sum() > room) {
+                    kept.remove(spare);
+                }
+            }
+        }
+        columns.forEach((column, shown) -> shown.setVisible(kept.contains(column)));
     }
 
     void top() {
