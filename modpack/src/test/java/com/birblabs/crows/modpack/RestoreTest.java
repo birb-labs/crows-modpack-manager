@@ -265,11 +265,16 @@ class RestoreTest {
 
     @Test
     void listsANameThisSystemCannotWrite() throws IOException {
-        file("mods/od:d.jar", "mine");
-        var point = point();
-        Files.delete(path("mods/od:d.jar"));
+        file("mods/odd.jar", "mine");
+        var read = history.read(instance, point());
+        Files.delete(path("mods/odd.jar"));
+        var item = read.items().getFirst();
+        var elsewhere = new History.Snapshot(read.minecraft(), read.loader(), read.loaderVersion(),
+                List.of(new History.Item(item.kind(), "od:d.jar", item.enabled(), item.record(), item.slug(),
+                        item.blob(), item.size())),
+                read.files());
 
-        var plan = plan(point);
+        var plan = Restore.plan(instance, elsewhere, history, planner);
 
         assertEquals(List.of("od:d.jar"), plan.unavailable());
         assertTrue(plan.steps().isEmpty());
