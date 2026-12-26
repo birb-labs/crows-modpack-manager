@@ -236,7 +236,7 @@ public final class History {
         };
     }
 
-    /** The organisation of a point, with the groups left open or closed as they are now. */
+    /** The organisation of a point, keeping the notes and the groups left open or closed as they are now. */
     Change.Content organisation(Instance instance, String id) {
         var stored = content(instance, id);
         return target -> {
@@ -250,8 +250,8 @@ public final class History {
                 var current = GSON.fromJson(Files.readString(file), Organization.class);
                 for (var kind : ContentKind.values()) {
                     var shelf = wanted.shelf(kind);
-                    wanted = wanted.with(kind,
-                            new Shelf(shelf.folders(), shelf.members(), current.shelf(kind).closed()));
+                    var now = current.shelf(kind);
+                    wanted = wanted.with(kind, new Shelf(shelf.folders(), shelf.members(), now.closed(), now.notes()));
                 }
                 Files.writeString(target, GSON.toJson(wanted));
             } catch (RuntimeException e) {

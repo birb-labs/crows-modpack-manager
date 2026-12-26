@@ -125,4 +125,24 @@ class ShelfTest {
         assertEquals(Map.of("modrinth:a", folder), moved.members());
         assertEquals(Set.of("file:a.jar", "modrinth:a"), copied.members().keySet());
     }
+
+    @Test
+    void aNoteFollowsTheProject() {
+        var shelf = Shelf.EMPTY.note(List.of("file:a.jar"), List.of("file:a.jar"), " keep this one ");
+
+        var learnt = shelf.learn(List.of(new ItemKeys.Known(List.of("modrinth:a"), "file:a.jar", true)));
+
+        assertEquals("keep this one", learnt.noteOf(List.of("modrinth:a")));
+        assertEquals("", learnt.noteOf(List.of("file:a.jar")));
+    }
+
+    @Test
+    void anEmptyNoteIsRemovedAndALongOneCut() {
+        var keys = List.of("modrinth:a");
+        var shelf = Shelf.EMPTY.note(keys, keys, "x".repeat(3000));
+
+        assertEquals(2000, shelf.noteOf(keys).length());
+        assertEquals(Shelf.EMPTY, shelf.note(keys, keys, "  "));
+        assertEquals(shelf.noteOf(keys), shelf.create("", "A").open("folder:x", false).noteOf(keys));
+    }
 }

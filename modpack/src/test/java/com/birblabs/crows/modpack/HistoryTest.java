@@ -341,4 +341,15 @@ class HistoryTest {
                 () -> history.read(instance, empty));
         assertEquals("history_error", error.code());
     }
+
+    @Test
+    void notesMakeNoPoint() throws IOException {
+        var organize = instance.root().resolve(Organization.FILE);
+        history.save(instance, History.Kind.START, "");
+
+        Files.writeString(organize, """
+                {"shelves":{"MOD":{"notes":{"modrinth:a":"why"}}}}""");
+
+        assertTrue(history.save(instance, History.Kind.OTHER, "").isEmpty());
+    }
 }

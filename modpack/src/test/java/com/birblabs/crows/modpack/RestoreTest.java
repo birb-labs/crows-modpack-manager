@@ -330,4 +330,19 @@ class RestoreTest {
 
         assertEquals(second, Files.readString(organize));
     }
+
+    @Test
+    void goingBackKeepsTheNotes() throws IOException {
+        var organize = instance.root().resolve(Organization.FILE);
+        var first = """
+                {"shelves":{"MOD":{"folders":[{"id":"1","name":"A","parent":""}],"notes":{"modrinth:a":"old"}}}}""";
+        Files.writeString(organize, first);
+        var point = point();
+        Files.writeString(organize, first.replace("\"A\"", "\"B\"").replace("\"old\"", "\"new\""));
+
+        apply(plan(point));
+
+        var now = Files.readString(organize);
+        assertTrue(now.contains("\"A\"") && now.contains("\"new\"") && !now.contains("\"old\""), now);
+    }
 }

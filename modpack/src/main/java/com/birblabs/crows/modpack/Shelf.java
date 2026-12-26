@@ -13,11 +13,13 @@ import java.util.Set;
 import java.util.UUID;
 
 /** The folders of one kind of content in one instance. They only organise the list: no file moves. */
-public record Shelf(List<Folder> folders, Map<String, String> members, Set<String> closed) {
+public record Shelf(List<Folder> folders, Map<String, String> members, Set<String> closed,
+        Map<String, String> notes) {
     /** An empty parent means the top. */
     public record Folder(String id, String name, String parent) {}
 
     public static final Shelf EMPTY = new Shelf(List.of(), Map.of(), Set.of());
+    private static final int NOTE_LIMIT = 2000;
 
     public Shelf {
         folders = repaired(folders);
@@ -37,12 +39,42 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
             closed.stream().filter(Objects::nonNull).forEach(groups::add);
         }
         closed = Collections.unmodifiableSet(groups);
+        var written = new LinkedHashMap<String, String>();
+        if (notes != null) {
+            notes.forEach((key, note) -> {
+                if (key != null && note != null && !note.isBlank()) {
+                    written.put(key, note);
+                }
+            });
+        }
+        notes = Collections.unmodifiableMap(written);
+    }
+
+    public Shelf(List<Folder> folders, Map<String, String> members, Set<String> closed) {
+        this(folders, members, closed, Map.of());
+    }
+
+    /** Read keys are every name the item may have had a note under; written ones get the new text. */
+    public Shelf note(Collection<String> read, Collection<String> written, String text) {
+        var changed = new LinkedHashMap<>(notes);
+        read.forEach(changed::remove);
+        written.forEach(changed::remove);
+        var kept = text.strip();
+        if (!kept.isEmpty()) {
+            var cut = kept.length() > NOTE_LIMIT ? kept.substring(0, NOTE_LIMIT) : kept;
+            written.forEach(key -> changed.put(key, cut));
+        }
+        return new Shelf(folders, members, closed, changed);
+    }
+
+    public String noteOf(List<String> keys) {
+        return keys.stream().map(notes::get).filter(Objects::nonNull).findFirst().orElse("");
     }
 
     public Shelf create(String parent, String name) {
         var changed = new ArrayList<>(folders);
         changed.add(new Folder(UUID.randomUUID().toString(), free(null, parent, name), parent));
-        return new Shelf(changed, members, closed);
+        return new Shelf(changed, members, closed, notes);
     }
 
     public Shelf rename(String id, String name) {
@@ -73,24 +105,30 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
         } else {
             moved.replaceAll((key, folder) -> folder.equals(id) ? parent : folder);
         }
-        return new Shelf(changed, moved, closed);
+        return new Shelf(changed, moved, closed, notes);
     }
 
     /** Folders given by file name go to the projects it turned out to be. */
     public Shelf learn(List<ItemKeys.Known> known) {
         var changed = new LinkedHashMap<>(members);
+        var written = new LinkedHashMap<>(notes);
         for (var item : known) {
-            var folder = changed.get(item.file());
-            if (folder == null) {
-                continue;
-            }
-            item.projects().forEach(project -> changed.putIfAbsent(project, folder));
-            if (item.recorded()) {
-                changed.remove(item.file());
-            }
+            move(changed, item);
+            move(written, item);
         }
-        var learnt = new Shelf(folders, changed, closed);
+        var learnt = new Shelf(folders, changed, closed, written);
         return learnt.equals(this) ? this : learnt;
+    }
+
+    private static void move(Map<String, String> byKey, ItemKeys.Known item) {
+        var value = byKey.get(item.file());
+        if (value == null) {
+            return;
+        }
+        item.projects().forEach(project -> byKey.putIfAbsent(project, value));
+        if (item.recorded()) {
+            byKey.remove(item.file());
+        }
     }
 
     /** An empty folder takes the keys out of any. */
@@ -103,7 +141,7 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
                 changed.put(key, folder(folder).id());
             }
         }
-        return new Shelf(folders, changed, closed);
+        return new Shelf(folders, changed, closed, notes);
     }
 
     public Shelf open(String group, boolean open) {
@@ -113,7 +151,7 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
         } else {
             changed.add(group);
         }
-        return new Shelf(folders, members, changed);
+        return new Shelf(folders, members, changed, notes);
     }
 
     /** The folder of the first key that has one. */
@@ -128,7 +166,7 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
 
     private Shelf replaced(Folder changed) {
         return new Shelf(folders.stream().map(folder -> folder.id().equals(changed.id()) ? changed : folder).toList(),
-                members, closed);
+                members, closed, notes);
     }
 
     private String free(String id, String parent, String name) {
