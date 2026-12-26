@@ -178,7 +178,7 @@ class CollectionsPaneTest {
                 new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), ""), ContentKind.MOD, true, "",
                 List.of(), Map.of(), List.of(new Discovery.Listing(project, Optional.empty())), false, Map.of(), null,
                 null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null,
-                com.birblabs.crows.modpack.Shelf.EMPTY, null);
+                com.birblabs.crows.modpack.Shelf.EMPTY, null, null);
         FxToolkit.run(() -> {
             var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
             pane.library(library());

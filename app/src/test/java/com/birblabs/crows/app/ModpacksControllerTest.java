@@ -2,6 +2,7 @@ package com.birblabs.crows.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -1677,5 +1678,101 @@ class ModpacksControllerTest {
         drain();
 
         assertNull(past());
+    }
+
+    private Path setting(String content) throws IOException {
+        var file = dir.resolve("instances/alpha/minecraft/config/a.json");
+        Files.createDirectories(file.getParent());
+        return Files.writeString(file, content);
+    }
+
+    private void openTheSetting() {
+        controller.settings();
+        drain();
+        controller.openSetting("config/a.json");
+        drain();
+    }
+
+    @Test
+    void opensSavesAndUndoesASetting() throws IOException {
+        var file = setting("{\"a\":1}\r\n");
+        openAlpha();
+        openTheSetting();
+        assertEquals(List.of("config/a.json"), open().editor().files());
+        assertEquals("{\"a\":1}\n", open().editor().text());
+
+        controller.saveSetting("config/a.json", open().editor().text(), "{\"a\":2}\n");
+        drain();
+
+        assertEquals("{\"a\":2}\r\n", Files.readString(file));
+        assertEquals("a.json", open().undoable());
+        assertEquals("{\"a\":2}\n", open().editor().text());
+
+        controller.undo();
+        drain();
+
+        assertEquals("{\"a\":1}\r\n", Files.readString(file));
+        assertEquals("{\"a\":1}\n", open().editor().text());
+    }
+
+    @Test
+    void aSettingChangedMeanwhileIsNotOverwritten() throws IOException {
+        var file = setting("one");
+        openAlpha();
+        openTheSetting();
+        Files.writeString(file, "outside");
+
+        controller.saveSetting("config/a.json", "one", "mine");
+        drain();
+
+        assertEquals("outside", Files.readString(file));
+        assertEquals("error.config_changed", controller.state().messageKey());
+        assertEquals("outside", open().editor().text());
+        assertNull(open().undoable());
+    }
+
+    @Test
+    void theHistoryAndTheSettingsDoNotShowTogether() throws IOException {
+        setting("one");
+        openAlpha();
+        controller.history();
+        drain();
+
+        controller.settings();
+        drain();
+        assertNull(open().past());
+        assertNotNull(open().editor());
+
+        controller.history();
+        drain();
+        assertNull(open().editor());
+    }
+
+    @Test
+    void closingTheSettingsDropsWhatWasStillOnItsWay() throws IOException {
+        setting("one");
+        openAlpha();
+        var waiting = new ArrayDeque<Runnable>();
+        worker = waiting::add;
+        controller.settings();
+
+        controller.closeSettings();
+        waiting.forEach(Runnable::run);
+        drain();
+
+        assertNull(open().editor());
+    }
+
+    @Test
+    void aNoteIsKeptWithTheInstance() {
+        openAlpha();
+
+        controller.note(installed("A"), "needed by the map");
+        controller.close();
+        drain();
+        controller.open(controller.state().instances().getFirst().instance());
+        drain();
+
+        assertEquals("needed by the map", open().shelf().noteOf(List.of("modrinth:a")));
     }
 }

@@ -47,7 +47,7 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
             Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
-            Chooser chooser, Shelf shelf, Past past) {}
+            Chooser chooser, Shelf shelf, Past past, Editor editor) {}
 
     /**
      * The history of the open instance, newest first. Changes is what the selected point changed, or what is
@@ -55,6 +55,9 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
      */
     public record Past(List<History.Point> points, String selected, boolean withNow, HistoryDiff.Changelog changes,
             Restore.Plan plan) {}
+
+    /** The settings files of the open instance; selected and text are null until one is read. */
+    public record Editor(List<String> files, String selected, String text) {}
 
     /** Other is the same mod on the other site. */
     public record Page(Project project, Optional<ProjectRef> other) {}

@@ -7,6 +7,7 @@ import com.birblabs.crows.core.AtomicFiles;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Change;
 import com.birblabs.crows.modpack.Changes;
+import com.birblabs.crows.modpack.ConfigFiles;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.DownloadFolder;
@@ -131,6 +132,8 @@ public final class ModpacksController implements ModpackActions {
     private ModpacksState.Past past;
     // Counted up when the history is closed, so an answer still on its way does not open it again.
     private int pastRequest;
+    private ModpacksState.Editor editor;
+    private int editorRequest;
     private static final String HISTORY_FAILED = "modpacks.history_failed";
 
     // A confirmed change waiting for files only the user can download.
@@ -168,7 +171,7 @@ public final class ModpacksController implements ModpackActions {
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
-                new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past);
+                new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past, editor);
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user, messageArg,
                 Map.copyOf(about));
     }
@@ -1211,10 +1214,13 @@ public final class ModpacksController implements ModpackActions {
     }
 
     private void organize(UnaryOperator<Shelf> change) {
+        organize(kind, change);
+    }
+
+    private void organize(ContentKind content, UnaryOperator<Shelf> change) {
         if (instance == null) {
             return;
         }
-        var content = kind;
         messageKey = null;
         messageSite = null;
         try {
@@ -1260,10 +1266,97 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
+    public void settings() {
+        if (instance == null || pending > 0) {
+            return;
+        }
+        pastRequest++;
+        past = null;
+        var target = instance;
+        read(() -> new ModpacksState.Editor(ConfigFiles.list(target), null, null));
+    }
+
+    @Override
+    public void closeSettings() {
+        editorRequest++;
+        editor = null;
+        onChange.run();
+    }
+
+    @Override
+    public void openSetting(String path) {
+        if (editor == null || pending > 0) {
+            return;
+        }
+        var target = instance;
+        read(() -> new ModpacksState.Editor(ConfigFiles.list(target), path, ConfigFiles.read(target, path).text()));
+    }
+
+    // Read again after a change; a file that is gone is no longer selected.
+    private void reread() {
+        var target = instance;
+        var selected = editor.selected();
+        read(() -> {
+            var files = ConfigFiles.list(target);
+            return files.contains(selected)
+                    ? new ModpacksState.Editor(files, selected, ConfigFiles.read(target, selected).text())
+                    : new ModpacksState.Editor(files, null, null);
+        });
+    }
+
+    private void read(Supplier<ModpacksState.Editor> work) {
+        var asked = editorRequest;
+        run(work, made -> {
+            if (asked == editorRequest) {
+                editor = made;
+            }
+        });
+    }
+
+    @Override
+    public void saveSetting(String path, String base, String text) {
+        if (editor == null || pending > 0) {
+            return;
+        }
+        var target = instance;
+        var content = kind;
+        var file = target.gameDir().resolve(path);
+        var label = file.getFileName().toString();
+        edit(() -> editing(target, content, () -> {
+            var now = ConfigFiles.read(target, path);
+            if (!now.text().equals(base)) {
+                return "error.config_changed";
+            }
+            var write = new Change.Write(file, ConfigFiles.encode(now, text));
+            return recorded(target, History.Kind.CHANGE, label,
+                    () -> changes.apply(target, List.of(new Changes.Step(write)), label));
+        }));
+    }
+
+    @Override
+    public void note(Installed target, String text) {
+        if (instance == null) {
+            return;
+        }
+        // The field may be left after the list has moved on to another kind, so the file says which it was.
+        var content = Stream.of(ContentKind.values())
+                .filter(candidate -> instance.folder(candidate).equals(target.file().getParent()))
+                .findFirst();
+        if (content.isEmpty()) {
+            return;
+        }
+        var twin = Optional.ofNullable(twins.get(target.file()));
+        organize(content.get(), shelf ->
+                shelf.note(ItemKeys.read(target, twin), ItemKeys.written(target, twin), text));
+    }
+
+    @Override
     public void history() {
         if (instance == null || pending > 0) {
             return;
         }
+        editorRequest++;
+        editor = null;
         var target = instance;
         var saved = new boolean[1];
         show(() -> {
@@ -1535,6 +1628,8 @@ public final class ModpacksController implements ModpackActions {
         undoable = null;
         organization = Organization.empty();
         past = null;
+        editorRequest++;
+        editor = null;
     }
 
     private void load() {
@@ -1733,9 +1828,15 @@ public final class ModpacksController implements ModpackActions {
     private void edit(Supplier<Content> work) {
         run(work, content -> {
             loaded(content);
+            // Reading again starts with a clean slate, which must not take the notice of this change with it.
+            var notice = messageKey;
             if (past != null) {
                 showPast(null, false);
             }
+            if (editor != null && editor.selected() != null) {
+                reread();
+            }
+            messageKey = notice;
         }, content -> {
             if (content.messageKey() != null) {
                 messageKey = content.messageKey();
