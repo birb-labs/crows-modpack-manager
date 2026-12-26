@@ -153,7 +153,7 @@ public final class Discovery {
             if (!state.further() || added >= (ordered ? PAGE / 2 : 1) || added > 0 && round >= ROUNDS) {
                 break;
             }
-            var both = !ordered || state.seen().isEmpty();
+            var both = !ordered || state.seen().isEmpty() || query.filters().environment() != Environment.ANY;
             var blocked = state.modrinthMore()
                     && (!state.curseforgeMore() || state.modrinthFloor() >= state.curseforgeFloor());
             outcome = fetch(query, state, both || blocked, both || !blocked, lookups);
@@ -228,8 +228,10 @@ public final class Discovery {
 
     private static Results release(SearchQuery query, Results results) {
         var modrinth = results.modrinthMore() ? results.modrinthFloor() : NONE;
-        var curseforge = results.curseforgeMore() ? results.curseforgeFloor() : NONE;
-        if (query.filters().sort() != SearchSort.DOWNLOADS || !results.modrinthMore() || !results.curseforgeMore()) {
+        // With an environment asked, CurseForge only adds what Modrinth confirms, so it holds nothing back.
+        var waits = results.curseforgeMore() && query.filters().environment() == Environment.ANY;
+        var curseforge = waits ? results.curseforgeFloor() : NONE;
+        if (query.filters().sort() != SearchSort.DOWNLOADS || !results.modrinthMore() || !waits) {
             return release(query, results, Math.max(modrinth, curseforge));
         }
         // A mod not met yet may have as much as each site still holds, added up.

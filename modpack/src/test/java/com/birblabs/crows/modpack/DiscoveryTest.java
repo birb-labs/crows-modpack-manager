@@ -177,6 +177,25 @@ class DiscoveryTest {
     }
 
     @Test
+    void curseForgeHoldsNothingBackWhenAnEnvironmentIsAsked() {
+        var server = query(QUERY.filters().withEnvironment(Environment.SERVER).withSort(SearchSort.DOWNLOADS));
+        for (var page = 0; page < 3; page++) {
+            var from = page;
+            modrinth.page(page * 20, IntStream.range(0, 20)
+                    .mapToObj(i -> counted(MODRINTH, "s" + from + "-" + i, 1000 - from * 100 - i, 0, "server"))
+                    .toArray(Project[]::new));
+        }
+        unconfirmedOnCurseForge(20);
+
+        var first = discovery.search(server);
+        var next = discovery.more(server, first);
+
+        assertEquals(20, first.entries().size());
+        assertEquals(40, next.entries().size());
+        assertEquals(List.of(0, 20), modrinth.offsets);
+    }
+
+    @Test
     void showsWhatItHoldsRatherThanNothing() {
         var client = query(QUERY.filters().withEnvironment(Environment.CLIENT).withSort(SearchSort.DOWNLOADS));
         confirmedOnModrinth();
