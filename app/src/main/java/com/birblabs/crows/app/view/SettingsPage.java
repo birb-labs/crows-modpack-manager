@@ -20,21 +20,21 @@ final class SettingsPage extends VBox {
 
         var language = new SegmentedControl<>("language", List.of(Language.values()), settings.language(),
                 Language::tag, value -> actions.apply(new Settings(value, settings.theme(), settings.channel(),
-                        settings.autoUpdate(), settings.notifications())));
+                        settings.autoUpdate(), settings.notifications(), settings.provider())));
         var theme = new SegmentedControl<>("theme", List.of(Theme.values()), settings.theme(),
                 value -> messages.get("theme." + value.name().toLowerCase(Locale.ROOT)),
                 value -> actions.apply(new Settings(settings.language(), value, settings.channel(),
-                        settings.autoUpdate(), settings.notifications())));
+                        settings.autoUpdate(), settings.notifications(), settings.provider())));
         var channel = new SegmentedControl<>("channel", List.of(Channel.values()), settings.channel(),
                 value -> messages.get("channel." + value.id()),
                 value -> actions.apply(new Settings(settings.language(), settings.theme(), value,
-                        settings.autoUpdate(), settings.notifications())));
+                        settings.autoUpdate(), settings.notifications(), settings.provider())));
         var automatic = new ToggleSwitch("auto-update", messages.get("settings.autoUpdate"), settings.autoUpdate(),
                 value -> actions.apply(new Settings(settings.language(), settings.theme(), settings.channel(),
-                        value, settings.notifications())));
+                        value, settings.notifications(), settings.provider())));
         var notifications = new ToggleSwitch("notifications", messages.get("settings.notifications"),
                 settings.notifications(), value -> actions.apply(new Settings(settings.language(), settings.theme(),
-                        settings.channel(), settings.autoUpdate(), value)));
+                        settings.channel(), settings.autoUpdate(), value, settings.provider())));
 
         var check = new Button(messages.get("settings.checkNow").toUpperCase(locale));
         check.setId("check-now");

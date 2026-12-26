@@ -1,13 +1,15 @@
 package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.core.Messages;
+import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.ModRecord;
-import com.birblabs.crows.modpack.Project;
+import com.birblabs.crows.modpack.ProjectRef;
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -20,18 +22,16 @@ import javafx.scene.layout.VBox;
 
 /** Results on the left; the page of the chosen one on the right. What is already installed is dimmed. */
 final class SearchPane extends HBox {
-    private static final int PAGE = 20;
-
     private final ModpackActions actions;
     private final RemoteImages images;
-    private final ListView<Project> list = new ListView<>();
+    private final ListView<Discovery.Listing> list = new ListView<>();
     private final Button more = new Button();
     private final VBox left = new VBox(8, list, more);
     private Messages messages;
     private Locale locale;
-    private List<Project> results = List.of();
-    private Set<String> installed = Set.of();
-    private String viewing = "";
+    private List<Discovery.Listing> results = List.of();
+    private Set<ProjectRef> installed = Set.of();
+    private ProjectRef viewing;
 
     SearchPane(ModpackActions actions, RemoteImages images) {
         super(14);
@@ -57,17 +57,16 @@ final class SearchPane extends HBox {
     void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, ModPage page) {
         this.messages = messages;
         this.locale = locale;
-        installed = open.installed().stream()
-                .flatMap(item -> item.record().stream())
-                .filter(record -> record.source() == ModRecord.Source.MODRINTH)
-                .map(ModRecord::projectId)
+        installed = Stream.concat(
+                        open.installed().stream().flatMap(item -> item.record().stream()).map(ModRecord::ref),
+                        open.twins().values().stream())
                 .collect(Collectors.toSet());
-        viewing = open.page() == null ? "" : open.page().project().id();
+        viewing = open.page() == null ? null : open.page().project().ref();
         list.setPlaceholder(Ui.label(messages.get(busy ? "modpacks.loading" : "modpacks.no_results"), "muted"));
         if (!results.equals(open.results())) {
             // Asking for more keeps the place; a new search starts at the top.
-            var appended = !results.isEmpty() && open.results().size() > results.size()
-                    && open.results().subList(0, results.size()).equals(results);
+            var appended = !results.isEmpty() && open.results().size() >= results.size()
+                    && shown(open.results().subList(0, results.size())).equals(shown(results));
             results = open.results();
             list.getItems().setAll(results);
             if (!appended) {
@@ -75,14 +74,13 @@ final class SearchPane extends HBox {
             }
         }
         list.refresh();
-        var further = !results.isEmpty() && results.size() % PAGE == 0;
-        more.setVisible(further);
-        more.setManaged(further);
+        more.setVisible(open.further());
+        more.setManaged(open.further());
         more.setText(messages.get("modpacks.more").toUpperCase(locale));
         more.setDisable(busy);
-        var shown = page == null ? List.of(left) : List.of(left, page);
-        if (!getChildren().equals(shown)) {
-            getChildren().setAll(shown);
+        var columns = page == null ? List.of(left) : List.of(left, page);
+        if (!getChildren().equals(columns)) {
+            getChildren().setAll(columns);
         }
     }
 
@@ -90,33 +88,40 @@ final class SearchPane extends HBox {
         list.refresh();
     }
 
-    private void choose(Project project) {
-        if (project != null) {
-            actions.view(project.id());
+    private static List<ProjectRef> shown(List<Discovery.Listing> entries) {
+        return entries.stream().map(entry -> entry.shown().ref()).toList();
+    }
+
+    private void choose(Discovery.Listing entry) {
+        if (entry != null) {
+            actions.view(entry.shown().ref(), entry.other());
         }
     }
 
-    private final class Row extends ListCell<Project> {
+    private final class Row extends ListCell<Discovery.Listing> {
         Row() {
             setPrefWidth(0);
             setOnMouseClicked(event -> choose(getItem()));
         }
 
         @Override
-        protected void updateItem(Project project, boolean empty) {
-            super.updateItem(project, empty);
+        protected void updateItem(Discovery.Listing entry, boolean empty) {
+            super.updateItem(entry, empty);
             setText(null);
             getStyleClass().remove("viewing");
-            if (empty || project == null) {
+            if (empty || entry == null) {
                 setGraphic(null);
                 return;
             }
+            var project = entry.shown();
+            var refs = Stream.concat(Stream.of(project.ref()), entry.other().stream()).toList();
+            var present = refs.stream().anyMatch(installed::contains);
             var title = new Label(project.title());
             var summary = new Label(project.description());
             summary.getStyleClass().addAll("muted", "small");
             var numbers = new Label(messages.get("modpacks.downloads",
                     NumberFormat.getIntegerInstance(locale).format(project.downloads()))
-                    + (installed.contains(project.id())
+                    + (present
                             ? " | " + messages.get("modpacks.installed_already")
                             : ""));
             numbers.getStyleClass().addAll("muted", "small");
@@ -125,8 +130,8 @@ final class SearchPane extends HBox {
             HBox.setHgrow(text, Priority.ALWAYS);
             var row = new HBox(12, Pictures.tile(project.title(), images.get(project.iconUrl()), 36), text);
             row.setAlignment(Pos.CENTER_LEFT);
-            row.setOpacity(installed.contains(project.id()) ? 0.45 : 1);
-            if (project.id().equals(viewing)) {
+            row.setOpacity(present ? 0.45 : 1);
+            if (refs.contains(viewing)) {
                 getStyleClass().add("viewing");
             }
             setGraphic(row);

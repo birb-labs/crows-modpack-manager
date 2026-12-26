@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javafx.collections.FXCollections;
@@ -140,7 +141,7 @@ final class InstalledPane extends VBox {
             var button = switch (action) {
                 case UPDATE -> small("modpacks.update", () -> actions.update(item));
                 case VERSION -> small("modpacks.version",
-                        () -> actions.view(item.record().orElseThrow().projectId()));
+                        () -> actions.view(item.record().orElseThrow().ref(), Optional.empty()));
                 case LOCK -> small("modpacks.lock", () -> actions.lock(item, true));
                 case UNLOCK -> small("modpacks.unlock", () -> actions.lock(item, false));
                 case REMOVE -> small("modpacks.remove", () -> actions.remove(item));

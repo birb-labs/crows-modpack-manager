@@ -16,6 +16,7 @@ import com.birblabs.crows.core.Language;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.core.Os;
 import com.birblabs.crows.core.Protocol;
+import com.birblabs.crows.core.Provider;
 import com.birblabs.crows.core.Settings;
 import com.birblabs.crows.core.State;
 import com.birblabs.crows.core.Theme;
@@ -29,6 +30,8 @@ import com.birblabs.crows.core.update.UpdateResult;
 import com.birblabs.crows.core.update.UpdateService;
 import com.birblabs.crows.modpack.Changes;
 import com.birblabs.crows.modpack.CurseForgeClient;
+import com.birblabs.crows.modpack.Discovery;
+import com.birblabs.crows.modpack.DownloadFolder;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.MetaClient;
@@ -42,6 +45,7 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -81,7 +85,7 @@ public final class CrowsApp extends Application implements ViewActions {
     private ModpacksView modpacksView;
     private ViewState viewState;
     private DataDirs dirs;
-    private Settings settings;
+    private volatile Settings settings;
     private Version running;
     private Installer installer;
     private UpdateService updates;
@@ -109,10 +113,11 @@ public final class CrowsApp extends Application implements ViewActions {
         Fonts.load();
 
         scene = new Scene(new Region(), 1000, 680);
-        modpacks = modpacks();
+        var store = new AccountStore(dirs.root());
+        modpacks = modpacks(store);
         modpacks.recover();
         modpacksView = new ModpacksView(modpacks, CrowsApp::browse);
-        account = new AccountController(new AccountService(new AccountStore(dirs.root()), ApiClient::new), accounts,
+        account = new AccountController(new AccountService(store, ApiClient::new), accounts,
                 Platform::runLater, CrowsApp::browse, drafts, this::render);
         account.start();
         stage.setTitle("Crow's Modpack Manager");
@@ -231,21 +236,27 @@ public final class CrowsApp extends Application implements ViewActions {
         };
     }
 
-    private ModpacksController modpacks() {
+    private ModpacksController modpacks(AccountStore store) {
         var env = System.getenv();
         var own = env.getOrDefault("INST_DIR", "");
         var instances = new Instances(Instances.locate(env, Os.current(), Path.of(System.getProperty("user.home"))),
                 own.isBlank() ? dirs.root() : Path.of(own));
         var agent = "birb-labs/crows-modpack-manager/" + running;
         var client = new ModrinthClient(ModrinthClient.DEFAULT, agent);
-        var store = new AccountStore(dirs.root());
         var curseforge = new CurseForgeClient(store::server,
                 () -> store.load().map(AccountStore.Stored::token).orElse(null), agent);
         var changes = new Changes(dirs.root().resolve("undo"), client, RunningInstances::running);
         // Closing the window or a polite kill waits for a change that is replacing files.
         Runtime.getRuntime().addShutdownHook(new Thread(changes::awaitIdle));
-        return new ModpacksController(instances, new Planner(client, curseforge, () -> ModRecord.Source.MODRINTH), changes, client,
-                new MetaClient(MetaClient.DEFAULT, agent), modpacksWorker, Platform::runLater, this::renderModpacks);
+        Supplier<ModRecord.Source> preferred = () -> settings.provider() == Provider.CURSEFORGE
+                ? ModRecord.Source.CURSEFORGE
+                : ModRecord.Source.MODRINTH;
+        return new ModpacksController(instances, new Planner(client, curseforge, preferred), changes,
+                new Discovery(client, curseforge, preferred),
+                Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, curseforge),
+                new MetaClient(MetaClient.DEFAULT, agent), preferred,
+                DownloadFolder.locate(env, Os.current(), Path.of(System.getProperty("user.home"))),
+                modpacksWorker, Platform::runLater, this::renderModpacks);
     }
 
     private static void browse(URI url) {

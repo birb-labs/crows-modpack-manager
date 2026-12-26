@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.birblabs.crows.core.Channel;
 import com.birblabs.crows.core.DataDirs;
 import com.birblabs.crows.core.Language;
+import com.birblabs.crows.core.Provider;
 import com.birblabs.crows.core.Os;
 import com.birblabs.crows.core.Protocol;
 import com.birblabs.crows.core.Settings;
@@ -35,7 +36,7 @@ class UpdateServiceTest {
     }
 
     private static Settings settings(boolean autoUpdate, boolean notifications) {
-        return new Settings(Language.PT_BR, Theme.SYSTEM, Channel.STABLE, autoUpdate, notifications);
+        return new Settings(Language.PT_BR, Theme.SYSTEM, Channel.STABLE, autoUpdate, notifications, Provider.MODRINTH);
     }
 
     private Version staged() {

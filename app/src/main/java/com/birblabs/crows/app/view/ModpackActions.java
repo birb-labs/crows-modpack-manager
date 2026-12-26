@@ -4,6 +4,9 @@ import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Loader;
+import com.birblabs.crows.modpack.ProjectRef;
+import java.nio.file.Path;
+import java.util.Optional;
 
 public interface ModpackActions {
     void refresh();
@@ -28,11 +31,20 @@ public interface ModpackActions {
 
     void more();
 
-    void view(String projectId);
+    void view(ProjectRef project, Optional<ProjectRef> other);
+
+    /** Shows the same mod as the other site has it. */
+    void viewOther();
+
+    void selectVersion(String versionId);
 
     void closePage();
 
-    void install(String projectId, String versionId);
+    void install(ProjectRef project, String versionId);
+
+    void scanDownloads();
+
+    void supply(Path file);
 
     void confirm();
 

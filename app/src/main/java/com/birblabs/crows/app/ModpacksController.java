@@ -2,9 +2,13 @@ package com.birblabs.crows.app;
 
 import com.birblabs.crows.app.view.ModpackActions;
 import com.birblabs.crows.app.view.ModpacksState;
+import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Change;
 import com.birblabs.crows.modpack.Changes;
 import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.Discovery;
+import com.birblabs.crows.modpack.DownloadFolder;
+import com.birblabs.crows.modpack.FileRef;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
@@ -13,17 +17,17 @@ import com.birblabs.crows.modpack.Library;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModRecord;
-import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.ModrinthException;
 import com.birblabs.crows.modpack.NewInstance;
 import com.birblabs.crows.modpack.Planner;
-import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.SearchQuery;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +45,11 @@ public final class ModpacksController implements ModpackActions {
     private final Instances instances;
     private final Planner planner;
     private final Changes changes;
-    private final ModrinthClient client;
+    private final Discovery discovery;
+    private final Map<ModRecord.Source, Catalog> catalogs;
     private final MetaClient meta;
+    private final Supplier<ModRecord.Source> preferred;
+    private final Path downloads;
     private final Executor background;
     private final Consumer<Runnable> ui;
     private final Runnable onChange;
@@ -58,7 +65,8 @@ public final class ModpacksController implements ModpackActions {
     private String query = "";
     private List<Installed> installed = List.of();
     private final Map<Path, InstallPlan.Item> updates = new LinkedHashMap<>();
-    private List<Project> results = List.of();
+    private final Map<Path, ProjectRef> twins = new LinkedHashMap<>();
+    private Discovery.Results found;
     private ModpacksState.Page page;
     private InstallPlan plan;
     private List<String> warnings = List.of();
@@ -66,17 +74,26 @@ public final class ModpacksController implements ModpackActions {
     private String undoable;
     private ModpacksState.Draft draft;
 
+    // A confirmed plan waiting for files only the user can download.
+    private List<InstallPlan.Item> held = List.of();
+    private List<ModpacksState.Waiting> blocked = List.of();
+    private boolean scanning;
+
     // Replies that belong to an instance, or to a mod page, that was left are dropped.
     private int generation;
     private int pageRequest;
 
-    public ModpacksController(Instances instances, Planner planner, Changes changes, ModrinthClient client,
-            MetaClient meta, Executor background, Consumer<Runnable> ui, Runnable onChange) {
+    public ModpacksController(Instances instances, Planner planner, Changes changes, Discovery discovery,
+            Map<ModRecord.Source, Catalog> catalogs, MetaClient meta, Supplier<ModRecord.Source> preferred,
+            Path downloads, Executor background, Consumer<Runnable> ui, Runnable onChange) {
         this.instances = instances;
         this.planner = planner;
         this.changes = changes;
-        this.client = client;
+        this.discovery = discovery;
+        this.catalogs = catalogs;
         this.meta = meta;
+        this.preferred = preferred;
+        this.downloads = downloads;
         this.background = background;
         this.ui = ui;
         this.onChange = onChange;
@@ -84,7 +101,9 @@ public final class ModpacksController implements ModpackActions {
 
     public ModpacksState state() {
         var open = instance == null ? null : new ModpacksState.Open(instance, kind, searching, filter, installed,
-                new LinkedHashMap<>(updates), results, page, plan, warnings, undoable);
+                new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
+                found != null && found.further(), found == null ? List.of() : found.failures(), page, plan, warnings,
+                undoable, new LinkedHashMap<>(twins), blocked);
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey);
     }
 
@@ -182,7 +201,7 @@ public final class ModpacksController implements ModpackActions {
     public void searching(boolean value) {
         searching = value;
         closePage();
-        if (value && results.isEmpty()) {
+        if (value && (found == null || found.entries().isEmpty())) {
             search(query);
         }
     }
@@ -200,44 +219,126 @@ public final class ModpacksController implements ModpackActions {
         }
         query = text;
         if (kind == ContentKind.MOD && instance.loader().isEmpty()) {
-            results = List.of();
+            found = null;
             messageKey = "error.no_loader";
             onChange.run();
             return;
         }
-        var wanted = new SearchQuery(text, kind, instance.minecraft(), instance.loader(), 0);
-        run(() -> client.search(wanted), found -> results = found);
+        var wanted = wanted(text);
+        run(() -> discovery.search(wanted), results -> found = results);
     }
 
     @Override
     public void more() {
-        if (instance == null || results.isEmpty() || pending > 0) {
+        if (instance == null || found == null || !found.further() || pending > 0) {
             return;
         }
-        var shown = results;
-        var wanted = new SearchQuery(query, kind, instance.minecraft(), instance.loader(), shown.size());
-        run(() -> client.search(wanted), found -> {
-            var all = new LinkedHashMap<String, Project>();
-            shown.forEach(project -> all.put(project.id(), project));
-            found.forEach(project -> all.putIfAbsent(project.id(), project));
-            results = List.copyOf(all.values());
+        var shown = found;
+        var wanted = wanted(query);
+        run(() -> discovery.more(wanted, shown), results -> found = results);
+    }
+
+    private SearchQuery wanted(String text) {
+        return new SearchQuery(text, kind, instance.minecraft(), instance.loader(), 0);
+    }
+
+    @Override
+    public void view(ProjectRef project, Optional<ProjectRef> other) {
+        if (instance == null) {
+            return;
+        }
+        var first = other.filter(ref -> ref.source() == preferred.get()).orElse(project);
+        var second = other.map(ref -> first.equals(ref) ? project : ref);
+        var request = ++pageRequest;
+        var target = instance;
+        var content = kind;
+        run(() -> {
+            var versions = versions(target, content, first);
+            if (versions.isEmpty() && second.isPresent()) {
+                var others = versions(target, content, second.get());
+                if (!others.isEmpty()) {
+                    return page(second.get(), others, Optional.of(first));
+                }
+            }
+            return page(first, versions, second);
+        }, shown -> {
+            if (request == pageRequest) {
+                page = shown;
+                if (other.isEmpty()) {
+                    findTwin(content);
+                }
+            }
         });
     }
 
     @Override
-    public void view(String projectId) {
-        if (instance == null) {
+    public void viewOther() {
+        if (instance == null || page == null || page.other().isEmpty()) {
             return;
         }
+        var wanted = page.other().get();
+        var back = Optional.of(page.project().ref());
         var request = ++pageRequest;
-        var loaders = ModrinthClient.loaderIds(kind, instance.loader());
-        var minecraft = Optional.of(instance.minecraft());
-        run(() -> new ModpacksState.Page(client.project(projectId), client.versions(projectId, loaders, minecraft)),
-                found -> {
-                    if (request == pageRequest) {
-                        page = found;
+        var target = instance;
+        var content = kind;
+        run(() -> page(wanted, versions(target, content, wanted), back), shown -> {
+            if (request == pageRequest) {
+                page = shown;
+            }
+        });
+    }
+
+    private List<ProjectVersion> versions(Instance target, ContentKind content, ProjectRef project) {
+        return catalogs.get(project.source())
+                .versions(project.id(), content, target.loader(), target.minecraft());
+    }
+
+    private ModpacksState.Page page(ProjectRef project, List<ProjectVersion> versions, Optional<ProjectRef> other) {
+        return new ModpacksState.Page(catalogs.get(project.source()).project(project.id()), versions, other, Map.of());
+    }
+
+    // The switch to the other site shows up once it answers; without an answer there is just no switch.
+    private void findTwin(ContentKind content) {
+        var request = pageRequest;
+        var project = page.project();
+        background.execute(() -> {
+            try {
+                var twin = discovery.twin(project, content);
+                ui.accept(() -> {
+                    if (request == pageRequest && page != null && twin.isPresent()) {
+                        page = new ModpacksState.Page(page.project(), page.versions(), twin, page.changelogs());
+                        onChange.run();
                     }
                 });
+            } catch (RuntimeException e) {
+                // Signed out or offline: the page is still complete on its own.
+            }
+        });
+    }
+
+    @Override
+    public void selectVersion(String versionId) {
+        if (page == null || page.project().source() != ModRecord.Source.CURSEFORGE
+                || page.changelogs().containsKey(versionId)) {
+            return;
+        }
+        var request = pageRequest;
+        var project = page.project();
+        background.execute(() -> {
+            try {
+                var text = catalogs.get(project.source()).changelog(project.id(), versionId);
+                ui.accept(() -> {
+                    if (request == pageRequest && page != null) {
+                        var changelogs = new LinkedHashMap<>(page.changelogs());
+                        changelogs.put(versionId, text);
+                        page = new ModpacksState.Page(page.project(), page.versions(), page.other(), changelogs);
+                        onChange.run();
+                    }
+                });
+            } catch (RuntimeException e) {
+                // The version can be installed without its changelog.
+            }
+        });
     }
 
     @Override
@@ -248,16 +349,15 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
-    public void install(String projectId, String versionId) {
+    public void install(ProjectRef project, String versionId) {
         if (instance == null || pending > 0) {
             return;
         }
         var target = instance;
         var content = kind;
         var present = installed;
-        run(() -> planner.install(target, content, new ProjectRef(ModRecord.Source.MODRINTH, projectId),
-                Optional.ofNullable(versionId), present),
-                found -> plan = found);
+        run(() -> planner.install(target, content, project, Optional.ofNullable(versionId), present),
+                planned -> plan = planned);
     }
 
     @Override
@@ -265,16 +365,103 @@ public final class ModpacksController implements ModpackActions {
         if (plan == null || plan.items().isEmpty() || pending > 0) {
             return;
         }
-        var items = plan.items();
+        held = plan.items();
         plan = null;
-        change(items.stream().<Change>map(Change.Put::new).toList(),
+        blocked = held.stream()
+                .filter(item -> item.action() != InstallPlan.Action.ENABLE && item.version().file().url().isEmpty())
+                .map(item -> new ModpacksState.Waiting(item, Optional.empty()))
+                .toList();
+        if (blocked.isEmpty()) {
+            apply();
+        } else {
+            onChange.run();
+            scanDownloads();
+        }
+    }
+
+    @Override
+    public void scanDownloads() {
+        var wanted = blocked.stream()
+                .filter(waiting -> waiting.found().isEmpty())
+                .map(waiting -> waiting.item().version().file())
+                .toList();
+        if (wanted.isEmpty() || scanning) {
+            return;
+        }
+        scanning = true;
+        var waitingFor = held;
+        background.execute(() -> {
+            Map<FileRef, Path> files;
+            try {
+                files = DownloadFolder.find(DownloadFolder.list(downloads), wanted);
+            } catch (RuntimeException e) {
+                e.printStackTrace();
+                files = Map.of();
+            }
+            var arrived = files;
+            ui.accept(() -> {
+                scanning = false;
+                if (held == waitingFor) {
+                    arrived(arrived);
+                }
+            });
+        });
+    }
+
+    @Override
+    public void supply(Path file) {
+        if (blocked.isEmpty() || pending > 0) {
+            return;
+        }
+        var wanted = blocked.stream().map(waiting -> waiting.item().version().file()).toList();
+        run(() -> DownloadFolder.find(List.of(file), wanted), matched -> {
+            if (matched.isEmpty()) {
+                messageKey = "error.bad_download";
+            } else {
+                arrived(matched);
+            }
+        });
+    }
+
+    // Everything is applied as one change once the last file is there.
+    private void arrived(Map<FileRef, Path> files) {
+        if (files.isEmpty()) {
+            return;
+        }
+        blocked = blocked.stream()
+                .map(waiting -> {
+                    var file = files.get(waiting.item().version().file());
+                    return file == null ? waiting : new ModpacksState.Waiting(waiting.item(), Optional.of(file));
+                })
+                .toList();
+        if (blocked.stream().allMatch(waiting -> waiting.found().isPresent())) {
+            apply();
+        } else {
+            onChange.run();
+        }
+    }
+
+    private void apply() {
+        var items = held;
+        var local = new HashMap<InstallPlan.Item, Path>();
+        blocked.forEach(waiting -> waiting.found().ifPresent(file -> local.put(waiting.item(), file)));
+        drop();
+        change(items.stream()
+                        .<Change>map(item -> new Change.Put(item, Optional.ofNullable(local.get(item))))
+                        .toList(),
                 label(items.stream().map(item -> item.project().title()).toList()));
+    }
+
+    private void drop() {
+        held = List.of();
+        blocked = List.of();
     }
 
     @Override
     public void cancel() {
         draft = null;
         plan = null;
+        drop();
         warnings = List.of();
         warned = null;
         onChange.run();
@@ -288,12 +475,12 @@ public final class ModpacksController implements ModpackActions {
         var target = instance;
         var content = kind;
         var present = installed;
-        run(() -> planner.updates(target, content, present), found -> {
+        run(() -> planner.updates(target, content, present), newer -> {
             updates.clear();
-            found.items().forEach(item -> item.current().ifPresent(current -> updates.put(current.file(), item)));
-            if (found.failure().isPresent()) {
-                messageKey = "error." + found.failure().get();
-            } else if (found.items().isEmpty()) {
+            newer.items().forEach(item -> item.current().ifPresent(current -> updates.put(current.file(), item)));
+            if (newer.failure().isPresent()) {
+                messageKey = "error." + newer.failure().get();
+            } else if (newer.items().isEmpty()) {
                 messageKey = "modpacks.up_to_date";
             }
         });
@@ -317,7 +504,7 @@ public final class ModpacksController implements ModpackActions {
         if (instance == null || pending > 0) {
             return;
         }
-        var needing = Planner.dependents(installed, target, Optional.empty());
+        var needing = Planner.dependents(installed, target, Optional.ofNullable(twins.get(target.file())));
         if (!needing.isEmpty() && !target.file().equals(warned)) {
             warnings = needing;
             warned = target.file();
@@ -436,7 +623,7 @@ public final class ModpacksController implements ModpackActions {
 
     /** Reads again what Prism may have changed, without holding the screen. */
     public void sync() {
-        if (pending > 0 || draft != null || plan != null) {
+        if (pending > 0 || draft != null || plan != null || !blocked.isEmpty()) {
             return;
         }
         var target = instance;
@@ -485,9 +672,11 @@ public final class ModpacksController implements ModpackActions {
         pageRequest++;
         installed = List.of();
         updates.clear();
-        results = List.of();
+        twins.clear();
+        found = null;
         page = null;
         plan = null;
+        drop();
         warnings = List.of();
         warned = null;
         undoable = null;
@@ -512,22 +701,25 @@ public final class ModpacksController implements ModpackActions {
         undoable = content.undoable();
         var files = installed.stream().map(Installed::file).collect(Collectors.toSet());
         updates.keySet().retainAll(files);
+        twins.keySet().retainAll(files);
         identify();
     }
 
-    // Names files that have no record, without holding the screen for the network.
+    // Names files that have no record and finds which are on both sites, without holding the screen.
     private void identify() {
         var listed = installed;
         var token = generation;
-        if (listed.stream().allMatch(item -> item.directory() || item.record().isPresent())) {
+        if (listed.stream().allMatch(Installed::directory)) {
             return;
         }
         background.execute(() -> {
             try {
-                var found = planner.identify(listed).records();
+                var identified = planner.identify(listed);
                 ui.accept(() -> {
                     if (token == generation && installed == listed) {
-                        installed = named(listed, found);
+                        installed = named(listed, identified.records());
+                        twins.clear();
+                        twins.putAll(identified.twins());
                         onChange.run();
                     }
                 });

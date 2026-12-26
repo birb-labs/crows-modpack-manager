@@ -10,6 +10,7 @@ import com.birblabs.crows.account.FakeServer;
 import com.birblabs.crows.app.view.ModpacksState;
 import com.birblabs.crows.modpack.Changes;
 import com.birblabs.crows.modpack.CurseForgeClient;
+import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.Loader;
@@ -18,6 +19,7 @@ import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.Planner;
+import com.birblabs.crows.modpack.ProjectRef;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -27,6 +29,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
 import java.util.Set;
@@ -41,6 +47,7 @@ class ModpacksControllerTest {
     private final LinkedBlockingQueue<Runnable> ui = new LinkedBlockingQueue<>();
     private ModpacksController controller;
     private boolean running;
+    private ModRecord.Source preferred = ModRecord.Source.MODRINTH;
 
     @TempDir
     Path dir;
@@ -50,10 +57,13 @@ class ModpacksControllerTest {
         instance("alpha", "Alpha");
         mod("alpha", "a", "a-1.jar");
         var client = new ModrinthClient(server.uri(), "tests");
+        var forge = new CurseForgeClient(server::uri, () -> "session", "tests");
         controller = new ModpacksController(new Instances(dir.resolve("instances"), dir.resolve("own")),
-                new Planner(client, new CurseForgeClient(server::uri, () -> "session", "tests"),
-                        () -> ModRecord.Source.MODRINTH), new Changes(dir.resolve("undo"), client, target -> running), client,
-                new MetaClient(server.uri(), "tests"), Runnable::run, ui::add, () -> {});
+                new Planner(client, forge, () -> preferred), new Changes(dir.resolve("undo"), client, target -> running),
+                new Discovery(client, forge, () -> preferred),
+                Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, forge),
+                new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), Runnable::run,
+                ui::add, () -> {});
         server.json("/versions", 200, "[]");
     }
 
@@ -166,7 +176,7 @@ class ModpacksControllerTest {
         openAlpha();
         offersB();
 
-        controller.install("b", null);
+        controller.install(onModrinth("b"), null);
         drain();
 
         assertEquals("B", open().pending().items().getFirst().project().title());
@@ -361,7 +371,7 @@ class ModpacksControllerTest {
         assertEquals("error.undo_conflict", controller.state().messageKey());
 
         offersB();
-        controller.install("b", null);
+        controller.install(onModrinth("b"), null);
         drain();
         server.json("/files/b-1", 500, "no");
         controller.confirm();
@@ -369,6 +379,7 @@ class ModpacksControllerTest {
         assertEquals("error.server_error", controller.state().messageKey());
 
         server.reply("/search", 200, "text/html", "<html>".getBytes(StandardCharsets.UTF_8));
+        server.reply("/api/curseforge/search", 200, "text/html", "<html>".getBytes(StandardCharsets.UTF_8));
         controller.search("x");
         drain();
         assertEquals("error.server_error", controller.state().messageKey());
@@ -447,7 +458,7 @@ class ModpacksControllerTest {
     void aChangeThatFailsIsReportedAfterLeavingTheInstance() throws IOException {
         openAlpha();
         offersB();
-        controller.install("b", null);
+        controller.install(onModrinth("b"), null);
         drain();
         server.json("/files/b-1", 500, "no");
 
@@ -514,5 +525,339 @@ class ModpacksControllerTest {
         } finally {
             Files.setPosixFilePermissions(mods("beta"), PosixFilePermissions.fromString("rwxr-xr-x"));
         }
+    }
+
+    private static ProjectRef onModrinth(String id) {
+        return new ProjectRef(ModRecord.Source.MODRINTH, id);
+    }
+
+    private static ProjectRef onCurseForge(int id) {
+        return new ProjectRef(ModRecord.Source.CURSEFORGE, Integer.toString(id));
+    }
+
+    private static String forgeMod(int id, String slug) {
+        return "{\"id\":%d,\"slug\":\"%s\",\"name\":\"%s\"}".formatted(id, slug, slug.toUpperCase());
+    }
+
+    private static String forgeFile(int id, int mod, String sha1, long size, String url, int... requires) {
+        var dependencies = IntStream.of(requires)
+                .mapToObj(needed -> "{\"modId\":" + needed + ",\"relationType\":3}")
+                .collect(Collectors.joining(","));
+        return """
+                {"id":%d,"modId":%d,"displayName":"f%d","fileName":"f%d.jar","releaseType":1,
+                 "fileDate":"2026-01-01T00:00:00Z","fileLength":%d,"downloadUrl":%s,
+                 "hashes":[{"value":"%s","algo":1}],"gameVersions":["1.20.1","Forge"],"dependencies":[%s]}"""
+                .formatted(id, mod, id, id, size, url == null ? "null" : "\"" + url + "\"", sha1, dependencies);
+    }
+
+    private void forgeSearch(String... mods) {
+        server.json("/api/curseforge/search", 200, "{\"data\":[" + String.join(",", mods) + "]}");
+    }
+
+    private void forgePage(int id, String slug, String... files) {
+        server.json("/api/curseforge/mods/" + id, 200, "{\"data\":" + forgeMod(id, slug) + "}");
+        server.json("/api/curseforge/mods/" + id + "/description", 200, "{\"data\":\"<p>x</p>\"}");
+        server.json("/api/curseforge/mods/" + id + "/files", 200, "{\"data\":[" + String.join(",", files) + "]}");
+    }
+
+    private void modrinthPage(String id, String... versions) {
+        server.json("/project/" + id, 200,
+                "{\"id\":\"%s\",\"slug\":\"%s\",\"title\":\"%s\"}".formatted(id, id, id.toUpperCase()));
+        server.json("/project/" + id + "/members", 200, "[]");
+        server.json("/project/" + id + "/version", 200, "[" + String.join(",", versions) + "]");
+    }
+
+    private static String hits(String... slugs) {
+        return "{\"hits\":[" + Stream.of(slugs)
+                .map(slug -> "{\"project_id\":\"%s\",\"slug\":\"%s\",\"title\":\"%s\"}"
+                        .formatted(slug, slug, slug.toUpperCase()))
+                .collect(Collectors.joining(",")) + "]}";
+    }
+
+    private List<String> found() {
+        return open().results().stream().map(entry -> entry.shown().slug()).toList();
+    }
+
+    private long asked(String part) {
+        return server.requests.stream().filter(request -> request.path().contains(part)).count();
+    }
+
+    @Test
+    void searchShowsOneListAndSaysWhoIsMissing() {
+        openAlpha();
+        server.json("/search", 200, hits("b"));
+        forgeSearch(forgeMod(5, "b"), forgeMod(6, "c"));
+        server.json("/projects", 200, "[]");
+
+        controller.searching(true);
+        drain();
+
+        assertEquals(List.of("b", "c"), found());
+        assertEquals(Optional.of(onCurseForge(5)), open().results().getFirst().other());
+        assertEquals(List.of(), open().missing());
+        assertFalse(open().further());
+
+        server.json("/api/curseforge/search", 503, "{}");
+        controller.search("b");
+        drain();
+
+        assertEquals(List.of("b"), found());
+        assertEquals(List.of("curseforge"), open().missing());
+        assertNull(controller.state().messageKey());
+    }
+
+    @Test
+    void morePagesUntilBothRunOut() {
+        openAlpha();
+        server.json("/search", 200, hits(IntStream.range(0, 20).mapToObj(i -> "m" + i).toArray(String[]::new)));
+        forgeSearch(IntStream.range(0, 20).mapToObj(i -> forgeMod(100 + i, "c" + i)).toArray(String[]::new));
+        server.json("/projects", 200, "[]");
+        controller.searching(true);
+        drain();
+        assertEquals(40, found().size());
+        assertTrue(open().further());
+
+        server.json("/search", 200, hits("last"));
+        forgeSearch();
+        controller.more();
+        drain();
+
+        assertEquals(41, found().size());
+        assertFalse(open().further());
+        assertEquals(1, asked("offset=20"));
+        assertEquals(1, asked("index=20"));
+
+        var before = server.requests.size();
+        controller.more();
+        drain();
+        assertEquals(before, server.requests.size());
+    }
+
+    @Test
+    void opensThePreferredSideAndSwitches() {
+        openAlpha();
+        modrinthPage("b", version("b", "b-1", "2026-01-01T00:00:00Z"));
+        forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
+
+        controller.view(onCurseForge(5), Optional.of(onModrinth("b")));
+        drain();
+
+        assertEquals(ModRecord.Source.MODRINTH, open().page().project().source());
+        assertEquals(Optional.of(onCurseForge(5)), open().page().other());
+
+        controller.viewOther();
+        drain();
+
+        assertEquals(onCurseForge(5), open().page().project().ref());
+        assertEquals(Optional.of(onModrinth("b")), open().page().other());
+
+        preferred = ModRecord.Source.CURSEFORGE;
+        controller.closePage();
+        controller.view(onModrinth("b"), Optional.of(onCurseForge(5)));
+        drain();
+
+        assertEquals(ModRecord.Source.CURSEFORGE, open().page().project().source());
+    }
+
+    @Test
+    void opensTheOtherSideWhenThePreferredHasNoVersion() {
+        openAlpha();
+        modrinthPage("b");
+        forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
+
+        controller.view(onModrinth("b"), Optional.of(onCurseForge(5)));
+        drain();
+
+        assertEquals(onCurseForge(5), open().page().project().ref());
+        assertEquals(Optional.of(onModrinth("b")), open().page().other());
+    }
+
+    @Test
+    void findsTheTwinOfAPageOpenedWithoutOne() {
+        openAlpha();
+        modrinthPage("b", version("b", "b-1", "2026-01-01T00:00:00Z"));
+        forgeSearch(forgeMod(5, "b"));
+
+        controller.view(onModrinth("b"), Optional.empty());
+        drain();
+
+        assertEquals(Optional.of(onCurseForge(5)), open().page().other());
+
+        server.json("/api/curseforge/search", 503, "{}");
+        controller.closePage();
+        controller.view(onModrinth("b"), Optional.empty());
+        drain();
+
+        assertEquals(Optional.empty(), open().page().other());
+        assertNull(controller.state().messageKey());
+    }
+
+    @Test
+    void aStaleAnswerForAClosedPageIsDropped() {
+        openAlpha();
+        forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
+
+        controller.view(onCurseForge(5), Optional.empty());
+        controller.closePage();
+        drain();
+
+        assertNull(open().page());
+        assertFalse(controller.state().busy());
+    }
+
+    @Test
+    void fetchesACurseForgeChangelogWhenAVersionIsPicked() {
+        openAlpha();
+        forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
+        server.json("/api/curseforge/mods/5/files/7/changelog", 200, "{\"data\":\"Fixed things\"}");
+        controller.view(onCurseForge(5), Optional.empty());
+        drain();
+
+        controller.selectVersion("7");
+        drain();
+        controller.selectVersion("7");
+        drain();
+
+        assertEquals(Map.of("7", "Fixed things"), open().page().changelogs());
+        assertEquals(1, asked("/changelog"));
+    }
+
+    // Installing CurseForge mod 5, which needs mod 6, neither of which the site lets be downloaded.
+    private void planTwoBlockedMods() throws IOException {
+        openAlpha();
+        var first = dir.resolve("expected/f7.jar");
+        var second = dir.resolve("expected/f8.jar");
+        Files.createDirectories(first.getParent());
+        Files.writeString(first, "content of seven");
+        Files.writeString(second, "content of the eighth");
+        var seven = forgeFile(7, 5, Sums.of(first, "sha1"), Files.size(first), null, 6);
+        var eight = forgeFile(8, 6, Sums.of(second, "sha1"), Files.size(second), null);
+        server.json("/api/curseforge/mods/5/files/7", 200, "{\"data\":" + seven + "}");
+        server.json("/api/curseforge/mods/6/files", 200, "{\"data\":[" + eight + "]}");
+        server.json("POST", "/api/curseforge/mods", 200,
+                "{\"data\":[" + forgeMod(5, "five") + "," + forgeMod(6, "six") + "]}");
+        server.json("POST", "/api/curseforge/fingerprints", 200, "{\"data\":{\"exactMatches\":[]}}");
+        server.json("/version_files", 200, "{}");
+
+        controller.install(onCurseForge(5), "7");
+        drain();
+        assertEquals(2, open().pending().items().size());
+        controller.confirm();
+        drain();
+    }
+
+    private Path download(String name, String content) throws IOException {
+        var folder = Files.createDirectories(dir.resolve("downloads"));
+        return Files.writeString(folder.resolve(name), content);
+    }
+
+    @Test
+    void waitsForBlockedFilesThenAppliesEverythingAtOnce() throws IOException {
+        planTwoBlockedMods();
+
+        assertNull(open().pending());
+        assertEquals(2, open().blocked().size());
+        assertEquals(List.of("A"), titles());
+
+        download("f7 (1).jar", "content of seven");
+        controller.scanDownloads();
+        drain();
+
+        assertEquals(1, open().blocked().stream().filter(waiting -> waiting.found().isPresent()).count());
+        assertEquals(List.of("A"), titles());
+        assertFalse(Files.exists(mods("alpha").resolve("f7.jar")));
+
+        download("f8.jar", "content of the eighth");
+        controller.scanDownloads();
+        drain();
+
+        assertEquals(List.of(), open().blocked());
+        assertEquals(List.of("A", "FIVE", "SIX"), titles());
+
+        controller.undo();
+        drain();
+
+        assertEquals(List.of("A"), titles());
+    }
+
+    @Test
+    void cancellingBlockedChangesNothing() throws IOException {
+        planTwoBlockedMods();
+
+        controller.cancel();
+        download("f7.jar", "content of seven");
+        download("f8.jar", "content of the eighth");
+        controller.scanDownloads();
+        drain();
+
+        assertEquals(List.of(), open().blocked());
+        assertEquals(List.of("A"), titles());
+    }
+
+    @Test
+    void aWrongSuppliedFileIsRefused() throws IOException {
+        planTwoBlockedMods();
+        var wrong = dir.resolve("wrong.jar");
+        Files.writeString(wrong, "not it");
+
+        controller.supply(wrong);
+        drain();
+
+        assertEquals("error.bad_download", controller.state().messageKey());
+        assertEquals(2, open().blocked().size());
+
+        var right = dir.resolve("renamed.bin");
+        Files.writeString(right, "content of seven");
+        controller.supply(right);
+        drain();
+
+        assertEquals(Optional.of(right), open().blocked().getFirst().found());
+        assertNull(controller.state().messageKey());
+    }
+
+    @Test
+    void removingWarnsThroughTheTwin() throws IOException {
+        Files.writeString(mods("alpha").resolve("c.jar"), "c");
+        Files.writeString(mods("alpha").resolve(".index/c.pw.toml"), """
+                filename = 'c.jar'
+                name = 'C'
+                [update.curseforge]
+                project-id = 9
+                file-id = 1
+                [[x-prismlauncher-dependencies]]
+                addonId = '5'
+                type = 'REQUIRED'
+                """);
+        var print = Sums.fingerprint(mods("alpha").resolve("a-1.jar"));
+        server.json("POST", "/api/curseforge/fingerprints", 200, "{\"data\":{\"exactMatches\":[{\"file\":"
+                + forgeFile(7, 5, "ab", 1, null).replaceFirst("\\{", "{\"fileFingerprint\":" + print + ",")
+                + "}]}}");
+        server.json("/version_files", 200, "{}");
+
+        openAlpha();
+
+        assertEquals(List.of(onCurseForge(5)), List.copyOf(open().twins().values()));
+
+        controller.remove(installed("A"));
+        drain();
+
+        assertEquals(List.of("C"), open().warnings());
+        assertEquals(List.of("A", "C"), titles());
+    }
+
+    @Test
+    void updatesSayWhenOneSiteFailed() throws IOException {
+        Files.writeString(mods("alpha").resolve("c.jar"), "c");
+        Files.writeString(mods("alpha").resolve(".index/c.pw.toml"),
+                "filename = 'c.jar'\nname = 'C'\n[update.curseforge]\nproject-id = 9\nfile-id = 1\n");
+        openAlpha();
+        server.json("/version_files", 200, "{}");
+        server.json("/version_files/update", 200, "{}");
+        server.json("POST", "/api/curseforge/mods", 503, "{}");
+
+        controller.checkUpdates();
+        drain();
+
+        assertEquals("error.curseforge_unavailable", controller.state().messageKey());
     }
 }

@@ -1,12 +1,14 @@
 package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.Project;
+import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import java.nio.file.Path;
 import java.util.List;
@@ -20,10 +22,18 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
 
     public record Summary(Instance instance, Optional<Path> icon, int mods) {}
 
-    /** The instance being edited; updates are keyed by the file they replace. */
+    /**
+     * The instance being edited; updates and twins are keyed by the installed file. Missing names the sites
+     * that did not answer the search, and blocked the files the user has to get from the site.
+     */
     public record Open(Instance instance, ContentKind kind, boolean searching, String filter,
-            List<Installed> installed, Map<Path, InstallPlan.Item> updates, List<Project> results, Page page,
-            InstallPlan pending, List<String> warnings, String undoable) {}
+            List<Installed> installed, Map<Path, InstallPlan.Item> updates, List<Discovery.Listing> results,
+            boolean further, List<String> missing, Page page, InstallPlan pending, List<String> warnings,
+            String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked) {}
 
-    public record Page(Project project, List<ProjectVersion> versions) {}
+    /** Other is the same mod on the other site; changelogs holds those fetched one version at a time. */
+    public record Page(Project project, List<ProjectVersion> versions, Optional<ProjectRef> other,
+            Map<String, String> changelogs) {}
+
+    public record Waiting(InstallPlan.Item item, Optional<Path> found) {}
 }

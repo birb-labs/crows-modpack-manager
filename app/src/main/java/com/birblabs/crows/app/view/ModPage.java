@@ -3,6 +3,7 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.core.DataDirs;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ModRecord;
+import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectVersion;
 import java.net.URI;
@@ -88,7 +89,7 @@ final class ModPage extends VBox {
 
     void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, boolean dark,
             boolean closable) {
-        var fresh = page == null || !page.project().id().equals(open.page().project().id());
+        var fresh = page == null || !page.project().ref().equals(open.page().project().ref());
         var relabel = !locale.equals(this.locale);
         var repaint = fresh || dark != this.dark;
         this.messages = messages;
@@ -147,10 +148,10 @@ final class ModPage extends VBox {
         var text = new VBox(title, Ui.label(facts, "muted", "small"));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
-        var installed = installedVersion(project.id()) != null;
+        var installed = installedVersion(project.ref()) != null;
         var install = Ui.button("page-install",
                 upper(installed ? "modpacks.installed_already" : "modpacks.install"), "primary", busy || installed,
-                () -> actions.install(project.id(), null));
+                () -> actions.install(project.ref(), null));
         heading.getChildren().setAll(Pictures.tile(project.title(), images.get(project.iconUrl()), 48), text, install);
         if (closable) {
             heading.getChildren().add(Ui.button("page-close", upper("modpacks.close"), "ghost", false,
@@ -289,10 +290,10 @@ final class ModPage extends VBox {
         }
     }
 
-    private String installedVersion(String projectId) {
+    private String installedVersion(ProjectRef project) {
         return open.installed().stream()
                 .flatMap(item -> item.record().stream())
-                .filter(record -> record.source() == ModRecord.Source.MODRINTH && record.projectId().equals(projectId))
+                .filter(record -> record.ref().equals(project))
                 .map(ModRecord::versionId)
                 .findFirst()
                 .orElse(null);
@@ -338,9 +339,10 @@ final class ModPage extends VBox {
             var text = new VBox(number, details);
             text.setMinWidth(0);
             HBox.setHgrow(text, Priority.ALWAYS);
-            var current = version.id().equals(installedVersion(version.projectId()));
+            var project = new ProjectRef(version.source(), version.projectId());
+            var current = version.id().equals(installedVersion(project));
             var install = Ui.button(null, messages.get(current ? "modpacks.installed_already" : "modpacks.install"),
-                    "ghost", busy || current, () -> actions.install(version.projectId(), version.id()));
+                    "ghost", busy || current, () -> actions.install(project, version.id()));
             install.getStyleClass().add("compact");
             var row = new HBox(10, text, install);
             row.setAlignment(Pos.CENTER_LEFT);
