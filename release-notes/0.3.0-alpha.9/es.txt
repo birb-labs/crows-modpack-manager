@@ -1,0 +1,4 @@
+Edite los archivos de configuración de la instancia sin salir del programa
+Cada guardado entra en Deshacer y en el historial
+Anote por qué cada mod está en el modpack
+Volver en el historial y deshacer conservan sus notas

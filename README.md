@@ -89,6 +89,13 @@ lista.
   lista; mundos ficam de fora. Só são guardados por inteiro os arquivos que nenhum site tem, de até
   64 MB; o que não puder voltar fica como está. O histórico fica em `crows-history`, dentro da
   instância.
+- **Configurações:** o botão ao lado do histórico abre os arquivos da pasta `config` e o
+  `options.txt` num editor de texto. Cada salvamento entra no **Desfazer** e no histórico. O programa
+  confere a sintaxe de JSON e TOML e avisa quando o arquivo mudou fora dele antes de substituir. O que
+  ainda não foi salvo continua lá enquanto o programa estiver aberto.
+- **Notas:** na aba de detalhes de um item dá para anotar até 2000 caracteres, por exemplo o motivo de
+  ele estar no modpack. A lista marca quem tem nota. A nota vale por instância e voltar no histórico
+  não a altera.
 - **Organização:** **Agrupar por** separa a lista por pasta, criador, categoria do site, tag ou nome
   (um mod e os seus complementos). As pastas aceitam subpastas, arrastar e soltar, e valem por
   instância; elas só organizam a lista, nenhum arquivo muda de lugar. O grupo inteiro pode ser ligado

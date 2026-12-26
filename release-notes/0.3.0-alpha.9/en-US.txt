@@ -1,0 +1,4 @@
+Edit an instance's settings files without leaving the program
+Every save goes into Undo and the history
+Note why each mod is in the pack
+Going back in the history and undoing keep your notes

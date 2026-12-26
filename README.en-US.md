@@ -85,6 +85,13 @@ do here shows up there, and the other way around. The program's own instance is 
   resource packs and shaders, the `config` folder, `options.txt`, `servers.dat` and the list folders;
   worlds are left out. Only files that no site has, up to 64 MB, are kept whole; what cannot be
   brought back stays as it is. The history lives in `crows-history`, inside the instance.
+- **Settings:** the button next to the history opens the files of the `config` folder and
+  `options.txt` in a text editor. Every save goes into **Undo** and the history. The program checks
+  JSON and TOML syntax and, when a file changed outside it, tells you before replacing it. What is not
+  saved yet stays there while the program is open.
+- **Notes:** in the details tab of an item you can write up to 2000 characters, such as why it is in
+  the pack. The list marks the items that have a note. A note belongs to one instance and going back in
+  the history does not change it.
 - **Organization:** **Group by** splits the list by folder, creator, site category, tag or name (a mod
   and its addons). Folders take subfolders and drag and drop, and belong to one instance; they only
   organize the list, no file moves. A whole group can be turned on or off at once.

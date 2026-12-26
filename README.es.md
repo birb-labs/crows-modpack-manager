@@ -88,6 +88,13 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
   `servers.dat` y las carpetas de la lista; los mundos quedan fuera. Solo se guardan completos los
   archivos que ningún sitio tiene, de hasta 64 MB; lo que no pueda volver se queda como está. El
   historial está en `crows-history`, dentro de la instancia.
+- **Configuración:** el botón junto al historial abre los archivos de la carpeta `config` y
+  `options.txt` en un editor de texto. Cada guardado entra en **Deshacer** y en el historial. El
+  programa revisa la sintaxis de JSON y TOML y avisa cuando el archivo cambió fuera de él antes de
+  reemplazarlo. Lo que aún no se guardó sigue ahí mientras el programa esté abierto.
+- **Notas:** en la pestaña de detalles de un elemento se pueden anotar hasta 2000 caracteres, por
+  ejemplo por qué está en el modpack. La lista marca los elementos con nota. La nota es de cada
+  instancia y volver en el historial no la cambia.
 - **Organización:** **Agrupar por** separa la lista por carpeta, creador, categoría del sitio,
   etiqueta o nombre (un mod y sus complementos). Las carpetas admiten subcarpetas y arrastrar y
   soltar, y son de cada instancia; solo organizan la lista, ningún archivo cambia de lugar. Un grupo

@@ -1,0 +1,4 @@
+Edite os arquivos de configuração da instância sem sair do programa
+Cada salvamento entra no Desfazer e no histórico
+Anote por que cada mod está no modpack
+Voltar no histórico e desfazer não apagam as suas notas
