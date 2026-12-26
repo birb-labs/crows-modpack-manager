@@ -45,8 +45,17 @@ A senha precisa ter de 8 a 128 caracteres e é transformada no seu computador an
 | Editor | usar a própria conta; nas próximas fases, editar modpacks liberados |
 | Membro | usar a própria conta e os próprios modpacks |
 
-O **Perfil** mostra a sua página como os outros a veem, e o lápis abre a edição. Lá dá para escolher
-quem vê cada informação (todos, amigos ou só você), trocar o nome de usuário, o e-mail e a senha,
+O **Perfil** mostra a sua página como os outros a veem, com a foto, o nome e o local no topo e os
+cartões Sobre, Identidade e Contato. Clique na foto para trocá-la; o lápis abre a edição.
+
+- **Bio:** aceita Markdown, HTML com estilo inline, emojis e imagens de endereços https, até 4000
+  caracteres, com prévia ao lado. Scripts e outros conteúdos ativos são removidos. As imagens são
+  baixadas do endereço de origem por quem abre o perfil.
+- **Pronomes e gênero:** há sugestões, mostradas no idioma de quem vê, e dá para escrever o seu. O
+  gênero inclui xenogêneros.
+- **Local e telefone:** país com bandeira, estado em lista e telefone com o código e a máscara do país.
+
+Na edição também dá para escolher quem vê cada informação (todos, amigos ou só você), trocar o nome de usuário, o e-mail e a senha,
 ativar a verificação em duas etapas, cadastrar passkeys, encerrar sessões e apagar a conta. Para outras
 pessoas, o nome de usuário e o cargo são sempre visíveis; o
 e-mail só é visto pelos administradores.
@@ -75,9 +84,13 @@ lista.
 - **Detalhes e avisos:** clicar num item mostra as dependências presentes e ausentes, quem depende
   dele e as incompatibilidades declaradas. Um ícone de aviso marca dependência ausente ou biblioteca
   que nenhum mod usa.
-- **Buscar:** pesquisa no Modrinth e no CurseForge ao mesmo tempo, já filtrada pela versão do
-  Minecraft e pelo loader. Um mod que existe nos dois aparece uma vez, e a página dele permite trocar
-  de site. Antes de baixar, o programa mostra tudo o que vai instalar, incluindo as dependências
+- **Buscar:** pesquisa no Modrinth e no CurseForge ao mesmo tempo. Os filtros começam com a versão
+  do Minecraft e o loader da instância e podem ser mudados: até 4 versões, vários loaders, categorias
+  e ambiente (cliente, servidor ou os dois). Com várias versões ou loaders basta um; com várias
+  categorias o mod precisa ter todas. O CurseForge não informa o ambiente, então com esse filtro ficam
+  só os mods que o Modrinth confirma. A lista pode ser ordenada por relevância, downloads no Modrinth,
+  no CurseForge ou somados, seguidores, atualização ou criação. Um mod que existe nos dois sites
+  aparece uma vez, e a página dele permite trocar de site. Antes de baixar, o programa mostra tudo o que vai instalar, incluindo as dependências
   obrigatórias.
 - **Atualizações:** **Verificar atualizações** e depois **Atualizar**. Mods travados ficam de fora, no
   programa e no Prism.
@@ -100,6 +113,11 @@ lista.
   (um mod e os seus complementos). As pastas aceitam subpastas, arrastar e soltar, e valem por
   instância; elas só organizam a lista, nenhum arquivo muda de lugar. O grupo inteiro pode ser ligado
   ou desligado de uma vez.
+- **Pastas:** em **Configurações da pasta** dá para trocar o nome, o ícone e a cor, ou torná-la
+  dinâmica, para reunir sozinha os mods de certas categorias ou etiquetas (qualquer uma ou todas). Uma
+  pasta dinâmica não recebe itens arrastados, mas o menu de mover continua valendo.
+- **Cores:** pastas e tags usam um seletor com harmonias (monocromática, análoga, tríade, tétrade e
+  livre), valores em HEX, RGB, HSL, HSV e CMYK, cores salvas e recentes.
 - **Tags:** crie as suas, com cor e grupo opcional. A tag acompanha o mod em todas as instâncias e
   serve para filtrar e agrupar. Selecione vários itens para marcar ou mover todos juntos.
 - **Coleções:** listas de mods, texturas e shaders que você monta a partir do que está instalado ou da
@@ -173,4 +191,4 @@ Os arquivos de distribuição ficam em `build/dist`.
 
 ## Licença
 
-[MIT](LICENSE)
+[MIT](LICENSE). Componentes de terceiros: [THIRD-PARTY.md](THIRD-PARTY.md).

@@ -46,8 +46,18 @@ La contraseña necesita de 8 a 128 caracteres y se transforma en su equipo antes
 | Editor | usar su propia cuenta; en las próximas fases, editar los modpacks autorizados |
 | Miembro | usar su propia cuenta y sus propios modpacks |
 
-**Perfil** muestra su página como la ven los demás, y el lápiz abre la edición. Allí se elige quién
-ve cada dato (todos, amigos o solo usted), se cambia el nombre de usuario, el correo y la contraseña,
+**Perfil** muestra su página como la ven los demás, con la foto, el nombre y la ubicación arriba y
+las tarjetas Sobre mí, Identidad y Contacto. Pulse la foto para cambiarla; el lápiz abre la edición.
+
+- **Biografía:** acepta Markdown, HTML con estilo en línea, emojis e imágenes de direcciones https,
+  hasta 4000 caracteres, con vista previa al lado. Los scripts y otros contenidos activos se eliminan.
+  Las imágenes las descarga desde su dirección de origen quien abre el perfil.
+- **Pronombres y género:** hay sugerencias, mostradas en el idioma de quien mira, y se puede escribir
+  el propio. El género incluye xenogéneros.
+- **Ubicación y teléfono:** país con bandera, lista de estados o provincias y teléfono con el prefijo y
+  la máscara del país.
+
+En la edición también se elige quién ve cada dato (todos, amigos o solo usted), se cambia el nombre de usuario, el correo y la contraseña,
 se activa la verificación en dos pasos, se registran passkeys, se cierran sesiones y se elimina la
 cuenta. Para las demás personas el nombre de usuario y el rol son
 siempre visibles; el correo solo lo ven los administradores.
@@ -75,8 +85,13 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
 - **Detalles y avisos:** al pulsar un elemento se ven las dependencias presentes y ausentes, quién
   depende de él y las incompatibilidades declaradas. Un icono de aviso marca una dependencia ausente
   o una biblioteca que ningún mod usa.
-- **Buscar:** busca en Modrinth y CurseForge a la vez, ya filtrado por la versión de Minecraft y el
-  loader. Un mod que está en los dos aparece una vez, y su página permite cambiar de sitio. Antes de
+- **Buscar:** busca en Modrinth y CurseForge a la vez. Los filtros empiezan con la versión de
+  Minecraft y el loader de la instancia y se pueden cambiar: hasta 4 versiones, varios loaders,
+  categorías y entorno (cliente, servidor o ambos). Con varias versiones o loaders basta uno; con
+  varias categorías el mod necesita tenerlas todas. CurseForge no indica el entorno, así que con ese
+  filtro solo quedan los mods que Modrinth confirma. La lista se puede ordenar por relevancia,
+  descargas en Modrinth, en CurseForge o sumadas, seguidores, actualización o creación. Un mod que
+  está en los dos sitios aparece una vez, y su página permite cambiar de sitio. Antes de
   descargar, el programa muestra todo lo que va a instalar, incluidas las dependencias obligatorias.
 - **Actualizaciones:** **Buscar actualizaciones** y luego **Actualizar**. Los mods bloqueados quedan
   fuera, aquí y en Prism.
@@ -99,6 +114,11 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
   etiqueta o nombre (un mod y sus complementos). Las carpetas admiten subcarpetas y arrastrar y
   soltar, y son de cada instancia; solo organizan la lista, ningún archivo cambia de lugar. Un grupo
   entero se puede activar o desactivar de una vez.
+- **Carpetas:** en **Ajustes de la carpeta** se cambian el nombre, el icono y el color, o se la hace
+  dinámica, para que reúna sola los mods de ciertas categorías o etiquetas (cualquiera o todas). A una
+  carpeta dinámica no se le puede arrastrar nada, pero el menú de mover sigue funcionando.
+- **Colores:** carpetas y etiquetas comparten un selector con armonías (monocromática, análoga,
+  tríada, tétrada y libre), valores en HEX, RGB, HSL, HSV y CMYK, colores guardados y recientes.
 - **Etiquetas:** cree las suyas, con color y grupo opcional. La etiqueta acompaña al mod en todas las
   instancias y sirve para filtrar y agrupar. Seleccione varios elementos para marcarlos o moverlos
   juntos.
@@ -172,4 +192,4 @@ Los archivos de distribución quedan en `build/dist`.
 
 ## Licencia
 
-[MIT](LICENSE)
+[MIT](LICENSE). Componentes de terceros: [THIRD-PARTY.md](THIRD-PARTY.md).

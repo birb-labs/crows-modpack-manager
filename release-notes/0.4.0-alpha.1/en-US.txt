@@ -1,0 +1,4 @@
+Filter and sort mod searches by loader, version, category and environment
+Folders with icon, color and automatic grouping, and a new color picker
+New profile: Markdown and HTML bio, emoji, pronouns, gender, state and phone
+Jade, JEI and other mods are no longer marked as libraries

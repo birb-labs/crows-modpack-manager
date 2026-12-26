@@ -45,8 +45,18 @@ The password needs 8 to 128 characters and is transformed on your computer befor
 | Editor | use their own account; in later phases, edit the modpacks they are granted |
 | Member | use their own account and modpacks |
 
-**Profile** shows your page as others see it, and the pencil opens it for editing. There you choose
-who sees each piece of information (everyone, friends or only you), change your username, e-mail and
+**Profile** shows your page as others see it, with picture, name and location on top and the About,
+Identity and Contact cards. Click the picture to change it; the pencil opens the page for editing.
+
+- **Bio:** takes Markdown, HTML with inline style, emoji and pictures from https addresses, up to
+  4000 characters, with a preview next to it. Scripts and other active content are removed. Pictures
+  are downloaded from their address by whoever opens the profile.
+- **Pronouns and gender:** there are suggestions, shown in the viewer's language, and you can write
+  your own. Gender includes xenogenders.
+- **Location and phone:** country with its flag, a list of states and a phone number with the
+  country's code and mask.
+
+While editing you also choose who sees each piece of information (everyone, friends or only you), change your username, e-mail and
 password, turn on two-step verification, register passkeys, end sessions and delete the account. To
 other people your username and role are always visible; only
 administrators see the e-mail.
@@ -73,8 +83,13 @@ do here shows up there, and the other way around. The program's own instance is 
 - **Details and warnings:** clicking an item shows the dependencies that are there and missing, what
   depends on it and the declared incompatibilities. A warning icon marks a missing dependency or a
   library no mod uses.
-- **Search:** searches Modrinth and CurseForge at once, already filtered by Minecraft version and
-  loader. A mod that is on both shows up once, and its page lets you switch sites. Before downloading,
+- **Search:** searches Modrinth and CurseForge at once. The filters start with the instance's
+  Minecraft version and loader and can be changed: up to 4 versions, several loaders, categories and
+  environment (client, server or both). With several versions or loaders one is enough; with several
+  categories a mod needs all of them. CurseForge does not say where a mod runs, so with that filter
+  only the mods Modrinth confirms are left. The list can be sorted by relevance, downloads on Modrinth,
+  on CurseForge or added up, followers, last update or creation. A mod that is on both sites shows up
+  once, and its page lets you switch sites. Before downloading,
   the program lists everything it will install, required dependencies included.
 - **Updates:** **Check for updates**, then **Update**. Locked mods are left out, both here and in
   Prism.
@@ -95,6 +110,11 @@ do here shows up there, and the other way around. The program's own instance is 
 - **Organization:** **Group by** splits the list by folder, creator, site category, tag or name (a mod
   and its addons). Folders take subfolders and drag and drop, and belong to one instance; they only
   organize the list, no file moves. A whole group can be turned on or off at once.
+- **Folders:** **Folder settings** changes the name, icon and color, or makes the folder dynamic, so
+  that it gathers on its own the mods of certain categories or tags (any or all of them). Nothing can
+  be dragged into a dynamic folder, but the move menu still works.
+- **Colors:** folders and tags share a picker with harmonies (monochromatic, adjacent, triad, tetrad
+  and free), values in HEX, RGB, HSL, HSV and CMYK, saved and recent colors.
 - **Tags:** make your own, with a color and an optional group. A tag follows the mod into every
   instance and can be used to filter and group. Select several items to tag or move them together.
 - **Collections:** lists of mods, resource packs and shaders that you build from what is installed or
@@ -168,4 +188,4 @@ Distribution files are written to `build/dist`.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Third-party components: [THIRD-PARTY.md](THIRD-PARTY.md).

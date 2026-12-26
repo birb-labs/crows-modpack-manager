@@ -1,0 +1,4 @@
+Filtre e ordene a busca de mods por loader, versão, categoria e ambiente
+Pastas com ícone, cor e agrupamento automático, e um novo seletor de cores
+Perfil novo: bio em Markdown e HTML, emojis, pronomes, gênero, estado e telefone
+Jade, JEI e outros mods deixaram de ser marcados como biblioteca
