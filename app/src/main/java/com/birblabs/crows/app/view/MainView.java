@@ -19,7 +19,7 @@ public final class MainView extends BorderPane {
     private static final List<String> PRISM =
             List.of("#df6277", "#fb9168", "#f3db6c", "#99cd61", "#7ab392", "#4b7cbc", "#6f488c");
 
-    public MainView(ViewState state, ViewActions actions, AccountActions account) {
+    public MainView(ViewState state, ViewActions actions, AccountActions account, ModpacksView modpacks) {
         var entry = state.account().session() instanceof Session.SignedOut || state.account().waitingBrowser();
         var footer = new HBox(Ui.label(state.messages().get("footer.blocked"), "muted"), Ui.spacer(),
                 Ui.label("Birb Labs", "muted"));
@@ -30,6 +30,16 @@ public final class MainView extends BorderPane {
             return;
         }
         setTop(new VBox(header(state, actions, account), strip()));
+        if (state.tab() == Tab.MODPACKS) {
+            var body = new VBox(modpacks);
+            VBox.setVgrow(modpacks, Priority.ALWAYS);
+            if (state.account().messageKey() != null) {
+                body.getChildren().addFirst(Ui.notice(Ui.message(state), "error"));
+            }
+            setCenter(body);
+            setBottom(footer);
+            return;
+        }
         var content = new VBox(16);
         content.setMaxHeight(Region.USE_PREF_SIZE);
         if (state.account().messageKey() != null) {
@@ -62,7 +72,7 @@ public final class MainView extends BorderPane {
         content.setMaxWidth(720);
         return switch (state.tab()) {
             case HOME -> card(new HomePage(state, actions));
-            case MODPACKS -> card(new VBox());
+            case MODPACKS -> throw new IllegalStateException("The tab is placed without a page");
             case SETTINGS -> card(new SettingsPage(state, actions, account));
             case PROFILE -> {
                 content.setMaxWidth(1100);

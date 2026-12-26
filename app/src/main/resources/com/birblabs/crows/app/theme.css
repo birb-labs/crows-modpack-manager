@@ -71,3 +71,22 @@
 .combo-box-popup .list-cell:hover, .combo-box-popup .list-cell:selected { -fx-background-color: -c-teal; -fx-text-fill: -c-ink; }
 .text-area .content { -fx-background-color: -c-bg; }
 .text-area { -fx-padding: 0; }
+
+.modpacks { -fx-padding: 20; -fx-spacing: 14; }
+.bar { -fx-spacing: 10; -fx-alignment: center-left; }
+.cards { -fx-background-color: -c-bg; }
+.button.instance-card { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 14 16; -fx-alignment: center-left; -fx-text-fill: -c-text; }
+.button.instance-card:hover, .button.instance-card:focused { -fx-border-color: -c-amber; }
+.button.compact { -fx-padding: 4 9; -fx-font-size: 13px; }
+.label.source { -fx-border-color: -c-line; -fx-border-radius: 2; -fx-padding: 0 6; -fx-font-size: 12px; -fx-text-fill: -c-muted; }
+.label.source.modrinth { -fx-border-color: -c-green; -fx-text-fill: -c-green; }
+.label.source.curseforge { -fx-border-color: #fb9168; -fx-text-fill: #fb9168; }
+.list-view { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 1; }
+.list-view .list-cell { -fx-background-color: -c-panel; -fx-padding: 8 14; -fx-border-color: -c-line transparent transparent transparent; -fx-text-fill: -c-text; }
+.list-view .list-cell:empty { -fx-border-color: transparent; }
+.scroll-bar { -fx-background-color: transparent; }
+.scroll-bar .thumb { -fx-background-color: -c-line; -fx-background-radius: 4; }
+.scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-background-color: transparent; -fx-padding: 0; }
+.scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-shape: ""; -fx-padding: 0; }
+.scroll-bar:vertical { -fx-pref-width: 10; }
+.scroll-bar:horizontal { -fx-pref-height: 10; }

@@ -1,0 +1,307 @@
+package com.birblabs.crows.app.view;
+
+import com.birblabs.crows.core.Language;
+import com.birblabs.crows.core.Messages;
+import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.Instance;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Consumer;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+/**
+ * The Modpacks tab. It is built once and updated in place, so lists keep their position and fields their
+ * text while replies arrive.
+ */
+public final class ModpacksView extends VBox {
+    private enum Side { INSTALLED, SEARCH }
+
+    private final ModpackActions actions;
+    private final Consumer<URI> openLink;
+    private final Map<Path, Image> icons = new HashMap<>();
+
+    private final VBox notices = new VBox(8);
+
+    private final TextField instanceFilter = new TextField();
+    private final Button newInstance = new Button();
+    private final FlowPane cards = new FlowPane(14, 14);
+    private final VBox home;
+
+    private final Button back = new Button();
+    private final Label name = Ui.label("", "heading");
+    private final Label tag = Ui.label("", "tag");
+    private final Label loading = Ui.label("", "muted");
+    private final Button undo = new Button();
+    private final Button updates = new Button();
+    private final HBox choices = new HBox(10);
+    private final TextField filter = new TextField();
+    private final VBox warning = new VBox();
+    private final VBox content = new VBox();
+    private final InstalledPane installed;
+    private final VBox instance;
+
+    private Messages messages;
+    private Language language;
+    private ModpacksState state;
+    private Path shown;
+
+    public ModpacksView(ModpackActions actions, Consumer<URI> openLink) {
+        this.actions = actions;
+        this.openLink = openLink;
+        this.installed = new InstalledPane(actions);
+        getStyleClass().add("modpacks");
+
+        instanceFilter.setId("instance-filter");
+        HBox.setHgrow(instanceFilter, Priority.ALWAYS);
+        instanceFilter.textProperty().addListener((observable, before, value) -> cards());
+        newInstance.setId("new-instance");
+        newInstance.getStyleClass().add("primary");
+        newInstance.setMinWidth(Region.USE_PREF_SIZE);
+        newInstance.setOnAction(event -> actions.newInstance());
+        cards.getStyleClass().add("cards");
+        var scroll = new ScrollPane(cards);
+        scroll.setFitToWidth(true);
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+        home = new VBox(14, bar(instanceFilter, newInstance), scroll);
+
+        back.setId("modpacks-back");
+        back.getStyleClass().add("ghost");
+        back.setMinWidth(Region.USE_PREF_SIZE);
+        back.setOnAction(event -> actions.close());
+        name.setWrapText(false);
+        name.setMinWidth(0);
+        tag.setMinWidth(Region.USE_PREF_SIZE);
+        tag.setWrapText(false);
+        loading.setWrapText(false);
+        undo.setId("modpacks-undo");
+        undo.getStyleClass().add("ghost");
+        undo.setMaxWidth(320);
+        undo.setOnAction(event -> actions.undo());
+        updates.setId("modpacks-updates");
+        updates.setMinWidth(Region.USE_PREF_SIZE);
+        updates.setOnAction(event -> {
+            if (state.open().updates().isEmpty()) {
+                actions.checkUpdates();
+            } else {
+                actions.updateAll();
+            }
+        });
+        filter.setId("content-filter");
+        HBox.setHgrow(filter, Priority.ALWAYS);
+        filter.textProperty().addListener((observable, before, value) -> {
+            actions.filter(value);
+            installed.filter(value);
+        });
+        VBox.setVgrow(content, Priority.ALWAYS);
+        VBox.setVgrow(installed, Priority.ALWAYS);
+        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, undo, updates), bar(choices, filter),
+                warning, content);
+
+        VBox.setVgrow(home, Priority.ALWAYS);
+        VBox.setVgrow(instance, Priority.ALWAYS);
+    }
+
+    public void update(ViewState view, ModpacksState modpacks) {
+        var relabel = language != view.settings().language();
+        language = view.settings().language();
+        messages = view.messages();
+        var before = state;
+        state = modpacks;
+        notice();
+        var open = modpacks.open();
+        if (open == null) {
+            shown = null;
+            instanceFilter.setPromptText(messages.get("modpacks.search_instance"));
+            newInstance.setText(upper("modpacks.new"));
+            newInstance.setDisable(modpacks.busy());
+            if (before == null || relabel || !before.instances().equals(modpacks.instances())
+                    || before.open() != null || before.busy() != modpacks.busy()) {
+                cards();
+            }
+            show(home);
+            return;
+        }
+        var root = open.instance().root();
+        if (!root.equals(shown)) {
+            shown = root;
+            filter.clear();
+        }
+        header(open, modpacks.busy());
+        choices(open, relabel);
+        warning(open);
+        installed.update(messages, open.installed(), open.updates(), modpacks.busy());
+        filter.setPromptText(messages.get("modpacks.filter", open.installed().size()));
+        body(open);
+        show(instance);
+    }
+
+    private void header(ModpacksState.Open open, boolean busy) {
+        back.setText(upper("modpacks.back"));
+        name.setText(open.instance().name());
+        tag.setText(version(open.instance()));
+        loading.setText(busy ? messages.get("modpacks.loading") : "");
+        visible(undo, open.undoable() != null);
+        if (open.undoable() != null) {
+            undo.setText(upper("modpacks.undo", open.undoable()));
+            undo.setDisable(busy);
+        }
+        var pending = open.updates().size();
+        updates.setText(pending == 0 ? upper("modpacks.check_updates") : upper("modpacks.update_all", pending));
+        updates.getStyleClass().setAll("button", pending == 0 ? "ghost" : "primary");
+        updates.setDisable(busy);
+    }
+
+    private void choices(ModpacksState.Open open, boolean relabel) {
+        var key = open.searching() + "/" + open.kind();
+        if (!relabel && key.equals(choices.getUserData())) {
+            return;
+        }
+        choices.setUserData(key);
+        choices.setMinWidth(Region.USE_PREF_SIZE);
+        choices.getChildren().setAll(
+                new SegmentedControl<>("side", List.of(Side.values()),
+                        open.searching() ? Side.SEARCH : Side.INSTALLED,
+                        side -> messages.get("modpacks." + side.name().toLowerCase(Locale.ROOT)),
+                        side -> actions.searching(side == Side.SEARCH)),
+                new SegmentedControl<>("kind", List.of(ContentKind.values()), open.kind(),
+                        kind -> messages.get("modpacks.kind." + kind.name()), actions::kind));
+    }
+
+    private void warning(ModpacksState.Open open) {
+        if (open.warnings().isEmpty()) {
+            warning.getChildren().clear();
+            visible(warning, false);
+            return;
+        }
+        var text = Ui.label(messages.get("modpacks.needed", String.join(", ", open.warnings())));
+        var box = new VBox(text, Ui.button("warning-cancel", upper("modpacks.cancel"), "ghost", false,
+                actions::cancel));
+        box.getStyleClass().addAll("notice", "error");
+        warning.getChildren().setAll(box);
+        visible(warning, true);
+    }
+
+    private void body(ModpacksState.Open open) {
+        set(content, List.of(installed));
+    }
+
+    private void cards() {
+        if (state == null || messages == null) {
+            return;
+        }
+        var wanted = instanceFilter.getText().strip().toLowerCase(Locale.ROOT);
+        var nodes = new ArrayList<Node>();
+        for (var summary : state.instances()) {
+            var found = summary.instance();
+            if (!found.name().toLowerCase(Locale.ROOT).contains(wanted)) {
+                continue;
+            }
+            var title = new Label(found.name());
+            var details = Ui.label(version(found) + ", " + messages.get("modpacks.mod_count", summary.mods()),
+                    "muted", "small");
+            var text = new VBox(title, details);
+            text.setMinWidth(0);
+            var row = new HBox(12, summary.icon().map(this::icon).map(ModpacksView::picture)
+                    .orElseGet(() -> Ui.avatar(found.name().isBlank() ? "?" : found.name(), null, 40)), text);
+            row.setAlignment(Pos.CENTER_LEFT);
+            var card = new Button();
+            card.setId("instance-" + found.root().getFileName());
+            card.setAccessibleText(found.name());
+            card.getStyleClass().add("instance-card");
+            card.setGraphic(row);
+            card.setPrefWidth(300);
+            card.setMaxWidth(300);
+            card.setDisable(state.busy());
+            card.setOnAction(event -> actions.open(found));
+            nodes.add(card);
+        }
+        if (nodes.isEmpty()) {
+            nodes.add(Ui.label(messages.get(state.busy() ? "modpacks.loading" : "modpacks.no_instances"), "muted"));
+        }
+        cards.getChildren().setAll(nodes);
+    }
+
+    private Image icon(Path file) {
+        return icons.computeIfAbsent(file, path -> {
+            try {
+                return Icons.decode(Files.readAllBytes(path));
+            } catch (IOException e) {
+                return null;
+            }
+        });
+    }
+
+    private static Node picture(Image image) {
+        var view = new ImageView(image);
+        view.setFitWidth(40);
+        view.setFitHeight(40);
+        view.setPreserveRatio(true);
+        return view;
+    }
+
+    private static String version(Instance instance) {
+        var loader = instance.loader().map(chosen -> " " + switch (chosen) {
+            case FABRIC -> "Fabric";
+            case FORGE -> "Forge";
+            case NEOFORGE -> "NeoForge";
+            case QUILT -> "Quilt";
+        }).orElse("");
+        return instance.minecraft() + loader;
+    }
+
+    private void notice() {
+        var key = state.messageKey();
+        if (key == null) {
+            notices.getChildren().clear();
+            return;
+        }
+        var text = messages.get(messages.has(key) ? key : "error.server_error");
+        notices.getChildren().setAll(key.startsWith("error.") ? Ui.notice(text, "error") : Ui.notice(text));
+    }
+
+    private void show(Node section) {
+        visible(notices, !notices.getChildren().isEmpty());
+        set(this, List.of(notices, section));
+    }
+
+    // Replacing a node with itself would still take the focus away from it.
+    private static void set(VBox box, List<Node> nodes) {
+        if (!box.getChildren().equals(nodes)) {
+            box.getChildren().setAll(nodes);
+        }
+    }
+
+    private static void visible(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
+    }
+
+    private static HBox bar(Node... nodes) {
+        var bar = new HBox(nodes);
+        bar.getStyleClass().add("bar");
+        return bar;
+    }
+
+    private String upper(String key, Object... args) {
+        return messages.get(key, args).toUpperCase(language.locale());
+    }
+}

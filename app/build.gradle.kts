@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":account"))
     implementation(project(":modpack"))
     implementation("io.nayuki:qrcodegen:1.8.0")
+    implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
     testImplementation(testFixtures(project(":account")))
     testImplementation("com.google.code.gson:gson:2.15.0")
 }

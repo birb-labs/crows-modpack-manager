@@ -239,6 +239,19 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void saysWhenEverythingIsUpToDate() {
+        openAlpha();
+        server.json("/version_files", 200, "{}");
+        server.json("/version_files/update", 200, "{}");
+        server.json("/projects", 200, "[]");
+
+        controller.checkUpdates();
+        drain();
+
+        assertEquals("modpacks.up_to_date", controller.state().messageKey());
+    }
+
+    @Test
     void namesModsThatCameWithoutARecord() throws IOException {
         Files.writeString(mods("alpha").resolve("zz.jar"), "zz");
         var hash = ModrinthClient.sha512(mods("alpha").resolve("zz.jar"));

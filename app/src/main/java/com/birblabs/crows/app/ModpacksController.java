@@ -188,8 +188,8 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void filter(String text) {
+        // The list on screen filters itself; drawing again would disturb typing.
         filter = text;
-        onChange.run();
     }
 
     @Override
@@ -283,6 +283,9 @@ public final class ModpacksController implements ModpackActions {
         run(() -> planner.updates(target, content, present), found -> {
             updates.clear();
             found.forEach(item -> item.current().ifPresent(current -> updates.put(current.file(), item)));
+            if (found.isEmpty()) {
+                messageKey = "modpacks.up_to_date";
+            }
         });
     }
 

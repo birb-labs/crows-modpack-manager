@@ -6,6 +6,7 @@ import com.birblabs.crows.account.ApiClient;
 import com.birblabs.crows.account.Browser;
 import com.birblabs.crows.account.Session;
 import com.birblabs.crows.app.view.MainView;
+import com.birblabs.crows.app.view.ModpacksView;
 import com.birblabs.crows.app.view.Nodes;
 import com.birblabs.crows.app.view.Tab;
 import com.birblabs.crows.app.view.ViewActions;
@@ -75,6 +76,8 @@ public final class CrowsApp extends Application implements ViewActions {
 
     private AccountController account;
     private ModpacksController modpacks;
+    private ModpacksView modpacksView;
+    private ViewState viewState;
     private DataDirs dirs;
     private Settings settings;
     private Version running;
@@ -104,10 +107,11 @@ public final class CrowsApp extends Application implements ViewActions {
         Fonts.load();
 
         scene = new Scene(new Region(), 1000, 680);
+        modpacks = modpacks();
+        modpacksView = new ModpacksView(modpacks, CrowsApp::browse);
         account = new AccountController(new AccountService(new AccountStore(dirs.root()), ApiClient::new), accounts,
                 Platform::runLater, CrowsApp::browse, drafts, this::render);
         account.start();
-        modpacks = modpacks();
         stage.setTitle("Crow's Modpack Manager");
         stage.getIcons().add(new Image(resource("icon.png")));
         stage.setMinWidth(900);
@@ -228,7 +232,7 @@ public final class CrowsApp extends Application implements ViewActions {
         var client = new ModrinthClient(ModrinthClient.DEFAULT, agent);
         return new ModpacksController(instances, new Planner(client),
                 new Changes(dirs.root().resolve("undo"), client, RunningInstances::running), client,
-                new MetaClient(MetaClient.DEFAULT, agent), modpacksWorker, Platform::runLater, this::render);
+                new MetaClient(MetaClient.DEFAULT, agent), modpacksWorker, Platform::runLater, this::renderModpacks);
     }
 
     private static void browse(URI url) {
@@ -262,7 +266,16 @@ public final class CrowsApp extends Application implements ViewActions {
                 lastChecked, signed, drafts);
         var theme = settings.theme() == Theme.SYSTEM ? systemTheme : settings.theme();
         scene.getStylesheets().setAll(resource("theme.css"), resource(theme == Theme.LIGHT ? "light.css" : "dark.css"));
-        show(new MainView(state, this, account));
+        viewState = state;
+        renderModpacks();
+        show(new MainView(state, this, account, modpacksView));
+    }
+
+    // Only the tab is redrawn, so typing and scrolling are not disturbed.
+    private void renderModpacks() {
+        if (viewState != null && tab == Tab.MODPACKS) {
+            modpacksView.update(viewState, modpacks.state());
+        }
     }
 
     private void show(Parent root) {
