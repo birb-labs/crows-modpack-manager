@@ -112,4 +112,17 @@ class ShelfTest {
             throw new java.io.UncheckedIOException(e);
         }
     }
+
+    @Test
+    void aFolderGivenByFileNameMovesToTheProject() {
+        var shelf = Shelf.EMPTY.create("", "Perf");
+        var folder = id(shelf, "Perf");
+        shelf = shelf.assign(List.of("file:a.jar"), folder);
+
+        var moved = shelf.learn(List.of(new ItemKeys.Known(List.of("modrinth:a"), "file:a.jar", true)));
+        var copied = shelf.learn(List.of(new ItemKeys.Known(List.of("modrinth:a"), "file:a.jar", false)));
+
+        assertEquals(Map.of("modrinth:a", folder), moved.members());
+        assertEquals(Set.of("file:a.jar", "modrinth:a"), copied.members().keySet());
+    }
 }

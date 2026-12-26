@@ -139,6 +139,7 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         menu.setGraphic(Icon.COLLECT.node(18));
         menu.setAccessibleText(messages.get("collections.add"));
         menu.setTooltip(Ui.tip(messages.get("collections.add")));
+        table.hold(menu);
         menu.getItems().setAll(CollectionMenu.entries(library, messages,
                 id -> actions.collectProject(id, messages.get("collections.new_name"), project.ref(),
                         project.title())));

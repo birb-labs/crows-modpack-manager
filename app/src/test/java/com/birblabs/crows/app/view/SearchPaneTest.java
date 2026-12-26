@@ -1,5 +1,7 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -126,6 +128,29 @@ class SearchPaneTest {
             pane.update(Views.MESSAGES, Locale.US, searching("b"), Column.defaults(), false);
 
             assertEquals(1, table.getItems().size());
+        });
+    }
+
+    @Test
+    void an_open_row_menu_is_not_replaced_under_the_pointer() {
+        FxToolkit.run(() -> {
+            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
+            pane.update(Views.MESSAGES, Locale.US, searching("a"), Column.defaults(), false);
+            new Scene(new VBox(pane), 900, 600);
+            var root = pane.getScene().getRoot();
+            root.applyCss();
+            root.layout();
+            var menu = FxToolkit.find(pane, MenuButton.class, "collect-a");
+            menu.show();
+
+            pane.imagesArrived();
+            pane.update(Views.MESSAGES, Locale.US, searching("a"), Column.defaults(), false);
+            root.layout();
+
+            assertSame(menu, FxToolkit.find(pane, MenuButton.class, "collect-a"));
+            menu.hide();
+            root.layout();
+            assertNotSame(menu, FxToolkit.find(pane, MenuButton.class, "collect-a"));
         });
     }
 }

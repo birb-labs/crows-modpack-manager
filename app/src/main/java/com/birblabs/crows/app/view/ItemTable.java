@@ -6,6 +6,7 @@ import com.birblabs.crows.modpack.Tag;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -101,6 +102,8 @@ final class ItemTable extends VBox {
     private List<String> reported = List.of();
     private ContextMenu menu;
     private boolean arranging;
+    private MenuButton held;
+    private boolean stale;
     private Object filterShape;
     private Object columnShape;
     private Object scope;
@@ -201,7 +204,15 @@ final class ItemTable extends VBox {
         });
         fit();
         this.rows = List.copyOf(rows);
-        arrange();
+        // A tag no row has any more would leave an empty list and no menu entry to undo it.
+        var tag = filter.tag();
+        if (tag != null && !rows.isEmpty() && rows.stream()
+                .noneMatch(row -> row.tags().stream().anyMatch(found -> found.name().equals(tag)))) {
+            filterShape = null;
+            apply(filter.withTag(null));
+        } else {
+            arrange();
+        }
         menus();
         refresh();
     }
@@ -210,8 +221,32 @@ final class ItemTable extends VBox {
         apply(filter.withText(text));
     }
 
+    /** While this menu of a row is open the rows stay as they are, or it would close by itself. */
+    void hold(MenuButton menu) {
+        menu.showingProperty().addListener((observable, before, showing) -> {
+            if (showing) {
+                held = menu;
+            } else if (held == menu) {
+                held = null;
+                if (stale) {
+                    stale = false;
+                    arrange();
+                    refresh();
+                }
+            }
+        });
+    }
+
+    private boolean held() {
+        return held != null && held.isShowing() && held.getScene() != null;
+    }
+
     private void arrange() {
         if (arranging) {
+            return;
+        }
+        if (held()) {
+            stale = true;
             return;
         }
         arranging = true;
@@ -222,12 +257,18 @@ final class ItemTable extends VBox {
             order().ifPresent(matching::sort);
             var lines = Line.arrange(matching, groups, closed, !filter.equals(ItemFilter.NONE));
             if (!lines.equals(table.getItems())) {
-                var chosen = Set.copyOf(selected());
+                var before = marks(table.getItems());
+                var chosen = table.getSelectionModel().getSelectedIndices().stream().map(before::get).toList();
                 table.getSelectionModel().clearSelection();
                 table.getItems().setAll(lines);
-                for (var i = 0; i < lines.size(); i++) {
-                    if (lines.get(i) instanceof Line.Item item && chosen.contains(item.row().key())) {
-                        table.getSelectionModel().select(i);
+                var after = marks(lines);
+                for (var mark : chosen) {
+                    var at = after.indexOf(mark);
+                    if (at < 0 && mark.copy() > 0) {
+                        at = after.indexOf(new Mark(mark.key(), 0));
+                    }
+                    if (at >= 0) {
+                        table.getSelectionModel().select(at);
                     }
                 }
             }
@@ -235,6 +276,19 @@ final class ItemTable extends VBox {
             arranging = false;
         }
         report();
+    }
+
+    /** Which line was chosen: a heading, or one of the places a row is listed at. */
+    private record Mark(String key, int copy) {}
+
+    private static List<Mark> marks(List<Line> lines) {
+        var seen = new HashMap<String, Integer>();
+        return lines.stream()
+                .map(line -> switch (line) {
+                    case Line.Header header -> new Mark(header.group().key(), -1);
+                    case Line.Item item -> new Mark(item.row().key(), seen.merge(item.row().key(), 1, Integer::sum) - 1);
+                })
+                .toList();
     }
 
     private Optional<Comparator<ItemRow>> order() {
@@ -298,6 +352,10 @@ final class ItemTable extends VBox {
     }
 
     void refresh() {
+        if (held()) {
+            stale = true;
+            return;
+        }
         holdFocus();
         table.refresh();
     }

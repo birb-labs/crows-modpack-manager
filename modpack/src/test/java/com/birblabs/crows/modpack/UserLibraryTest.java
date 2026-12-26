@@ -1,5 +1,7 @@
 package com.birblabs.crows.modpack;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
+import java.util.Optional;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -87,11 +89,50 @@ class UserLibraryTest {
     void nullFieldsReadAsEmpty() {
         var library = new UserLibrary(Arrays.asList((Tag) null), null,
                 Arrays.asList(new ModCollection("c", "Base", null,
-                        Arrays.asList(new ModCollection.Entry(null, MODRINTH, "a", "A")))));
+                        Arrays.asList(new ModCollection.Entry(null, MODRINTH, "a", "A")))), null);
 
         assertEquals(List.of(), library.tags());
         assertEquals(Map.of(), library.tagged());
+        assertEquals(Map.of(), library.links());
         assertEquals("", library.collections().getFirst().description());
         assertEquals(List.of(), library.collections().getFirst().entries());
+    }
+
+    private static UserLibrary taggedByName() {
+        var library = UserLibrary.empty().saveTag(new Tag("", "Perf", 0, ""));
+        return library.tag(List.of("file:a.jar"), library.tags().getFirst().id(), true);
+    }
+
+    @Test
+    void marksMadeByFileNameMoveToTheProject() {
+        var known = List.of(new ItemKeys.Known(List.of("modrinth:a", "curseforge:5"), "file:a.jar", true));
+
+        var learnt = taggedByName().learn(known);
+
+        assertEquals(Set.of("modrinth:a", "curseforge:5"), learnt.tagged().keySet());
+        assertEquals(Optional.of(new ProjectRef(ModRecord.Source.CURSEFORGE, "5")),
+                learnt.twinOf(new ProjectRef(ModRecord.Source.MODRINTH, "a")));
+        assertSame(learnt, learnt.learn(known));
+    }
+
+    @Test
+    void aFileWithoutARecordStaysTiedToItsProject() {
+        var learnt = taggedByName().learn(List.of(new ItemKeys.Known(List.of("modrinth:a"), "file:a.jar", false)));
+        var tag = learnt.tags().getFirst().id();
+
+        assertEquals(Set.of("modrinth:a", "file:a.jar"), learnt.tagged().keySet());
+        var untagged = learnt.tag(learnt.linked(List.of("modrinth:a")), tag, false);
+        assertEquals(List.of(), untagged.tagsOf(List.of("file:a.jar", "modrinth:a")));
+    }
+
+    @Test
+    void editingATagChangesOnlyWhatIsGivenAndNeverBringsOneBack() {
+        var library = UserLibrary.empty().saveTag(new Tag("", "Perf", 3, "Kind"));
+        var id = library.tags().getFirst().id();
+
+        assertEquals(new Tag(id, "Speed", 3, "Kind"), library.editTag(id, "Speed", null, null).tags().getFirst());
+        assertEquals(new Tag(id, "Perf", 5, "Kind"), library.editTag(id, null, 5, null).tags().getFirst());
+        var deleted = library.deleteTag(id);
+        assertEquals(deleted, deleted.editTag(id, "Speed", null, null));
     }
 }

@@ -7,6 +7,7 @@ import com.birblabs.crows.modpack.ModCollection;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ final class CollectionsPane extends VBox {
     private final HBox header = new HBox(10);
     private final HBox kinds = new HBox();
     private final ScrollPane scroll = new ScrollPane();
+    private final MenuButton install = new MenuButton();
     private Messages messages;
     private UserLibrary library = UserLibrary.empty();
     private List<ModpacksState.Summary> instances = List.of();
@@ -47,7 +49,11 @@ final class CollectionsPane extends VBox {
     private String open = "";
     private ContentKind kind = ContentKind.MOD;
     private String described = "";
-    private Object shape;
+    private Object cardsShape;
+    private Object headerShape;
+    private Object kindsShape;
+    private Object installShape;
+    private Object rowsShape;
 
     CollectionsPane(OrganizeActions actions, Function<String, Image> images) {
         super(14);
@@ -61,6 +67,9 @@ final class CollectionsPane extends VBox {
             }
         });
         header.setAlignment(Pos.CENTER_LEFT);
+        install.setId("collection-install");
+        install.getStyleClass().add("tool");
+        install.setMinWidth(Region.USE_PREF_SIZE);
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll, Priority.ALWAYS);
         VBox.setVgrow(this, Priority.ALWAYS);
@@ -77,7 +86,7 @@ final class CollectionsPane extends VBox {
     }
 
     void imagesArrived() {
-        shape = null;
+        rowsShape = null;
         if (messages != null) {
             draw();
         }
@@ -87,25 +96,30 @@ final class CollectionsPane extends VBox {
         return library.collections().stream().filter(found -> found.id().equals(open)).findFirst();
     }
 
-    // Built again only when what it shows changes, or an open menu and a name being typed would be lost.
+    // Each part is built again only when what it shows changes, or an open menu, an armed delete and a
+    // name being typed would be lost.
     private void draw() {
         var collection = opened();
-        if (collection.isEmpty()) {
+        if (collection.isEmpty() && !open.isEmpty()) {
             open = "";
+            forget();
         }
-        var icons = collection.map(found -> found.entries().stream().map(entry -> about.get(entry.ref())).toList());
-        var now = List.of(messages, open, kind, library.collections(), instances, icons, busy);
-        if (now.equals(shape)) {
-            return;
-        }
-        shape = now;
         collection.ifPresentOrElse(this::inside, this::all);
+    }
+
+    private void forget() {
+        cardsShape = null;
+        headerShape = null;
+        kindsShape = null;
+        installShape = null;
+        rowsShape = null;
     }
 
     private void show(String id) {
         open = id;
         kind = ContentKind.MOD;
         naming.close();
+        forget();
         if (!id.isEmpty()) {
             described = opened().map(ModCollection::description).orElse("");
             description.setText(described);
@@ -119,6 +133,11 @@ final class CollectionsPane extends VBox {
     }
 
     private void all() {
+        var now = List.of(messages, library.collections());
+        if (now.equals(cardsShape)) {
+            return;
+        }
+        cardsShape = now;
         var cards = new FlowPane(14, 14);
         cards.getStyleClass().add("cards");
         var add = new Button(messages.get("collections.new"), Icon.PLUS.node(18));
@@ -164,6 +183,38 @@ final class CollectionsPane extends VBox {
     }
 
     private void inside(ModCollection collection) {
+        head(collection);
+
+        description.setPromptText(messages.get("collections.description"));
+        description.setAccessibleText(messages.get("collections.description"));
+        if (!description.isFocused()) {
+            described = collection.description();
+            if (!described.equals(description.getText())) {
+                description.setText(described);
+            }
+        }
+
+        var bar = List.of(messages, open);
+        if (!bar.equals(kindsShape)) {
+            kindsShape = bar;
+            kinds.getChildren().setAll(new SegmentedControl<>("collection-kind", List.of(ContentKind.values()), kind,
+                    value -> messages.get("modpacks.kind." + value.name()), value -> {
+                        kind = value;
+                        draw();
+                    }));
+        }
+
+        installMenu(collection);
+        rows(collection);
+        place(naming, header, description, kinds, scroll);
+    }
+
+    private void head(ModCollection collection) {
+        var now = List.of(messages, collection.id(), collection.name());
+        if (now.equals(headerShape)) {
+            return;
+        }
+        headerShape = now;
         var back = Ui.icon("collection-back", Icon.BACK, messages.get("collections.back"), "ghost", false,
                 () -> show(""));
         var title = Ui.label(collection.name(), "heading");
@@ -174,21 +225,41 @@ final class CollectionsPane extends VBox {
                         name -> actions.renameCollection(collection.id(), name)));
         var delete = Ui.confirmedIcon("collection-delete", Icon.TRASH, messages.get("collections.delete"),
                 messages.get("collections.delete_confirm"), false, () -> actions.deleteCollection(collection.id()));
-        header.getChildren().setAll(back, title, Ui.spacer(), install(collection), rename, delete);
+        header.getChildren().setAll(back, title, Ui.spacer(), install, rename, delete);
+    }
 
-        description.setPromptText(messages.get("collections.description"));
-        description.setAccessibleText(messages.get("collections.description"));
-        if (!description.isFocused()) {
-            described = collection.description();
-            description.setText(described);
+    private void installMenu(ModCollection collection) {
+        var id = collection.id();
+        var content = kind;
+        var now = List.of(messages, id, content, instances);
+        if (!now.equals(installShape)) {
+            installShape = now;
+            install.setText(messages.get("collections.install"));
+            var entries = new ArrayList<MenuItem>();
+            for (var summary : instances) {
+                var instance = summary.instance();
+                var vanilla = content == ContentKind.MOD && instance.loader().isEmpty();
+                var entry = new MenuItem(
+                        vanilla ? messages.get("collections.no_loader", instance.name()) : instance.name());
+                entry.setId("collection-install-" + instance.root().getFileName());
+                entry.setMnemonicParsing(false);
+                entry.setDisable(vanilla);
+                entry.setOnAction(event -> actions.installCollection(id, content, instance));
+                entries.add(entry);
+            }
+            install.getItems().setAll(entries);
         }
+        install.setDisable(busy || instances.isEmpty()
+                || collection.entries().stream().noneMatch(entry -> entry.kind() == content));
+    }
 
-        kinds.getChildren().setAll(new SegmentedControl<>("collection-kind", List.of(ContentKind.values()), kind,
-                value -> messages.get("modpacks.kind." + value.name()), value -> {
-                    kind = value;
-                    draw();
-                }));
-
+    private void rows(ModCollection collection) {
+        var known = collection.entries().stream().map(entry -> about.get(entry.ref())).toList();
+        var now = Arrays.asList(messages, open, kind, collection.entries(), known);
+        if (now.equals(rowsShape)) {
+            return;
+        }
+        rowsShape = now;
         var rows = new VBox();
         collection.entries().stream()
                 .filter(entry -> entry.kind() == kind)
@@ -198,29 +269,6 @@ final class CollectionsPane extends VBox {
             rows.getChildren().add(Ui.label(messages.get("collections.empty_kind"), "muted"));
         }
         scroll.setContent(rows);
-        place(naming, header, description, kinds, scroll);
-    }
-
-    private MenuButton install(ModCollection collection) {
-        var menu = new MenuButton(messages.get("collections.install"));
-        menu.setId("collection-install");
-        menu.getStyleClass().add("tool");
-        menu.setMinWidth(Region.USE_PREF_SIZE);
-        var entries = new ArrayList<MenuItem>();
-        for (var summary : instances) {
-            var instance = summary.instance();
-            var vanilla = kind == ContentKind.MOD && instance.loader().isEmpty();
-            var entry = new MenuItem(vanilla ? messages.get("collections.no_loader", instance.name()) : instance.name());
-            entry.setId("collection-install-" + instance.root().getFileName());
-            entry.setMnemonicParsing(false);
-            entry.setDisable(vanilla);
-            entry.setOnAction(event -> actions.installCollection(collection.id(), kind, instance));
-            entries.add(entry);
-        }
-        menu.getItems().setAll(entries);
-        menu.setDisable(busy || entries.isEmpty()
-                || collection.entries().stream().noneMatch(entry -> entry.kind() == kind));
-        return menu;
     }
 
     private String title(ModCollection.Entry entry) {

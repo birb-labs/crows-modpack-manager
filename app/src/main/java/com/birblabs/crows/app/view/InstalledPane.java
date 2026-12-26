@@ -56,6 +56,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     private Consumer<Grouping> onGrouping = chosen -> {};
     private Object scope;
     private Object groupShape;
+    private Object selectionShape;
 
     InstalledPane(ModpackActions actions, Function<String, Image> images) {
         this.actions = actions;
@@ -192,6 +193,12 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             return;
         }
         var items = items(keys);
+        // Built again only when what they offer changes, or an open menu would close by itself.
+        var now = List.of(messages, items, items.stream().map(this::twin).toList(), open.shelf().folders(), library);
+        if (now.equals(selectionShape)) {
+            return;
+        }
+        selectionShape = now;
         var move = new MenuButton(messages.get("folder.move"));
         move.setId("selection-move");
         move.getStyleClass().add("tool");

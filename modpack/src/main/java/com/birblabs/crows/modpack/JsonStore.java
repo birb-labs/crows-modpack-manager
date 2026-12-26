@@ -47,15 +47,29 @@ public final class JsonStore<T> {
             current = empty.get();
         }
         var changed = change.apply(current);
+        Path temporary = null;
         try {
             var folder = Files.createDirectories(file.toAbsolutePath().getParent());
-            var temporary = Files.createTempFile(folder, "write", ".tmp");
+            temporary = Files.createTempFile(folder, "write", ".tmp");
             Files.writeString(temporary, GSON.toJson(changed));
             AtomicFiles.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new ModrinthException("disk_error", e);
+        } finally {
+            discard(temporary);
         }
         return changed;
+    }
+
+    private static void discard(Path temporary) {
+        if (temporary == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(temporary);
+        } catch (IOException e) {
+            // A leftover file costs nothing; the failure that matters is already reported.
+        }
     }
 
     // Null when there is a file and it cannot be understood.

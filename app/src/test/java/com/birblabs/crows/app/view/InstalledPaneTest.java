@@ -1,5 +1,6 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -427,6 +428,47 @@ class InstalledPaneTest {
 
             menu.getItems().getLast().fire();
             assertTrue(last("collect").startsWith("collect  New collection ["), last("collect"));
+        });
+    }
+
+    @Test
+    void the_selection_menus_outlive_a_redraw() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var open = shelved(mods, Shelf.EMPTY, Map.of());
+            var pane = grouped(Grouping.NONE, open);
+            table(pane).getSelectionModel().selectAll();
+            var tags = FxToolkit.find(pane, MenuButton.class, "selection-tags");
+            var collect = FxToolkit.find(pane, MenuButton.class, "selection-collect");
+
+            pane.imagesArrived();
+            pane.update(Views.MESSAGES, open, Column.defaults(), false);
+
+            assertSame(tags, FxToolkit.find(pane, MenuButton.class, "selection-tags"));
+            assertSame(collect, FxToolkit.find(pane, MenuButton.class, "selection-collect"));
+            pane.library(UserLibrary.empty().createCollection("kit", "Kit"));
+            pane.update(Views.MESSAGES, open, Column.defaults(), false);
+            assertEquals("menu-collect-kit", FxToolkit.find(pane, MenuButton.class, "selection-collect")
+                    .getItems().getFirst().getId());
+        });
+    }
+
+    @Test
+    void a_tag_filter_with_nothing_left_to_match_is_dropped() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var open = shelved(mods, Shelf.EMPTY, Map.of());
+            var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+            pane.library(library(mods.getFirst(), "Perf"));
+            pane.update(Views.MESSAGES, open, Column.defaults(), false);
+            new Scene(new VBox(pane, pane.tools()), 1000, 600);
+            ((RadioMenuItem) item(pane, "table-filter", "filter-tag-Perf")).setSelected(true);
+            assertEquals(1, table(pane).getItems().size());
+
+            pane.library(UserLibrary.empty());
+            pane.update(Views.MESSAGES, open, Column.defaults(), false);
+
+            assertEquals(2, table(pane).getItems().size());
         });
     }
 }

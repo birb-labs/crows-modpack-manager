@@ -72,6 +72,7 @@ final class ModPage extends VBox {
     private ModpacksState.Page page;
     private Installed item;
     private final HBox tags = new HBox(6);
+    private Object tagShape;
     private UserLibrary library = UserLibrary.empty();
     private Runnable onFirstTag = () -> {};
     private Runnable onTags = () -> {};
@@ -151,6 +152,11 @@ final class ModPage extends VBox {
         if (item == null) {
             return;
         }
+        var now = List.of(messages, item, Optional.ofNullable(open.twins().get(item.file())), library);
+        if (now.equals(tagShape)) {
+            return;
+        }
+        tagShape = now;
         var tagging = new TagChips.Tagging(library, found -> Optional.ofNullable(open.twins().get(found.file())),
                 actions, onFirstTag, onTags);
         var menu = new MenuButton();

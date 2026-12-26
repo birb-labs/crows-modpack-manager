@@ -1,5 +1,6 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -205,6 +206,42 @@ class CollectionsPaneTest {
                     new InstallPlan(List.of(), List.of(), List.of(), List.of(), List.of(), List.of()), false);
 
             assertTrue(texts(dialog).contains(Views.MESSAGES.get("modpacks.nothing_to_install")));
+        });
+    }
+
+    @Test
+    void theMenuAndAnArmedDeleteOutliveWhatArrivesLater() {
+        FxToolkit.run(() -> {
+            var pane = shown(library());
+            FxToolkit.find(pane, Button.class, "collection-kit").fire();
+            var menu = FxToolkit.find(pane, MenuButton.class, "collection-install");
+            var delete = FxToolkit.find(pane, Button.class, "collection-delete");
+            delete.fire();
+
+            pane.imagesArrived();
+            pane.update(Views.MESSAGES, library().describeCollection("kit", "Text"), List.of(
+                    summary("alpha", "Alpha", Optional.of(Loader.FORGE)),
+                    summary("vanilla", "Vanilla", Optional.empty())), Map.of(), false);
+
+            assertSame(menu, FxToolkit.find(pane, MenuButton.class, "collection-install"));
+            assertSame(delete, FxToolkit.find(pane, Button.class, "collection-delete"));
+            delete.fire();
+            assertEquals("deleteCollection kit", views.calls.getLast());
+        });
+    }
+
+    @Test
+    void reopeningACollectionStartsAtItsMods() {
+        FxToolkit.run(() -> {
+            var pane = shown(library());
+            FxToolkit.find(pane, Button.class, "collection-kit").fire();
+            FxToolkit.find(pane, ToggleButton.class, "collection-kind-SHADER").fire();
+            FxToolkit.find(pane, Button.class, "collection-back").fire();
+
+            FxToolkit.find(pane, Button.class, "collection-kit").fire();
+
+            assertTrue(FxToolkit.find(pane, ToggleButton.class, "collection-kind-MOD").isSelected());
+            assertTrue(texts(pane).contains("Sodium"));
         });
     }
 }

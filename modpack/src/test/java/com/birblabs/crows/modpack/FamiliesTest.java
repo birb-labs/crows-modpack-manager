@@ -31,4 +31,12 @@ class FamiliesTest {
         assertEquals("Farmer's Delight", Families.of(List.of(mod("Farmer's Delight", "vectorwing"),
                 mod("Farmer's Delight Extended"))).get("Farmer's Delight Extended"));
     }
+
+    @Test
+    void familiesWithOneNameAreToldApartByTheirMaker() {
+        assertEquals(Map.of("Tech Reborn", "Tech (ana)", "Tech Guns", "Tech (ana)",
+                        "Tech Armory", "Tech (bob)", "Tech Arsenal", "Tech (bob)"),
+                Families.of(List.of(mod("Tech Reborn", "ana"), mod("Tech Guns", "ana"),
+                        mod("Tech Armory", "bob"), mod("Tech Arsenal", "bob"))));
+    }
 }

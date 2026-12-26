@@ -30,6 +30,9 @@ public interface OrganizeActions {
     /** A tag without an id is new. */
     void saveTag(Tag tag);
 
+    /** Only what is given changes; a null keeps what the tag has. */
+    void editTag(String id, String name, Integer color, String group);
+
     void deleteTag(String id);
 
     void tag(List<Installed> items, String tag, boolean on);

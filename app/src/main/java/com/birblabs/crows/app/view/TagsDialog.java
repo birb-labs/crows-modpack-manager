@@ -4,8 +4,11 @@ import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Tag;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -29,6 +32,7 @@ final class TagsDialog extends VBox {
     // Kept between redraws, so what is being typed for a new tag stays where it is.
     private final HBox header = new HBox(8);
     private final HBox adding = new HBox(8);
+    private final Map<String, Line> lines = new HashMap<>();
     private Messages messages;
     private List<Tag> shown;
 
@@ -60,15 +64,50 @@ final class TagsDialog extends VBox {
         shown = library.tags();
         if (relabel) {
             relabel();
+            lines.clear();
+            rows.getChildren().clear();
         }
-        rows.getChildren().setAll(shown.stream()
+        lines.keySet().retainAll(shown.stream().map(Tag::id).toList());
+        place(shown.stream()
                 .sorted(Comparator.comparing(Tag::group, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(Tag::name, String.CASE_INSENSITIVE_ORDER))
-                .map(this::row)
+                .map(tag -> {
+                    var line = lines.computeIfAbsent(tag.id(), id -> new Line(tag));
+                    line.show(tag);
+                    return (Node) line.row;
+                })
                 .toList());
-        if (shown.isEmpty()) {
+    }
+
+    // Moving a row takes the focus from it, so while one is in use the order stays as it is.
+    private void place(List<Node> wanted) {
+        if (wanted.isEmpty()) {
             rows.getChildren().setAll(Ui.label(messages.get("tags.empty"), "muted"));
+            return;
         }
+        var owner = getScene() == null ? null : getScene().getFocusOwner();
+        if (!within(owner, rows)) {
+            if (!rows.getChildren().equals(wanted)) {
+                rows.getChildren().setAll(wanted);
+            }
+            return;
+        }
+        rows.getChildren().removeIf(node -> !wanted.contains(node));
+        wanted.stream()
+                .filter(node -> !rows.getChildren().contains(node))
+                .forEach(node -> rows.getChildren().add(node));
+        if (owner.getScene() == null) {
+            name.requestFocus();
+        }
+    }
+
+    private static boolean within(Node node, Node container) {
+        for (var at = node; at != null; at = at.getParent()) {
+            if (at == container) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void relabel() {
@@ -84,47 +123,76 @@ final class TagsDialog extends VBox {
     private void add() {
         var wanted = name.getText().strip();
         if (!wanted.isEmpty()) {
+            // A name already taken is refused, so it stays to be corrected.
+            var taken = shown.stream().anyMatch(tag -> tag.name().equalsIgnoreCase(wanted));
             actions.saveTag(new Tag("", wanted, shown.size(), group.getText()));
-            name.clear();
+            if (!taken) {
+                name.clear();
+            }
             name.requestFocus();
         }
     }
 
-    private Node row(Tag tag) {
-        var color = new MenuButton();
-        color.setId("tag-color-" + tag.id());
-        color.getStyleClass().add("tool");
-        color.setGraphic(swatch(tag.color()));
-        color.setAccessibleText(messages.get("tags.color"));
-        color.setTooltip(Ui.tip(messages.get("tags.color")));
-        for (var choice = 0; choice < Tag.COLORS; choice++) {
-            var value = choice;
-            var entry = new MenuItem("", swatch(choice));
-            entry.setId("tag-color-" + tag.id() + "-" + choice);
-            entry.setOnAction(event -> actions.saveTag(new Tag(tag.id(), tag.name(), value, tag.group())));
-            color.getItems().add(entry);
+    /** The controls of one tag. */
+    private final class Line {
+        private final MenuButton color = new MenuButton();
+        private final TextField name;
+        private final TextField family;
+        private final HBox row;
+        private Tag tag;
+
+        Line(Tag first) {
+            tag = first;
+            var id = first.id();
+            color.setId("tag-color-" + id);
+            color.getStyleClass().add("tool");
+            color.setGraphic(swatch(first.color()));
+            color.setAccessibleText(messages.get("tags.color"));
+            color.setTooltip(Ui.tip(messages.get("tags.color")));
+            for (var choice = 0; choice < Tag.COLORS; choice++) {
+                var value = choice;
+                var entry = new MenuItem("", swatch(choice));
+                entry.setId("tag-color-" + id + "-" + choice);
+                entry.setOnAction(event -> actions.editTag(id, null, value, null));
+                color.getItems().add(entry);
+            }
+            name = field("tag-name-" + id, first.name(), messages.get("tags.new"), () -> tag.name(),
+                    value -> actions.editTag(id, value, null, null));
+            HBox.setHgrow(name, Priority.ALWAYS);
+            family = field("tag-group-" + id, first.group(), messages.get("tags.group"), () -> tag.group(),
+                    value -> actions.editTag(id, null, null, value));
+            family.setPrefWidth(130);
+            var delete = Ui.confirmedIcon("tag-delete-" + id, Icon.TRASH, messages.get("tags.delete"),
+                    messages.get("tags.delete"), false, () -> actions.deleteTag(id));
+            row = new HBox(8, color, name, family, delete);
+            row.setAlignment(Pos.CENTER_LEFT);
         }
-        var title = field("tag-name-" + tag.id(), tag.name(), messages.get("tags.new"),
-                value -> actions.saveTag(new Tag(tag.id(), value, tag.color(), tag.group())));
-        HBox.setHgrow(title, Priority.ALWAYS);
-        var family = field("tag-group-" + tag.id(), tag.group(), messages.get("tags.group"),
-                value -> actions.saveTag(new Tag(tag.id(), tag.name(), tag.color(), value)));
-        family.setPrefWidth(130);
-        var delete = Ui.confirmedIcon("tag-delete-" + tag.id(), Icon.TRASH, messages.get("tags.delete"),
-                messages.get("tags.delete"), false, () -> actions.deleteTag(tag.id()));
-        var row = new HBox(8, color, title, family, delete);
-        row.setAlignment(Pos.CENTER_LEFT);
-        return row;
+
+        // A field is written over only when its value changed, so what is half typed stays.
+        void show(Tag now) {
+            var before = tag;
+            tag = now;
+            if (!now.name().equals(before.name())) {
+                name.setText(now.name());
+            }
+            if (!now.group().equals(before.group())) {
+                family.setText(now.group());
+            }
+            if (now.color() != before.color()) {
+                color.setGraphic(swatch(now.color()));
+            }
+        }
     }
 
     // What was typed is kept on Enter and on leaving the field.
-    private static TextField field(String id, String value, String prompt, Consumer<String> save) {
+    private static TextField field(String id, String value, String prompt, Supplier<String> current,
+            Consumer<String> save) {
         var field = new TextField(value);
         field.setId(id);
         field.setPromptText(prompt);
         field.setAccessibleText(prompt);
         Runnable commit = () -> {
-            if (!field.getText().strip().equals(value)) {
+            if (!field.getText().strip().equals(current.get())) {
                 save.accept(field.getText().strip());
             }
         };

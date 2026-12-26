@@ -763,7 +763,8 @@ public final class ModpacksController implements ModpackActions {
             var folder = made.folders().getLast().id();
             for (var item : items) {
                 var twin = Optional.ofNullable(twins.get(item.file()));
-                made = made.assign(ItemKeys.read(item, twin), "").assign(ItemKeys.written(item, twin), folder);
+                made = made.assign(user.linked(ItemKeys.read(item, twin)), "")
+                        .assign(ItemKeys.written(item, twin), folder);
             }
             return made;
         });
@@ -790,7 +791,8 @@ public final class ModpacksController implements ModpackActions {
             for (var item : items) {
                 var twin = Optional.ofNullable(twins.get(item.file()));
                 // Older keys of the same item must not send it back.
-                shelf = shelf.assign(ItemKeys.read(item, twin), "").assign(ItemKeys.written(item, twin), folder);
+                shelf = shelf.assign(user.linked(ItemKeys.read(item, twin)), "")
+                        .assign(ItemKeys.written(item, twin), folder);
             }
             return shelf;
         });
@@ -807,6 +809,11 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
+    public void editTag(String id, String name, Integer color, String group) {
+        remember(current -> current.editTag(id, name, color, group));
+    }
+
+    @Override
     public void deleteTag(String id) {
         remember(current -> current.deleteTag(id));
     }
@@ -816,7 +823,7 @@ public final class ModpacksController implements ModpackActions {
         var keys = items.stream()
                 .flatMap(item -> {
                     var twin = Optional.ofNullable(twins.get(item.file()));
-                    return (on ? ItemKeys.written(item, twin) : ItemKeys.read(item, twin)).stream();
+                    return (on ? ItemKeys.written(item, twin) : user.linked(ItemKeys.read(item, twin))).stream();
                 })
                 .toList();
         remember(current -> current.tag(keys, tag, on));
@@ -850,13 +857,14 @@ public final class ModpacksController implements ModpackActions {
         if (!saved) {
             return;
         }
-        if (skipped > 0) {
+        var target = user.collections().stream().filter(found -> found.id().equals(id)).findFirst();
+        if (target.isEmpty()) {
+            messageKey = "error.collection_gone";
+            onChange.run();
+        } else if (skipped > 0) {
             say("modpacks.collect_skipped", String.valueOf(skipped));
         } else {
-            user.collections().stream()
-                    .filter(found -> found.id().equals(id))
-                    .findFirst()
-                    .ifPresent(found -> say("modpacks.collected", found.name()));
+            say("modpacks.collected", target.get().name());
         }
     }
 
@@ -942,7 +950,9 @@ public final class ModpacksController implements ModpackActions {
         query = "";
         filter = "";
         run(() -> planned(target, content, wanted), done -> {
-            loaded(done.content());
+            var read = done.content();
+            loaded(new Content(read.installed(), read.undoable(), read.messageKey(), organization(target).load(),
+                    library.load()));
             plan = done.plan();
             if (done.messageKey() != null) {
                 messageKey = done.messageKey();
@@ -1201,6 +1211,7 @@ public final class ModpacksController implements ModpackActions {
         var files = installed.stream().map(Installed::file).collect(Collectors.toSet());
         updates.keySet().retainAll(files);
         twins.keySet().retainAll(files);
+        recall(installed);
         identify();
     }
 
@@ -1250,6 +1261,8 @@ public final class ModpacksController implements ModpackActions {
                         installed = shown;
                         twins.clear();
                         twins.putAll(elsewhere);
+                        learn(shown);
+                        recall(shown);
                         facts = insight(shown, twins);
                         onChange.run();
                     }
@@ -1267,6 +1280,34 @@ public final class ModpacksController implements ModpackActions {
                 }
             });
         });
+    }
+
+    // The other site of a mod seen before, so it counts even while that site does not answer.
+    private void recall(List<Installed> list) {
+        list.forEach(item -> item.record()
+                .filter(record -> record.source() != ModRecord.Source.NONE)
+                .flatMap(record -> user.twinOf(record.ref()))
+                .ifPresent(ref -> twins.putIfAbsent(item.file(), ref)));
+    }
+
+    // Keeps what was marked while these files were not recognised. A damaged file is left alone.
+    private void learn(List<Installed> list) {
+        var known = list.stream()
+                .flatMap(item -> ItemKeys.known(item, Optional.ofNullable(twins.get(item.file()))).stream())
+                .toList();
+        var content = kind;
+        try {
+            if (user.learn(known) != user && !library.load().damaged()) {
+                user = library.update(current -> current.learn(known));
+            }
+            var shelf = organization.shelf(content);
+            if (shelf.learn(known) != shelf && !organization(instance).load().damaged()) {
+                organization = organization(instance)
+                        .update(current -> current.with(content, current.shelf(content).learn(known)));
+            }
+        } catch (ModrinthException e) {
+            messageKey = "error." + e.code();
+        }
     }
 
     private Map<Path, Insight.Facts> insight(List<Installed> list, Map<Path, ProjectRef> elsewhere) {

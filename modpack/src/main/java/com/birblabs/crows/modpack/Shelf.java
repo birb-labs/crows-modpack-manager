@@ -76,6 +76,23 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
         return new Shelf(changed, moved, closed);
     }
 
+    /** Folders given by file name go to the projects it turned out to be. */
+    public Shelf learn(List<ItemKeys.Known> known) {
+        var changed = new LinkedHashMap<>(members);
+        for (var item : known) {
+            var folder = changed.get(item.file());
+            if (folder == null) {
+                continue;
+            }
+            item.projects().forEach(project -> changed.putIfAbsent(project, folder));
+            if (item.recorded()) {
+                changed.remove(item.file());
+            }
+        }
+        var learnt = new Shelf(folders, changed, closed);
+        return learnt.equals(this) ? this : learnt;
+    }
+
     /** An empty folder takes the keys out of any. */
     public Shelf assign(Collection<String> keys, String folder) {
         var changed = new LinkedHashMap<>(members);

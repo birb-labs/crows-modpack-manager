@@ -9,34 +9,41 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
-/** What the user keeps for all instances: tags, what they are on, and collections. */
-public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<ModCollection> collections) {
+/** What the user keeps for all instances: tags, what they are on, collections, and keys that name the same mod. */
+public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<ModCollection> collections,
+        Map<String, Set<String>> links) {
     public static final String FILE = "library.json";
 
     public UserLibrary {
         tags = tags == null ? List.of() : tags.stream()
                 .filter(tag -> tag != null && tag.id() != null && tag.name() != null)
                 .toList();
-        var kept = new LinkedHashMap<String, Set<String>>();
-        if (tagged != null) {
-            tagged.forEach((key, ids) -> {
-                if (key != null && ids != null && !ids.isEmpty()) {
-                    kept.put(key, Collections.unmodifiableSet(new LinkedHashSet<>(ids)));
-                }
-            });
-        }
-        tagged = Collections.unmodifiableMap(kept);
+        tagged = copy(tagged);
         collections = collections == null ? List.of() : collections.stream()
                 .filter(found -> found != null && found.id() != null && found.name() != null)
                 .toList();
+        links = copy(links);
+    }
+
+    private static Map<String, Set<String>> copy(Map<String, Set<String>> map) {
+        var kept = new LinkedHashMap<String, Set<String>>();
+        if (map != null) {
+            map.forEach((key, values) -> {
+                if (key != null && values != null && !values.isEmpty()) {
+                    kept.put(key, Collections.unmodifiableSet(new LinkedHashSet<>(values)));
+                }
+            });
+        }
+        return Collections.unmodifiableMap(kept);
     }
 
     public static UserLibrary empty() {
-        return new UserLibrary(List.of(), Map.of(), List.of());
+        return new UserLibrary(List.of(), Map.of(), List.of(), Map.of());
     }
 
     /** A tag without an id is new. */
@@ -55,7 +62,68 @@ public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<
         } else {
             changed.set(at, saved);
         }
-        return new UserLibrary(changed, tagged, collections);
+        return with(changed, tagged, collections);
+    }
+
+    /** Only what is given changes, and a tag that is gone stays gone. */
+    public UserLibrary editTag(String id, String name, Integer color, String group) {
+        return tags.stream()
+                .filter(tag -> tag.id().equals(id))
+                .findFirst()
+                .map(tag -> saveTag(new Tag(id, name == null ? tag.name() : name, color == null ? tag.color() : color,
+                        group == null ? tag.group() : group)))
+                .orElse(this);
+    }
+
+    /**
+     * Ties together the keys of what was recognised and moves the marks made by file name to its projects.
+     * A file without a record keeps its name too, as it may not be recognised next time.
+     */
+    public UserLibrary learn(List<ItemKeys.Known> known) {
+        var marks = new LinkedHashMap<>(tagged);
+        var ties = new LinkedHashMap<>(links);
+        for (var item : known) {
+            var names = new ArrayList<>(item.projects());
+            if (!item.recorded()) {
+                names.add(item.file());
+            }
+            for (var name : names) {
+                var others = new LinkedHashSet<>(ties.getOrDefault(name, Set.of()));
+                others.addAll(names);
+                others.remove(name);
+                if (!others.isEmpty()) {
+                    ties.put(name, others);
+                }
+            }
+            var byFile = marks.get(item.file());
+            if (byFile != null) {
+                for (var project : item.projects()) {
+                    var ids = new LinkedHashSet<>(marks.getOrDefault(project, Set.of()));
+                    ids.addAll(byFile);
+                    marks.put(project, ids);
+                }
+                if (item.recorded()) {
+                    marks.remove(item.file());
+                }
+            }
+        }
+        var learnt = new UserLibrary(tags, marks, collections, ties);
+        return learnt.equals(this) ? this : learnt;
+    }
+
+    /** The keys and every other one known to name the same mod. */
+    public List<String> linked(List<String> keys) {
+        var all = new LinkedHashSet<>(keys);
+        keys.forEach(key -> all.addAll(links.getOrDefault(key, Set.of())));
+        return List.copyOf(all);
+    }
+
+    /** The same mod on the other site, when it was seen there before. */
+    public Optional<ProjectRef> twinOf(ProjectRef ref) {
+        return links.getOrDefault(ItemKeys.of(ref), Set.of()).stream()
+                .flatMap(key -> ItemKeys.ref(key).stream())
+                .filter(other -> other.source() != ref.source())
+                .findFirst();
     }
 
     public UserLibrary deleteTag(String id) {
@@ -65,7 +133,7 @@ public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<
             rest.remove(id);
             changed.put(key, rest);
         });
-        return new UserLibrary(tags.stream().filter(tag -> !tag.id().equals(id)).toList(), changed, collections);
+        return with(tags.stream().filter(tag -> !tag.id().equals(id)).toList(), changed, collections);
     }
 
     public UserLibrary tag(Collection<String> keys, String tag, boolean on) {
@@ -82,7 +150,7 @@ public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<
             }
             changed.put(key, ids);
         }
-        return new UserLibrary(tags, changed, collections);
+        return with(tags, changed, collections);
     }
 
     /** The tags on any of the keys, by name. */
@@ -104,7 +172,7 @@ public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<
         }
         var changed = new ArrayList<>(collections);
         changed.add(new ModCollection(id, free, "", List.of()));
-        return new UserLibrary(tags, tagged, changed);
+        return with(tags, tagged, changed);
     }
 
     public UserLibrary renameCollection(String id, String name) {
@@ -117,7 +185,7 @@ public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<
     }
 
     public UserLibrary deleteCollection(String id) {
-        return new UserLibrary(tags, tagged, collections.stream().filter(found -> !found.id().equals(id)).toList());
+        return with(tags, tagged, collections.stream().filter(found -> !found.id().equals(id)).toList());
     }
 
     public UserLibrary add(String collection, List<ModCollection.Entry> added) {
@@ -136,9 +204,13 @@ public record UserLibrary(List<Tag> tags, Map<String, Set<String>> tagged, List<
     }
 
     private UserLibrary changed(String id, UnaryOperator<ModCollection> change) {
-        return new UserLibrary(tags, tagged, collections.stream()
+        return with(tags, tagged, collections.stream()
                 .map(found -> found.id().equals(id) ? change.apply(found) : found)
                 .toList());
+    }
+
+    private UserLibrary with(List<Tag> tags, Map<String, Set<String>> tagged, List<ModCollection> collections) {
+        return new UserLibrary(tags, tagged, collections, links);
     }
 
     private boolean taken(String name) {

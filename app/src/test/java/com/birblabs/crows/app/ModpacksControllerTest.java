@@ -1287,4 +1287,70 @@ class ModpacksControllerTest {
         drain();
         assertTrue(open().latest().isEmpty());
     }
+
+    @Test
+    void marksMadeWhileAModWasUnknownStayWhenItIsRecognised() throws IOException {
+        Files.writeString(mods("alpha").resolve("zz.jar"), "zz");
+        openAlpha();
+        controller.createFolder("", "Perf");
+        controller.saveTag(new Tag("", "Fast", 0, ""));
+        var tag = controller.state().library().tags().getFirst().id();
+        controller.moveToFolder(List.of(installed("zz.jar")), folder("Perf"));
+        controller.tag(List.of(installed("zz.jar")), tag, true);
+        controller.close();
+        drain();
+        var hash = Sums.of(mods("alpha").resolve("zz.jar"), "sha512");
+        server.json("/version_files", 200,
+                "{\"%s\":%s}".formatted(hash, version("z", "z-1", "2026-01-01T00:00:00Z")));
+        catalogue("z");
+
+        openAlpha();
+
+        var next = List.of("modrinth:z");
+        assertEquals(folder("Perf"), open().shelf().folderOf(next));
+        assertEquals("Fast", controller.state().library().tagsOf(next).getFirst().name());
+    }
+
+    @Test
+    void theOtherSiteOfAModIsRememberedWithoutAskingIt() throws IOException {
+        Files.writeString(dir.resolve("library.json"), """
+                {"tags":[{"id":"t","name":"Fast","color":0,"group":""}],
+                 "tagged":{"modrinth:a":["t"],"curseforge:5":["t"]},"collections":[],
+                 "links":{"modrinth:a":["curseforge:5"],"curseforge:5":["modrinth:a"]}}""");
+        openAlpha();
+
+        assertEquals(onCurseForge(5), open().twins().get(installed("A").file()));
+        controller.tag(List.of(installed("A")), "t", false);
+
+        assertEquals(List.of(), controller.state().library().tagsOf(List.of("curseforge:5")));
+    }
+
+    @Test
+    void collectingIntoACollectionThatIsGoneSaysSo() {
+        openAlpha();
+
+        controller.collectProject("gone", "New", onModrinth("b"), "B");
+
+        assertEquals("error.collection_gone", controller.state().messageKey());
+    }
+
+    @Test
+    void whatIsChangedWhileACollectionIsPlannedStays() {
+        openAlpha();
+        controller.close();
+        drain();
+        offersB();
+        controller.createCollection("Kit");
+        controller.collectProject(collection(), "", onModrinth("b"), "B");
+        controller.installCollection(collection(), ContentKind.MOD,
+                controller.state().instances().getFirst().instance());
+
+        controller.createCollection("Later");
+        controller.createFolder("", "Later");
+        drain();
+
+        assertEquals(2, controller.state().library().collections().size());
+        assertEquals(1, open().shelf().folders().size());
+        assertEquals("B", open().pending().items().getFirst().project().title());
+    }
 }

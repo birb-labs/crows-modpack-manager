@@ -7,7 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /** Mods that belong together by their names, such as an addon and what it extends. */
@@ -40,14 +43,35 @@ public final class Families {
         for (var i = 0; i < named.size(); i++) {
             groups.computeIfAbsent(find(root, i), ignored -> new ArrayList<>()).add(named.get(i));
         }
+        var found = groups.values().stream().filter(group -> group.size() > 1).toList();
+        var shared = new TreeMap<String, Integer>(String.CASE_INSENSITIVE_ORDER);
+        found.forEach(group -> shared.merge(name(group), 1, Integer::sum));
         var families = new LinkedHashMap<String, String>();
-        groups.values().stream()
-                .filter(group -> group.size() > 1)
-                .forEach(group -> {
-                    var name = name(group);
-                    group.forEach(item -> families.put(item.member().key(), name));
-                });
+        var taken = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        for (var group : found) {
+            var name = name(group);
+            var label = name;
+            if (shared.get(name) > 1) {
+                label = maker(group).map(maker -> name + " (" + maker + ")").orElse(name);
+            }
+            var free = label;
+            for (var number = 2; !taken.add(free); number++) {
+                free = label + " " + number;
+            }
+            for (var item : group) {
+                families.put(item.member().key(), free);
+            }
+        }
         return families;
+    }
+
+    // Someone all of them have in common, or else who made the first.
+    private static Optional<String> maker(List<Named> group) {
+        var common = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        common.addAll(group.getFirst().member().creators());
+        group.forEach(item -> common.retainAll(item.member().creators()));
+        return common.stream().findFirst()
+                .or(() -> group.stream().flatMap(item -> item.member().creators().stream()).findFirst());
     }
 
     private static Named named(Member member) {

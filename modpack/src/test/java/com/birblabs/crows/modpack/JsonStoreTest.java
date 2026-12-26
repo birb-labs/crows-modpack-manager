@@ -94,4 +94,22 @@ class JsonStoreTest {
 
         assertFalse(store().load().damaged());
     }
+
+    @Test
+    void aFailedWriteLeavesNothingBehind() throws IOException {
+        var file = dir.resolve("deep/notes.json");
+
+        assertThrows(ModrinthException.class, () -> store().update(notes -> {
+            try {
+                Files.createDirectories(file.resolve("in-the-way"));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            return notes;
+        }));
+
+        try (var files = Files.list(dir.resolve("deep"))) {
+            assertEquals(List.of(file), files.toList());
+        }
+    }
 }

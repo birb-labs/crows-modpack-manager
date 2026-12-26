@@ -118,4 +118,38 @@ class ItemTableTest {
     void aFlatListKeepsTheOrderItWasGiven() {
         FxToolkit.run(() -> assertEquals(List.of("b", "a", "c"), lines(table(List.of(), Set.of()))));
     }
+
+    @Test
+    void aChosenHeadingStaysChosenAfterItCloses() {
+        FxToolkit.run(() -> {
+            var table = table(creators(), Set.of());
+            view(table).getSelectionModel().select(0);
+
+            table.group(creators(), Set.of("creator:mezz"));
+            table.update(Views.MESSAGES, ROWS, Column.defaults(), "", row -> List.of());
+
+            assertEquals("creator:mezz",
+                    ((Line.Header) view(table).getSelectionModel().getSelectedItem()).group().key());
+        });
+    }
+
+    @Test
+    void aRedrawDoesNotChooseTheOtherCopyOfARow() {
+        FxToolkit.run(() -> {
+            var both = List.of(new Group("one", "one", List.of(), List.of("a")),
+                    new Group("two", "two", List.of(), List.of("a")));
+            var table = table(both, Set.of());
+            table.onSelection(keys -> {});
+            var second = lines(table).lastIndexOf("a");
+            view(table).getSelectionModel().select(second);
+
+            var more = new ArrayList<>(ROWS);
+            more.add(row("d", "mezz"));
+            table.group(List.of(new Group("one", "one", List.of(), List.of("a", "d")), both.get(1)), Set.of());
+            table.update(Views.MESSAGES, more, Column.defaults(), "", row -> List.of());
+
+            assertEquals(List.of(lines(table).lastIndexOf("a")),
+                    view(table).getSelectionModel().getSelectedIndices());
+        });
+    }
 }

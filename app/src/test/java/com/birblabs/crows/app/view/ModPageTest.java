@@ -1,5 +1,6 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -111,6 +112,20 @@ class ModPageTest {
 
             assertEquals(List.of("versions " + new ProjectRef(CURSEFORGE, "5") + " "
                     + Optional.of(new ProjectRef(MODRINTH, "jade"))), views.calls);
+        });
+    }
+
+    @Test
+    void theTagMenuOutlivesARedraw() throws IOException {
+        var item = installed("filename = 'jade.jar'\nname = 'Jade'\n[update.modrinth]\nmod-id = 'j'\nversion = '1'\n");
+        var open = Opens.of().installed(item).panel(new ModpacksState.Panel(item.file(), true, 1)).build();
+        FxToolkit.run(() -> {
+            var page = page(open);
+            var menu = FxToolkit.find(page, javafx.scene.control.MenuButton.class, "page-tags");
+
+            page.update(Views.MESSAGES, Locale.US, open, false, true);
+
+            assertSame(menu, FxToolkit.find(page, javafx.scene.control.MenuButton.class, "page-tags"));
         });
     }
 }

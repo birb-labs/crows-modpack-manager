@@ -1,5 +1,7 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
+import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -74,8 +76,57 @@ class TagsDialogTest {
             name.setText("Speed");
             name.fireEvent(new javafx.event.ActionEvent());
 
-            assertTrue(views.calls.getLast().equals("saveTag Tag[id=" + id + ", name=Speed, color=3, group=Kind]"),
+            assertTrue(views.calls.getLast().equals("editTag " + id + " Speed null null"),
                     views.calls.toString());
+        });
+    }
+
+    @Test
+    void a_rename_keeps_the_place_of_whoever_moved_on() {
+        FxToolkit.run(() -> {
+            var library = new UserLibrary[] {
+                    UserLibrary.empty().saveTag(new Tag("", "Alpha", 0, "")).saveTag(new Tag("", "Beta", 0, ""))};
+            var id = library[0].tags().getFirst().id();
+            var dialog = new TagsDialog[1];
+            var actions = (ModpackActions) Proxy.newProxyInstance(ModpackActions.class.getClassLoader(),
+                    new Class<?>[] {ModpackActions.class}, (proxy, method, args) -> {
+                        if (method.getName().equals("editTag")) {
+                            library[0] = library[0].editTag((String) args[0], (String) args[1], (Integer) args[2],
+                                    (String) args[3]);
+                            dialog[0].update(Views.MESSAGES, library[0]);
+                        }
+                        return null;
+                    });
+            dialog[0] = new TagsDialog(actions, () -> {});
+            dialog[0].update(Views.MESSAGES, library[0]);
+            new Scene(dialog[0], 600, 500);
+            dialog[0].applyCss();
+            dialog[0].layout();
+            var name = FxToolkit.find(dialog[0], TextField.class, "tag-name-" + id);
+            var group = FxToolkit.find(dialog[0], TextField.class, "tag-group-" + id);
+            group.setText("half typed");
+            group.requestFocus();
+
+            name.setText("Zed");
+            name.fireEvent(new javafx.event.ActionEvent());
+
+            assertSame(group, FxToolkit.find(dialog[0], TextField.class, "tag-group-" + id));
+            assertSame(group, dialog[0].getScene().getFocusOwner());
+            assertEquals("half typed", group.getText());
+            assertEquals("Zed", name.getText());
+        });
+    }
+
+    @Test
+    void a_taken_name_stays_to_be_corrected() {
+        FxToolkit.run(() -> {
+            var dialog = shown(UserLibrary.empty().saveTag(new Tag("", "Perf", 0, "")));
+            var name = FxToolkit.find(dialog, TextField.class, "tag-new-name");
+            name.setText("perf");
+
+            FxToolkit.find(dialog, Button.class, "tag-add").fire();
+
+            assertEquals("perf", name.getText());
         });
     }
 }
