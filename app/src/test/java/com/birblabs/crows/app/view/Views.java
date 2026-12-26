@@ -24,6 +24,7 @@ final class Views {
 
     final List<String> calls = new ArrayList<>();
     final Drafts drafts = new Drafts();
+    boolean refusing;
 
     <T> T record(Class<T> actions) {
         return actions.cast(Proxy.newProxyInstance(actions.getClassLoader(), new Class<?>[] {actions},
@@ -35,7 +36,7 @@ final class Views {
                         }
                     }
                     calls.add(call.toString());
-                    return null;
+                    return method.getReturnType() == boolean.class ? !refusing : null;
                 }));
     }
 

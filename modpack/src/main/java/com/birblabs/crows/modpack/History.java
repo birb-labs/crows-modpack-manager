@@ -248,12 +248,7 @@ public final class History {
             try {
                 var wanted = GSON.fromJson(Files.readString(target), Organization.class);
                 var current = GSON.fromJson(Files.readString(file), Organization.class);
-                for (var kind : ContentKind.values()) {
-                    var shelf = wanted.shelf(kind);
-                    var now = current.shelf(kind);
-                    wanted = wanted.with(kind, new Shelf(shelf.folders(), shelf.members(), now.closed(), now.notes()));
-                }
-                Files.writeString(target, GSON.toJson(wanted));
+                Files.writeString(target, GSON.toJson(wanted.annotatedLike(current)));
             } catch (RuntimeException e) {
                 // One of the two cannot be read, so the stored one goes back as it is.
             }

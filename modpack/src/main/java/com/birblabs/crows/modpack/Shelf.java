@@ -43,7 +43,7 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
         if (notes != null) {
             notes.forEach((key, note) -> {
                 if (key != null && note != null && !note.isBlank()) {
-                    written.put(key, note);
+                    written.put(key, cut(note));
                 }
             });
         }
@@ -61,10 +61,13 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
         written.forEach(changed::remove);
         var kept = text.strip();
         if (!kept.isEmpty()) {
-            var cut = kept.length() > NOTE_LIMIT ? kept.substring(0, NOTE_LIMIT) : kept;
-            written.forEach(key -> changed.put(key, cut));
+            written.forEach(key -> changed.put(key, cut(kept)));
         }
         return new Shelf(folders, members, closed, changed);
+    }
+
+    private static String cut(String note) {
+        return note.length() > NOTE_LIMIT ? note.substring(0, NOTE_LIMIT) : note;
     }
 
     public String noteOf(List<String> keys) {

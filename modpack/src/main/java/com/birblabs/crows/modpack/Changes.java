@@ -2,6 +2,8 @@ package com.birblabs.crows.modpack;
 
 import com.birblabs.crows.core.AtomicFiles;
 import com.birblabs.crows.core.Os;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
@@ -30,6 +32,7 @@ import java.util.function.Predicate;
  * copied aside, and a failure puts it back. The last change stays undoable.
  */
 public final class Changes {
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final String RECORD = ".pw.toml";
     private static final String PENDING = "new";
 
@@ -114,15 +117,48 @@ public final class Changes {
                 return;
             }
             var target = new LinkedHashMap<Path, Path>();
+            var notes = slot.resolve("notes");
             for (var entry : journal.get().entries()) {
                 var path = resolve(instance.gameDir(), entry.path());
-                if (!entry.path().equals(History.ORGANIZE) && !Objects.equals(digest(path), entry.after())) {
+                var backup = entry.backup() == null ? null : last.resolve(entry.backup());
+                if (entry.path().equals(History.ORGANIZE)) {
+                    target.put(path, keepingNotes(path, backup, notes));
+                    continue;
+                }
+                if (!Objects.equals(digest(path), entry.after())) {
                     throw new ModrinthException("undo_conflict");
                 }
-                target.put(path, entry.backup() == null ? null : last.resolve(entry.backup()));
+                target.put(path, backup);
             }
-            swap(instance.gameDir(), target, journal.get().label(), slot, false);
+            try {
+                swap(instance.gameDir(), target, journal.get().label(), slot, false);
+            } finally {
+                Files.deleteIfExists(notes);
+            }
         });
+    }
+
+    // Notes are no part of a change, so taking one back leaves them as they are now.
+    private static Path keepingNotes(Path now, Path before, Path into) throws IOException {
+        if (!Files.isRegularFile(now)) {
+            return before;
+        }
+        try {
+            var current = GSON.fromJson(Files.readString(now), Organization.class);
+            var older = before == null
+                    ? Organization.empty()
+                    : GSON.fromJson(Files.readString(before), Organization.class);
+            var merged = older.annotatedLike(current);
+            // Untouched annotations leave the older copy byte for byte; with no file before, that is none.
+            if (merged.equals(older)) {
+                return before;
+            }
+            Files.writeString(into, GSON.toJson(merged));
+            return into;
+        } catch (RuntimeException e) {
+            // One of the two cannot be read, so the older one goes back as it is.
+            return before;
+        }
     }
 
     public void lock(Instance instance, ContentKind kind, Installed target, boolean locked) {

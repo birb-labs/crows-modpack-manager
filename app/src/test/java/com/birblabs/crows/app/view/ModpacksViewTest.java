@@ -155,4 +155,25 @@ class ModpacksViewTest {
         return new ModpacksState(List.of(), open, null, false, null, null,
                 com.birblabs.crows.modpack.UserLibrary.empty(), null, java.util.Map.of());
     }
+
+    @Test
+    void whatIsBeingTypedIsSavedBeforeTheProgramCloses() throws java.io.IOException {
+        var views = new Views();
+        var jar = java.nio.file.Files.writeString(noteDir.resolve("a.jar"), "a");
+        var item = new com.birblabs.crows.modpack.Installed(jar, true, false, java.util.Optional.empty(),
+                java.util.Optional.empty());
+        FxToolkit.run(() -> {
+            var view = new ModpacksView(views.record(ModpackActions.class), uri -> {}, prefs -> {});
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())), shown(Opens.of().installed(item)
+                    .panel(new ModpacksState.Panel(item.file(), true, 1)).build()));
+            FxToolkit.find(view, javafx.scene.control.TextArea.class, "page-note").setText("typed");
+
+            view.flush();
+        });
+        assertEquals(1, views.calls.stream().filter(call -> call.startsWith("note ") && call.endsWith(" typed"))
+                .count());
+    }
+
+    @org.junit.jupiter.api.io.TempDir
+    java.nio.file.Path noteDir;
 }

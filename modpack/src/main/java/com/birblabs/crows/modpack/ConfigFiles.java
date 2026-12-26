@@ -79,10 +79,11 @@ public final class ConfigFiles {
             if (bom) {
                 text = text.substring(1);
             }
-            var crlf = text.contains("\r\n");
-            if (crlf) {
-                text = text.replace("\r\n", "\n");
-            }
+            // A file with both kinds of ending is saved with the one most of its lines have.
+            var lines = text.split("\n", -1).length - 1;
+            var breaks = text.split("\r\n", -1).length - 1;
+            var crlf = breaks > 0 && breaks * 2 >= lines;
+            text = text.replace("\r\n", "\n");
             // What a text field would drop on its own would be gone from the file once saved.
             if (text.chars().anyMatch(c -> c == 0x7F || c < ' ' && c != '\n' && c != '\t')) {
                 throw new ModrinthException("not_text");

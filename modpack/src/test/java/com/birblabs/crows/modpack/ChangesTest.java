@@ -715,4 +715,33 @@ class ChangesTest {
         assertEquals("older", Files.readString(mods().resolve("foo.jar")));
         assertFalse(Files.exists(mods().resolve("foo.jar.disabled")));
     }
+
+    private static final String FOLDER_A = """
+            {"shelves":{"MOD":{"folders":[{"id":"1","name":"A","parent":""}]}}}""";
+
+    @Test
+    void undoKeepsTheNotesWrittenSince() throws IOException {
+        var organize = instance.root().resolve(Organization.FILE);
+        Files.writeString(organize, FOLDER_A);
+        var changed = FOLDER_A.replace("\"A\"", "\"B\"");
+        changes.apply(instance, List.of(write(organize, changed)), "label");
+        Files.writeString(organize, changed.replace("}]}}}", "}],\"notes\":{\"modrinth:a\":\"since\"}}}}"));
+
+        changes.undo(instance);
+
+        var now = Files.readString(organize);
+        assertTrue(now.contains("\"A\"") && now.contains("since") && !now.contains("\"B\""), now);
+    }
+
+    @Test
+    void undoKeepsNotesWhenThereWasNoFileBefore() throws IOException {
+        var organize = instance.root().resolve(Organization.FILE);
+        changes.apply(instance, List.of(write(organize, FOLDER_A)), "label");
+        Files.writeString(organize, FOLDER_A.replace("}]}}}", "}],\"notes\":{\"modrinth:a\":\"since\"}}}}"));
+
+        changes.undo(instance);
+
+        var now = Files.readString(organize);
+        assertTrue(now.contains("since") && !now.contains("\"A\""), now);
+    }
 }

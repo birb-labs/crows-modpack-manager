@@ -101,4 +101,14 @@ class ConfigFilesTest {
         assertEquals(Optional.empty(), ConfigFiles.problem("config/a.toml", "a = 1"));
         assertEquals(Optional.empty(), ConfigFiles.problem("config/a.cfg", "{"));
     }
+
+    @Test
+    void aFileWithBothKindsOfLineEndingKeepsTheCommonOne() throws IOException {
+        file("config/mostly-lf.cfg", "a\r\nb\nc\n");
+        file("config/mostly-crlf.cfg", "a\r\nb\r\nc\n");
+
+        assertEquals(false, ConfigFiles.read(instance, "config/mostly-lf.cfg").crlf());
+        assertEquals(true, ConfigFiles.read(instance, "config/mostly-crlf.cfg").crlf());
+        assertEquals("a\nb\nc\n", ConfigFiles.read(instance, "config/mostly-lf.cfg").text());
+    }
 }

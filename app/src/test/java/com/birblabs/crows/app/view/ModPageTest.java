@@ -1,5 +1,6 @@
 package com.birblabs.crows.app.view;
 
+import javafx.scene.input.DragEvent;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
@@ -252,5 +253,87 @@ class ModPageTest {
         FxToolkit.run(() -> stage[0].hide());
 
         assertEquals(List.of(noted(first, "one")), views.calls);
+    }
+
+    @Test
+    void textThatCouldNotBeSavedStaysInTheField() throws IOException {
+        var first = jar("first.jar");
+        var second = jar("second.jar");
+        FxToolkit.run(() -> {
+            var page = page(showing(first, second, Shelf.EMPTY));
+            views.refusing = true;
+            note(page).setText("typed");
+
+            page.leave();
+            page.update(Views.MESSAGES, Locale.US, showing(first, second, Shelf.EMPTY), false, true);
+            assertEquals("typed", note(page).getText());
+
+            page.update(Views.MESSAGES, Locale.US, showing(second, first, Shelf.EMPTY), false, true);
+            assertEquals("", note(page).getText());
+            views.refusing = false;
+            page.update(Views.MESSAGES, Locale.US, showing(first, second, Shelf.EMPTY), false, true);
+            assertEquals("typed", note(page).getText());
+            views.calls.clear();
+            page.leave();
+            page.leave();
+
+            assertEquals(List.of(noted(first, "typed")), views.calls);
+        });
+    }
+
+    @Test
+    void renamingTheFileUnderTheFieldKeepsTheCaret() throws IOException {
+        var first = jar("first.jar");
+        var second = jar("second.jar");
+        var off = new Installed(dir.resolve("first.jar.disabled"), false, false, Optional.empty(), Optional.empty());
+        FxToolkit.run(() -> {
+            var page = page(showing(first, second, Shelf.EMPTY));
+            note(page).setText("typed");
+            note(page).positionCaret(3);
+
+            page.update(Views.MESSAGES, Locale.US, showing(off, second, Shelf.EMPTY), false, true);
+
+            assertEquals("typed", note(page).getText());
+            assertEquals(3, note(page).getCaretPosition());
+            assertEquals(List.of(), views.calls);
+        });
+    }
+
+    @Test
+    void aDragThatTookTheFocusStillSaves() throws IOException {
+        var first = jar("first.jar");
+        var second = jar("second.jar");
+        var stage = new Stage[1];
+        FxToolkit.run(() -> {
+            var page = page(showing(first, second, Shelf.EMPTY));
+            var elsewhere = new Button();
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new VBox(page, elsewhere), 500, 500));
+            stage[0].show();
+            note(page).requestFocus();
+            note(page).setText("one");
+
+            Event.fireEvent(elsewhere, mouse(MouseEvent.MOUSE_PRESSED));
+            elsewhere.requestFocus();
+            Event.fireEvent(elsewhere, new DragEvent(DragEvent.DRAG_DONE, null, 5, 5, 5, 5, null, elsewhere, null,
+                    null));
+        });
+        FxToolkit.run(() -> stage[0].hide());
+
+        assertEquals(List.of(noted(first, "one")), views.calls);
+    }
+
+    @Test
+    void aLongPasteIsCutToTheLimit() throws IOException {
+        var first = jar("first.jar");
+        var second = jar("second.jar");
+        FxToolkit.run(() -> {
+            var page = page(showing(first, second, Shelf.EMPTY));
+
+            note(page).insertText(0, "x".repeat(3000));
+
+            assertEquals(Shelf.NOTE_LIMIT, note(page).getText().length());
+            assertEquals(Shelf.NOTE_LIMIT, note(page).getCaretPosition());
+        });
     }
 }

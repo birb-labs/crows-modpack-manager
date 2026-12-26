@@ -222,6 +222,11 @@ public final class ModpacksView extends VBox {
         VBox.setVgrow(instance, Priority.ALWAYS);
     }
 
+    /** Saves what is still being typed; closing the window takes no focus away. */
+    public void flush() {
+        page.leave();
+    }
+
     public void dark(boolean value) {
         dark = value;
     }
@@ -390,7 +395,8 @@ public final class ModpacksView extends VBox {
         }
         if (open.editor() != null) {
             config.update(messages, open.instance().root(), open.editor(), busy,
-                    "error.config_changed".equals(state.messageKey()));
+                    "error.config_changed".equals(state.messageKey())
+                            || "error.config_deleted".equals(state.messageKey()));
             set(content, List.of(config));
             return;
         }

@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -17,6 +18,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -83,7 +85,7 @@ final class ConfigPane extends VBox {
 
         text.setId("config-text");
         text.textProperty().addListener((property, old, value) -> typed(value));
-        text.setOnKeyPressed(event -> {
+        addEventHandler(KeyEvent.KEY_PRESSED, event -> {
             if (SAVE.match(event)) {
                 save();
                 event.consume();
@@ -128,14 +130,20 @@ final class ConfigPane extends VBox {
         return drafts.computeIfAbsent(instance, key -> new HashMap<>());
     }
 
+    // A selected file without content is gone from the disk.
     private void show(String selected, String content, boolean told) {
         var shown = content == null ? "" : content;
+        if (selected != null && content == null && !drafts().containsKey(selected)) {
+            selected = null;
+        }
         if (selected != null) {
             var draft = drafts().get(selected);
-            if (draft != null && draft.text().equals(shown)) {
+            if (draft != null && draft.text().equals(content)) {
                 drafts().remove(selected);
+                broken = null;
+                notice.getChildren().clear();
             } else if (draft != null) {
-                base = told ? shown : draft.base();
+                base = told ? content : draft.base();
                 drafts().put(selected, new Draft(base, draft.text()));
                 shown = draft.text();
             }
@@ -177,7 +185,9 @@ final class ConfigPane extends VBox {
             return;
         }
         var typed = filter.getText().strip().toLowerCase(Locale.ROOT);
-        var found = editor.files().stream()
+        var found = Stream.concat(editor.files().stream(),
+                        // A file deleted meanwhile is still offered while there is something typed for it.
+                        drafts().keySet().stream().filter(path -> !editor.files().contains(path)).sorted())
                 .filter(path -> path.toLowerCase(Locale.ROOT).contains(typed))
                 .toList();
         loading = true;

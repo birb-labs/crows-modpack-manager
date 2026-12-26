@@ -41,6 +41,7 @@ import com.birblabs.crows.modpack.UserLibrary;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.ZoneId;
@@ -1217,9 +1218,9 @@ public final class ModpacksController implements ModpackActions {
         organize(kind, change);
     }
 
-    private void organize(ContentKind content, UnaryOperator<Shelf> change) {
+    private boolean organize(ContentKind content, UnaryOperator<Shelf> change) {
         if (instance == null) {
-            return;
+            return false;
         }
         messageKey = null;
         messageSite = null;
@@ -1228,8 +1229,11 @@ public final class ModpacksController implements ModpackActions {
                     .update(current -> current.with(content, change.apply(current.shelf(content))));
         } catch (ModrinthException e) {
             messageKey = "error." + e.code();
+            onChange.run();
+            return false;
         }
         onChange.run();
+        return true;
     }
 
     private static JsonStore<Organization> organization(Instance target) {
@@ -1289,19 +1293,20 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         var target = instance;
-        read(() -> new ModpacksState.Editor(ConfigFiles.list(target), path, ConfigFiles.read(target, path).text()));
+        read(() -> editorOn(target, path));
     }
 
-    // Read again after a change; a file that is gone is no longer selected.
     private void reread() {
         var target = instance;
         var selected = editor.selected();
-        read(() -> {
-            var files = ConfigFiles.list(target);
-            return files.contains(selected)
-                    ? new ModpacksState.Editor(files, selected, ConfigFiles.read(target, selected).text())
-                    : new ModpacksState.Editor(files, null, null);
-        });
+        read(() -> editorOn(target, selected));
+    }
+
+    // A file that is gone stays selected without text, so what was being typed into it can still be saved.
+    private static ModpacksState.Editor editorOn(Instance target, String selected) {
+        var files = ConfigFiles.list(target);
+        return new ModpacksState.Editor(files, selected,
+                files.contains(selected) ? ConfigFiles.read(target, selected).text() : null);
     }
 
     private void read(Supplier<ModpacksState.Editor> work) {
@@ -1323,9 +1328,18 @@ public final class ModpacksController implements ModpackActions {
         var file = target.gameDir().resolve(path);
         var label = file.getFileName().toString();
         edit(() -> editing(target, content, () -> {
-            var now = ConfigFiles.read(target, path);
-            if (!now.text().equals(base)) {
-                return "error.config_changed";
+            // No base means the user was told the file is gone and wants it back.
+            ConfigFiles.Text now;
+            if (!ConfigFiles.list(target).contains(path) && !Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+                if (base != null) {
+                    return "error.config_deleted";
+                }
+                now = new ConfigFiles.Text("", false, false);
+            } else {
+                now = ConfigFiles.read(target, path);
+                if (!now.text().equals(base)) {
+                    return "error.config_changed";
+                }
             }
             var write = new Change.Write(file, ConfigFiles.encode(now, text));
             return recorded(target, History.Kind.CHANGE, label,
@@ -1334,19 +1348,18 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
-    public void note(Instance owner, Installed target, Optional<ProjectRef> twin, String text) {
+    public boolean note(Instance owner, Installed target, Optional<ProjectRef> twin, String text) {
         // The field may be left after the screen has moved on, so the file says which kind it was.
         var content = Stream.of(ContentKind.values())
                 .filter(candidate -> owner.folder(candidate).equals(target.file().getParent()))
                 .findFirst();
         if (content.isEmpty()) {
-            return;
+            return false;
         }
         UnaryOperator<Shelf> noted = shelf ->
                 shelf.note(ItemKeys.read(target, twin), ItemKeys.written(target, twin), text);
         if (instance != null && owner.root().equals(instance.root())) {
-            organize(content.get(), noted);
-            return;
+            return organize(content.get(), noted);
         }
         try {
             organization(owner).update(current ->
@@ -1354,7 +1367,9 @@ public final class ModpacksController implements ModpackActions {
         } catch (ModrinthException e) {
             messageKey = "error." + e.code();
             onChange.run();
+            return false;
         }
+        return true;
     }
 
     @Override
@@ -1658,7 +1673,8 @@ public final class ModpacksController implements ModpackActions {
         followPanel(content.installed());
         installed = content.installed();
         undoable = content.undoable();
-        organization = content.organization().value();
+        // Read on this thread again: a note may have been written since the background read it.
+        organization = organization(instance).load().value();
         if (content.organization().damaged() && messageKey == null) {
             messageKey = "error.organize_damaged";
         }
@@ -1834,16 +1850,14 @@ public final class ModpacksController implements ModpackActions {
     // What touched the files is reported even when the user has left the instance in the meantime.
     private void edit(Supplier<Content> work) {
         run(work, content -> {
-            loaded(content);
-            // Reading again starts with a clean slate, which must not take the notice of this change with it.
-            var notice = messageKey;
+            // Queued ahead of the lookups loaded() starts, which may wait on a site for a long time.
             if (past != null) {
                 showPast(null, false);
             }
             if (editor != null && editor.selected() != null) {
                 reread();
             }
-            messageKey = notice;
+            loaded(content);
         }, content -> {
             if (content.messageKey() != null) {
                 messageKey = content.messageKey();

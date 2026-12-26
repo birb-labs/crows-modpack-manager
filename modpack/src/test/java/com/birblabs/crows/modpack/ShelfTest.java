@@ -145,4 +145,11 @@ class ShelfTest {
         assertEquals(Shelf.EMPTY, shelf.note(keys, keys, "  "));
         assertEquals(shelf.noteOf(keys), shelf.create("", "A").open("folder:x", false).noteOf(keys));
     }
+
+    @Test
+    void aNoteWrittenByHandIsCutToTheLimit() {
+        var shelf = new Shelf(List.of(), Map.of(), Set.of(), Map.of("file:a.jar", "x".repeat(3000)));
+
+        assertEquals(Shelf.NOTE_LIMIT, shelf.noteOf(List.of("file:a.jar")).length());
+    }
 }

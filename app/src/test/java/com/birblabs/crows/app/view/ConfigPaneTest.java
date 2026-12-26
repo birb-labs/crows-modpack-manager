@@ -1,5 +1,8 @@
 package com.birblabs.crows.app.view;
 
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.KeyCode;
+import javafx.event.Event;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -187,6 +190,66 @@ class ConfigPaneTest {
             FxToolkit.find(pane, TextField.class, "config-filter").setText("A.J");
 
             assertEquals(List.of("config/a.json"), files(pane).getItems());
+        });
+    }
+
+    @Test
+    void theSyntaxWarningGoesOnceSaved() {
+        FxToolkit.run(() -> {
+            var pane = pane();
+            show(pane, json("{}"));
+            area(pane).setText("{\"a\": ");
+            button(pane, "config-save").fire();
+            button(pane, "config-save").fire();
+
+            show(pane, json("{\"a\": "));
+
+            assertEquals("Save", button(pane, "config-save").getText());
+        });
+    }
+
+    @Test
+    void theDraftOfADeletedFileCanStillBeSaved() {
+        FxToolkit.run(() -> {
+            var pane = pane();
+            show(pane, options("fov:1\n"));
+            area(pane).setText("fov:2\n");
+            var gone = new ModpacksState.Editor(List.of("config/a.json"), "options.txt", null);
+
+            pane.update(Views.MESSAGES, ALPHA, gone, false, true);
+
+            assertEquals("fov:2\n", area(pane).getText());
+            assertTrue(files(pane).getItems().contains("options.txt"));
+            button(pane, "config-save").fire();
+            assertEquals(List.of("saveSetting options.txt null fov:2\n"), views.calls);
+        });
+    }
+
+    @Test
+    void aDeletedFileWithoutChangesShowsNothing() {
+        FxToolkit.run(() -> {
+            var pane = pane();
+            show(pane, options("fov:1\n"));
+
+            show(pane, new ModpacksState.Editor(List.of("config/a.json"), "options.txt", null));
+
+            assertEquals("", area(pane).getText());
+            assertFalse(area(pane).isEditable());
+            assertEquals(List.of("config/a.json"), files(pane).getItems());
+        });
+    }
+
+    @Test
+    void controlSSavesFromAnywhereInTheEditor() {
+        FxToolkit.run(() -> {
+            var pane = pane();
+            show(pane, options("fov:1\n"));
+            area(pane).setText("fov:2\n");
+
+            Event.fireEvent(files(pane), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.S, false, true, false,
+                    false));
+
+            assertEquals(List.of("saveSetting options.txt fov:1\n fov:2\n"), views.calls);
         });
     }
 }

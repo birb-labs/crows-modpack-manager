@@ -1789,4 +1789,80 @@ class ModpacksControllerTest {
 
         assertEquals("late", open().shelf().noteOf(List.of("modrinth:a")));
     }
+
+    @Test
+    void theSavedSettingIsReadBackBeforeAnythingIsLookedUp() throws IOException {
+        setting("one");
+        openAlpha();
+        openTheSetting();
+        var waiting = new ArrayDeque<Runnable>();
+        worker = waiting::add;
+
+        controller.saveSetting("config/a.json", "one", "two");
+        waiting.poll().run();
+        drain();
+        waiting.poll().run();
+        drain();
+
+        assertEquals("two", open().editor().text());
+        assertFalse(controller.state().busy());
+    }
+
+    @Test
+    void aDeletedSettingIsCreatedAgainOnlyWhenAskedTwice() throws IOException {
+        var file = setting("one");
+        openAlpha();
+        openTheSetting();
+        Files.delete(file);
+
+        controller.saveSetting("config/a.json", "one", "mine");
+        drain();
+
+        assertEquals("error.config_deleted", controller.state().messageKey());
+        assertFalse(Files.exists(file));
+        assertEquals("config/a.json", open().editor().selected());
+        assertNull(open().editor().text());
+
+        controller.saveSetting("config/a.json", null, "mine");
+        drain();
+
+        assertEquals("mine", Files.readString(file));
+        assertEquals("mine", open().editor().text());
+    }
+
+    @Test
+    void aSettingThatCameBackIsNotCreatedOver() throws IOException {
+        var file = setting("back");
+        openAlpha();
+        openTheSetting();
+
+        controller.saveSetting("config/a.json", null, "mine");
+        drain();
+
+        assertEquals("back", Files.readString(file));
+        assertEquals("error.config_changed", controller.state().messageKey());
+    }
+
+    @Test
+    void aNoteWrittenWhileAChangeIsReadStaysOnScreen() {
+        openAlpha();
+        var waiting = new ArrayDeque<Runnable>();
+        worker = waiting::add;
+        controller.lock(installed("A"), true);
+        waiting.poll().run();
+
+        controller.note(open().instance(), installed("A"), Optional.empty(), "kept");
+        drain();
+
+        assertEquals("kept", open().shelf().noteOf(List.of("modrinth:a")));
+    }
+
+    @Test
+    void aNoteThatCannotBeWrittenIsReported() throws IOException {
+        openAlpha();
+        Files.createDirectories(dir.resolve("instances/alpha/crows-organize.json/in-the-way"));
+
+        assertFalse(controller.note(open().instance(), installed("A"), Optional.empty(), "lost"));
+        assertNotNull(controller.state().messageKey());
+    }
 }

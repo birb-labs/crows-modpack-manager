@@ -28,6 +28,20 @@ public record Organization(Map<ContentKind, Shelf> shelves) {
         return shelves.getOrDefault(kind, Shelf.EMPTY);
     }
 
+    /** These folders, with the notes and the groups left open or closed as the other has them. */
+    Organization annotatedLike(Organization now) {
+        var merged = this;
+        for (var kind : ContentKind.values()) {
+            var mine = shelf(kind);
+            var theirs = now.shelf(kind);
+            if (shelves.containsKey(kind) || !theirs.notes().isEmpty() || !theirs.closed().isEmpty()) {
+                merged = merged.with(kind,
+                        new Shelf(mine.folders(), mine.members(), theirs.closed(), theirs.notes()));
+            }
+        }
+        return merged;
+    }
+
     public Organization with(ContentKind kind, Shelf shelf) {
         var changed = new EnumMap<ContentKind, Shelf>(ContentKind.class);
         changed.putAll(shelves);

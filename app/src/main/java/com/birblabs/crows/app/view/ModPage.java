@@ -24,8 +24,10 @@ import java.time.format.DateTimeParseException;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -42,6 +44,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.DragEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
@@ -74,6 +77,8 @@ final class ModPage extends VBox {
     private final Set<Scene> watched = Collections.newSetFromMap(new WeakHashMap<>());
     private boolean pressing;
     private boolean leaving;
+    private boolean saving;
+    private final Map<Path, String> unsaved = new HashMap<>();
     private String stored = "";
     private final FlowPane gallery = new FlowPane(10, 10);
     private final ScrollPane galleryPart = new ScrollPane(gallery);
@@ -116,8 +121,7 @@ final class ModPage extends VBox {
         note.setWrapText(true);
         note.setPrefRowCount(3);
         note.setMinHeight(USE_PREF_SIZE);
-        note.setTextFormatter(new TextFormatter<String>(change ->
-                change.getControlNewText().length() <= Shelf.NOTE_LIMIT ? change : null));
+        note.setTextFormatter(new TextFormatter<String>(ModPage::withinLimit));
         note.focusedProperty().addListener((observable, before, focused) -> {
             if (focused) {
                 watch(note.getScene());
@@ -174,22 +178,58 @@ final class ModPage extends VBox {
             return;
         }
         scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> pressing = true);
-        scene.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
-            pressing = false;
-            if (leaving) {
-                leaving = false;
-                Platform.runLater(this::leave);
-            }
-        });
+        scene.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> released());
+        // A drag ends without a release.
+        scene.addEventFilter(DragEvent.DRAG_DONE, event -> released());
+    }
+
+    private void released() {
+        pressing = false;
+        if (leaving) {
+            leaving = false;
+            Platform.runLater(this::leave);
+        }
+    }
+
+    private static TextFormatter.Change withinLimit(TextFormatter.Change change) {
+        var room = Shelf.NOTE_LIMIT - (change.getControlNewText().length() - change.getText().length());
+        if (change.getText().length() > room) {
+            change.setText(change.getText().substring(0, Math.max(0, room)));
+            var end = change.getRangeStart() + change.getText().length();
+            change.selectRange(end, end);
+        }
+        return change;
     }
 
     /** Saves what was typed about the item shown, if it changed. */
     void leave() {
         var typed = note.getText().strip();
-        if (noted != null && !typed.equals(stored)) {
+        // Saving redraws the screen, which may come back here.
+        if (noted != null && !saving && !typed.equals(stored) && save(notedIn, noted, notedTwin, typed)) {
             stored = typed;
-            actions.note(notedIn, noted, notedTwin, typed);
         }
+    }
+
+    // What could not be written is kept, and shown again with its item.
+    private boolean save(Instance owner, Installed target, Optional<ProjectRef> twin, String text) {
+        var was = saving;
+        saving = true;
+        try {
+            var saved = actions.note(owner, target, twin, text);
+            if (saved) {
+                unsaved.remove(named(target));
+            } else {
+                unsaved.put(named(target), text);
+            }
+            return saved;
+        } finally {
+            saving = was;
+        }
+    }
+
+    // The same whether the item is turned on or off.
+    private static Path named(Installed target) {
+        return target.file().resolveSibling(target.filename());
     }
 
     private void note() {
@@ -201,7 +241,9 @@ final class ModPage extends VBox {
         var twin = item == null ? Optional.<ProjectRef>empty()
                 : Optional.ofNullable(open.twins().get(item.file()));
         var saved = item == null ? "" : open.shelf().noteOf(ItemKeys.read(item, twin));
-        if (item != null && noted != null && item.file().equals(noted.file())) {
+        // A toggle or an update renames the file of the item that is still shown.
+        if (item != null && noted != null && (item.file().equals(noted.file())
+                || !Collections.disjoint(ItemKeys.read(item, twin), ItemKeys.read(noted, notedTwin)))) {
             noted = item;
             notedTwin = twin;
             if (!saved.equals(stored)) {
@@ -221,10 +263,10 @@ final class ModPage extends VBox {
         notedIn = open.instance();
         notedTwin = twin;
         stored = saved;
-        note.setText(saved);
+        note.setText(item == null ? saved : unsaved.getOrDefault(named(item), saved));
         // Last, because saving redraws the screen, this panel included.
         if (changed) {
-            actions.note(leftIn, left, leftTwin, typed);
+            save(leftIn, left, leftTwin, typed);
         }
     }
 

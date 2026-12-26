@@ -151,7 +151,11 @@ public final class CrowsApp extends Application implements ViewActions {
 
     @Override
     public void stop() {
-        System.exit(0);
+        try {
+            modpacksView.flush();
+        } finally {
+            System.exit(0);
+        }
     }
 
     @Override
