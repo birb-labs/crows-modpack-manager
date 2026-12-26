@@ -159,6 +159,77 @@ class ModpacksControllerTest {
         return open().installed().stream().map(Installed::title).toList();
     }
 
+    private String folder(String name) {
+        return open().shelf().folders().stream().filter(folder -> folder.name().equals(name)).findFirst()
+                .orElseThrow().id();
+    }
+
+    @Test
+    void aFolderSurvivesReopeningTheInstance() throws IOException {
+        openAlpha();
+        controller.createFolder("", "Perf");
+        controller.moveToFolder(List.of(installed("A")), folder("Perf"));
+        controller.openGroup("folder:x", false);
+
+        controller.close();
+        drain();
+        controller.open(controller.state().instances().getFirst().instance());
+        drain();
+
+        assertEquals(folder("Perf"), open().shelf().folderOf(List.of("modrinth:a")));
+        assertEquals(Set.of("folder:x"), open().shelf().closed());
+        assertTrue(Files.exists(dir.resolve("instances/alpha/crows-organize.json")));
+    }
+
+    @Test
+    void aTakenFolderNameIsExplained() {
+        openAlpha();
+        controller.createFolder("", "Perf");
+
+        controller.createFolder("", "perf");
+
+        assertEquals("error.folder_name", controller.state().messageKey());
+        assertEquals(1, open().shelf().folders().size());
+    }
+
+    @Test
+    void switchingAGroupIsOneUndoStep() throws IOException {
+        mod("alpha", "c", "c.jar");
+        openAlpha();
+
+        controller.enableAll(open().installed(), false);
+        drain();
+
+        assertEquals(List.of(false, false), open().installed().stream().map(Installed::enabled).toList());
+
+        controller.undo();
+        drain();
+
+        assertEquals(List.of(true, true), open().installed().stream().map(Installed::enabled).toList());
+        assertNull(open().undoable());
+    }
+
+    @Test
+    void switchingWhatIsAlreadyThereChangesNothing() {
+        openAlpha();
+
+        controller.enableAll(open().installed(), true);
+        drain();
+
+        assertNull(open().undoable());
+    }
+
+    @Test
+    void aDamagedOrganisationFileIsReportedAndKept() throws IOException {
+        Files.writeString(dir.resolve("instances/alpha/crows-organize.json"), "{oops");
+
+        openAlpha();
+
+        assertEquals("error.organize_damaged", controller.state().messageKey());
+        assertEquals("{oops", Files.readString(dir.resolve("instances/alpha/crows-organize.json.broken-1")));
+        assertEquals(List.of(), open().shelf().folders());
+    }
+
     @Test
     void listsInstancesAndOpensOne() {
         controller.refresh();

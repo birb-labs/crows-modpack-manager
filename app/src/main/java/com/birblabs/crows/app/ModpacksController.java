@@ -12,6 +12,10 @@ import com.birblabs.crows.modpack.FileRef;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.ItemKeys;
+import com.birblabs.crows.modpack.JsonStore;
+import com.birblabs.crows.modpack.Organization;
+import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.Library;
@@ -39,11 +43,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class ModpacksController implements ModpackActions {
-    private record Content(List<Installed> installed, String undoable, String messageKey) {}
+    private record Content(List<Installed> installed, String undoable, String messageKey,
+            JsonStore.Loaded<Organization> organization) {}
 
     private record Created(Instance instance, List<ModpacksState.Summary> summaries) {}
 
@@ -90,6 +96,7 @@ public final class ModpacksController implements ModpackActions {
     private List<String> warnings = List.of();
     private Path warned;
     private String undoable;
+    private Organization organization = Organization.empty();
     private ModpacksState.Draft draft;
 
     // A confirmed plan waiting for files only the user can download.
@@ -123,7 +130,7 @@ public final class ModpacksController implements ModpackActions {
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
-                new LinkedHashMap<>(latest), panel, chooser);
+                new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind));
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite);
     }
 
@@ -718,6 +725,75 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
+    public void enableAll(List<Installed> items, boolean enabled) {
+        if (instance == null || pending > 0) {
+            return;
+        }
+        var changed = items.stream().filter(item -> !item.directory() && item.enabled() != enabled).toList();
+        if (!changed.isEmpty()) {
+            change(changed.stream().<Change>map(item -> new Change.Toggle(item, enabled)).toList(),
+                    label(changed.stream().map(Installed::title).toList()));
+        }
+    }
+
+    @Override
+    public void createFolder(String parent, String name) {
+        organize(shelf -> shelf.create(parent, name));
+    }
+
+    @Override
+    public void renameFolder(String id, String name) {
+        organize(shelf -> shelf.rename(id, name));
+    }
+
+    @Override
+    public void deleteFolder(String id) {
+        organize(shelf -> shelf.delete(id));
+    }
+
+    @Override
+    public void moveFolder(String id, String parent) {
+        organize(shelf -> shelf.move(id, parent));
+    }
+
+    @Override
+    public void moveToFolder(List<Installed> items, String folder) {
+        organize(shelf -> {
+            for (var item : items) {
+                var twin = Optional.ofNullable(twins.get(item.file()));
+                // Older keys of the same item must not send it back.
+                shelf = shelf.assign(ItemKeys.read(item, twin), "").assign(ItemKeys.written(item, twin), folder);
+            }
+            return shelf;
+        });
+    }
+
+    @Override
+    public void openGroup(String group, boolean open) {
+        organize(shelf -> shelf.open(group, open));
+    }
+
+    private void organize(UnaryOperator<Shelf> change) {
+        if (instance == null) {
+            return;
+        }
+        var content = kind;
+        messageKey = null;
+        messageSite = null;
+        try {
+            organization = organization(instance)
+                    .update(current -> current.with(content, change.apply(current.shelf(content))));
+        } catch (ModrinthException e) {
+            messageKey = "error." + e.code();
+        }
+        onChange.run();
+    }
+
+    private static JsonStore<Organization> organization(Instance target) {
+        return new JsonStore<>(target.root().resolve(Organization.FILE), Organization.class, Organization::empty);
+    }
+
+    @Override
     public void lock(Installed target, boolean locked) {
         if (instance == null || pending > 0 || target.record().isEmpty()) {
             return;
@@ -809,7 +885,7 @@ public final class ModpacksController implements ModpackActions {
                 throw e;
             }
             var found = content(target, content);
-            return new Content(found.installed(), found.undoable(), "error." + e.code());
+            return new Content(found.installed(), found.undoable(), "error." + e.code(), found.organization());
         }
         return content(target, content);
     }
@@ -878,6 +954,7 @@ public final class ModpacksController implements ModpackActions {
         warnings = List.of();
         warned = null;
         undoable = null;
+        organization = Organization.empty();
     }
 
     private void load() {
@@ -888,7 +965,8 @@ public final class ModpacksController implements ModpackActions {
 
     private Content content(Instance target, ContentKind content) {
         recover(target);
-        return new Content(Library.list(target, content), changes.undoable(target).orElse(null), null);
+        return new Content(Library.list(target, content), changes.undoable(target).orElse(null), null,
+                organization(target).load());
     }
 
     private void loaded(Content content) {
@@ -898,6 +976,10 @@ public final class ModpacksController implements ModpackActions {
         followPanel(content.installed());
         installed = content.installed();
         undoable = content.undoable();
+        organization = content.organization().value();
+        if (content.organization().damaged() && messageKey == null) {
+            messageKey = "error.organize_damaged";
+        }
         var files = installed.stream().map(Installed::file).collect(Collectors.toSet());
         updates.keySet().retainAll(files);
         twins.keySet().retainAll(files);

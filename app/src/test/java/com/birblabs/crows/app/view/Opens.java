@@ -49,6 +49,7 @@ final class Opens {
     ModpacksState.Open build() {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.of(Loader.FORGE), "47.4.10");
         return new ModpacksState.Open(instance, ContentKind.MOD, false, "", installed, Map.of(), List.of(), false,
-                Map.of(), page, null, List.of(), null, Map.of(), List.of(), facts, Map.of(), Map.of(), panel, chooser);
+                Map.of(), page, null, List.of(), null, Map.of(), List.of(), facts, Map.of(), Map.of(), panel, chooser,
+                com.birblabs.crows.modpack.Shelf.EMPTY);
     }
 }

@@ -70,7 +70,8 @@ class InstalledPaneTest {
             Map<ProjectRef, Catalog.About> about) {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
         return new ModpacksState.Open(instance, ContentKind.MOD, false, "", installed, Map.of(), List.of(), false,
-                Map.of(), null, null, List.of(), null, Map.of(), List.of(), facts, about, Map.of(), null, null);
+                Map.of(), null, null, List.of(), null, Map.of(), List.of(), facts, about, Map.of(), null, null,
+                com.birblabs.crows.modpack.Shelf.EMPTY);
     }
 
     private InstalledPane shown(ModpacksState.Open open, Set<Column> columns) {
@@ -218,7 +219,8 @@ class InstalledPaneTest {
             var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
             pane.update(Views.MESSAGES, new ModpacksState.Open(instance, ContentKind.RESOURCE_PACK, false, "", mods,
                     Map.of(), List.of(), false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(),
-                    Map.of(), Map.of(), null, null), Column.defaults(), false);
+                    Map.of(), Map.of(), null, null, com.birblabs.crows.modpack.Shelf.EMPTY),
+                    Column.defaults(), false);
 
             assertEquals(2, table(pane).getItems().size());
             assertTrue(((RadioMenuItem) item(pane, "table-filter", "filter-source-all")).isSelected());

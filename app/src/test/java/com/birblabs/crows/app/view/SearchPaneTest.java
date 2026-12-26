@@ -78,7 +78,8 @@ class SearchPaneTest {
         var results = List.of(new Discovery.Listing(project("a"), Optional.empty()),
                 new Discovery.Listing(project("b"), Optional.empty()));
         var open = new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(installed), Map.of(), results,
-                false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null);
+                false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null,
+                com.birblabs.crows.modpack.Shelf.EMPTY);
 
         FxToolkit.run(() -> {
             var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
@@ -101,7 +102,8 @@ class SearchPaneTest {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
         var results = Stream.of(ids).map(id -> new Discovery.Listing(project(id), Optional.empty())).toList();
         return new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(), Map.of(), results, false,
-                Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null);
+                Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null,
+                com.birblabs.crows.modpack.Shelf.EMPTY);
     }
 
     @Test

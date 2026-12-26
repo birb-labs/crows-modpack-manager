@@ -13,6 +13,7 @@ import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
+import com.birblabs.crows.modpack.Shelf;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
             Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
-            Chooser chooser) {}
+            Chooser chooser, Shelf shelf) {}
 
     /** Other is the same mod on the other site. */
     public record Page(Project project, Optional<ProjectRef> other) {}

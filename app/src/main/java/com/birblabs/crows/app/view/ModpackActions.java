@@ -8,7 +8,7 @@ import com.birblabs.crows.modpack.ProjectRef;
 import java.nio.file.Path;
 import java.util.Optional;
 
-public interface ModpackActions {
+public interface ModpackActions extends OrganizeActions {
     void refresh();
 
     void newInstance();
