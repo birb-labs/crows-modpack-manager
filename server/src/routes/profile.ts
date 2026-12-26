@@ -15,9 +15,9 @@ const PNG_HEADER = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82
 
 const upTo = (length: number) => (value: string) => value.length <= length;
 const RULES: Record<keyof typeof TEXT_FIELDS, (value: string) => boolean> = {
-  bio: upTo(500),
-  gender: upTo(40),
-  pronouns: upTo(40),
+  bio: upTo(4000),
+  gender: upTo(100),
+  pronouns: upTo(100),
   phone: (value) => /^(\+?[0-9 ()-]{0,30})$/.test(value),
   firstName: upTo(60),
   middleName: upTo(60),

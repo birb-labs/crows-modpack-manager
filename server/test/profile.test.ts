@@ -40,13 +40,20 @@ describe('profile visibility', () => {
     for (const body of [outside, await seenBy(friend.token)]) expect(JSON.stringify(body)).not.toContain('@');
   });
 
+  it('takes a long bio, named genders and state codes', async () => {
+    const user = await createUser();
+    const profile = { bio: 'x'.repeat(4000), pronouns: 'x'.repeat(100), gender: 'x'.repeat(100), state: 'BR-SP', phone: '+55 11 91234-5678' };
+    expect((await patch(user.token, profile)).status).toBe(204);
+  });
+
   it('refuses invalid fields', async () => {
     const user = await createUser();
     for (const [body, error] of [
-      [{ bio: 'x'.repeat(501) }, 'invalid_bio'],
+      [{ bio: 'x'.repeat(4001) }, 'invalid_bio'],
       [{ country: 'Brazil' }, 'invalid_country'],
       [{ phone: 'call me' }, 'invalid_phone'],
-      [{ pronouns: 'x'.repeat(41) }, 'invalid_pronouns'],
+      [{ pronouns: 'x'.repeat(101) }, 'invalid_pronouns'],
+      [{ gender: 'x'.repeat(101) }, 'invalid_gender'],
       [{ visibility: { bio: 'nobody' } }, 'invalid_visibility'],
       [{ visibility: { email: 'all' } }, 'invalid_visibility'],
     ] as const) {
