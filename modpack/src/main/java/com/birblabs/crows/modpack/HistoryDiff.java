@@ -98,7 +98,7 @@ public final class HistoryDiff {
         }
     }
 
-    private static Optional<ProjectRef> project(History.Item item) {
+    static Optional<ProjectRef> project(History.Item item) {
         return item.recorded().filter(record -> record.source() != ModRecord.Source.NONE).map(ModRecord::ref);
     }
 

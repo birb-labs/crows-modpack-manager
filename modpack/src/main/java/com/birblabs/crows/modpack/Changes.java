@@ -180,26 +180,29 @@ public final class Changes {
                         throw new ModrinthException("changed_outside");
                     }
                 }
-                case Change.Write write -> inside(instance, write.file());
+                case Change.Write write -> {
+                    if (!writable(instance, write.file())) {
+                        throw new ModrinthException("disk_error");
+                    }
+                }
             }
         }
     }
 
     // A path from a history or a linked folder must not lead a write out of the instance.
-    private static void inside(Instance instance, Path file) throws IOException {
+    static boolean writable(Instance instance, Path file) throws IOException {
         var root = instance.root().toAbsolutePath().normalize();
         var target = file.toAbsolutePath().normalize();
         if (!target.startsWith(root) || Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
-            throw new ModrinthException("disk_error");
+            return false;
         }
         var existing = target.getParent();
         while (!Files.exists(existing)) {
             existing = existing.getParent();
         }
         var real = existing.toRealPath();
-        if (!real.startsWith(root.toRealPath()) && !real.startsWith(instance.gameDir().toRealPath())) {
-            throw new ModrinthException("disk_error");
-        }
+        return Files.isDirectory(real)
+                && (real.startsWith(root.toRealPath()) || real.startsWith(instance.gameDir().toRealPath()));
     }
 
     private static void unchanged(Path folder, Installed listed) throws IOException {

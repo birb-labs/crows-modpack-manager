@@ -44,6 +44,10 @@ public final class Planner {
         this.preferred = preferred;
     }
 
+    Catalog catalog(ModRecord.Source source) {
+        return catalogs.get(source);
+    }
+
     public InstallPlan install(Instance instance, ContentKind kind, ProjectRef project, Optional<String> versionId,
             List<Installed> installed, Optional<ProjectRef> twin) {
         requireLoader(instance, kind);
