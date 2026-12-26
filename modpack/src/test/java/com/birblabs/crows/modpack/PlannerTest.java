@@ -228,4 +228,122 @@ class PlannerTest {
 
         assertEquals(List.of("A"), Planner.dependents(library(), "lib"));
     }
+
+    @Test
+    void theInstalledVersionDecidesTheChannelNotTheRecord() throws IOException {
+        installed("a", "a1", "", true, false);
+        answers(version("%1", "%", "release", "2026-01-01T00:00:00Z"),
+                version("%2", "%", "release", "2026-02-01T00:00:00Z"));
+
+        planner.updates(instance(), ContentKind.MOD, library());
+
+        var asked = server.requests.stream().filter(request -> request.path().equals("/version_files/update")).toList();
+        assertTrue(asked.getFirst().text().contains("\"version_types\":[\"release\"]"), asked.getFirst().text());
+    }
+
+    private void fromCurseForge(String name, boolean enabled) throws IOException {
+        var mods = Files.createDirectories(dir.resolve("minecraft/mods/.index")).getParent();
+        Files.writeString(mods.resolve(name + "-curse.jar" + (enabled ? "" : ".disabled")), name);
+        Files.writeString(mods.resolve(".index/" + name + ".pw.toml"), "name='" + name + "'\nfilename='" + name
+                + "-curse.jar'\n[update.curseforge]\nproject-id=1\nfile-id=2\n");
+    }
+
+    private void modrinthKnows(String file, String project) throws IOException {
+        var hash = ModrinthClient.sha512(dir.resolve("minecraft/mods/" + file));
+        server.json("/version_files", 200,
+                "{\"" + hash + "\":" + version(project + "7", project, "release", "2026-01-01T00:00:00Z") + "}");
+    }
+
+    private void needsLibrary() {
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z", "required:lib"));
+        available("lib", version("lib9", "lib", "release", "2026-01-01T00:00:00Z"));
+        catalogue("a", "lib");
+    }
+
+    @Test
+    void aLibraryFromCurseForgeIsNotInstalledAgain() throws IOException {
+        fromCurseForge("lib", true);
+        modrinthKnows("lib-curse.jar", "lib");
+        needsLibrary();
+
+        assertEquals(List.of("INSTALL a a1"), summary(install("a").items()));
+    }
+
+    @Test
+    void aDisabledLibraryFromCurseForgeIsEnabled() throws IOException {
+        fromCurseForge("lib", false);
+        modrinthKnows("lib-curse.jar.disabled", "lib");
+        needsLibrary();
+
+        assertEquals(List.of("ENABLE lib lib7", "INSTALL a a1"), summary(install("a").items()));
+    }
+
+    @Test
+    void installingWhatCameFromCurseForgeReplacesIt() throws IOException {
+        fromCurseForge("lib", true);
+        modrinthKnows("lib-curse.jar", "lib");
+        needsLibrary();
+
+        var plan = install("lib");
+
+        assertEquals(List.of("REPLACE lib lib9"), summary(plan.items()));
+        assertEquals("lib-curse.jar", plan.items().getFirst().current().orElseThrow().filename());
+    }
+
+    @Test
+    void warnsAboutAModOfTheSameNameThatModrinthDoesNotKnow() throws IOException {
+        fromCurseForge("Lib", true);
+        server.json("/version_files", 200, "{}");
+        needsLibrary();
+
+        var plan = install("a");
+
+        assertEquals(List.of("INSTALL a a1", "INSTALL lib lib9"), summary(plan.items()));
+        assertEquals(List.of("Lib"), plan.duplicates());
+    }
+
+    @Test
+    void aMissingOptionalProjectDoesNotBlockTheInstall() {
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z", "optional:gone"));
+        catalogue("a");
+
+        var plan = install("a");
+
+        assertEquals(List.of("INSTALL a a1"), summary(plan.items()));
+        assertEquals(List.of(), plan.optional());
+    }
+
+    @Test
+    void aMissingRequiredProjectIsListedAsUnavailable() {
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z", "required:gone"));
+        server.json("/project/gone/version", 404, "{}");
+        catalogue("a");
+
+        var plan = install("a");
+
+        assertEquals(List.of("INSTALL a a1"), summary(plan.items()));
+        assertEquals(List.of("gone"), plan.unavailable());
+    }
+
+    @Test
+    void aDeletedPinnedVersionFallsBackToTheNewest() {
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z", "required:b")
+                .replace("\"dependency_type\"", "\"version_id\":\"b0\",\"dependency_type\""));
+        server.json("/version/b0", 404, "{}");
+        available("b", version("b1", "b", "release", "2026-01-01T00:00:00Z"));
+        catalogue("a", "b");
+
+        assertEquals(List.of("INSTALL a a1", "INSTALL b b1"), summary(install("a").items()));
+    }
+
+    @Test
+    void anUpdateWhoseProjectIsGoneDoesNotBlockTheOthers() throws IOException {
+        installed("a", "a1", "release", true, false);
+        installed("b", "b1", "release", true, false);
+        answers(version("%1", "%", "release", "2026-01-01T00:00:00Z"),
+                version("%2", "%", "release", "2026-02-01T00:00:00Z"));
+        catalogue("a");
+
+        assertEquals(List.of("REPLACE a a2"), summary(planner.updates(instance(), ContentKind.MOD, library())));
+    }
 }

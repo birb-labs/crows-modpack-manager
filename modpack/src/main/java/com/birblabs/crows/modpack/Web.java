@@ -34,7 +34,7 @@ final class Web {
     <T> T json(HttpRequest request, Type type) {
         var response = await(request, HttpResponse.BodyHandlers.ofByteArray(), CALL);
         if (response.statusCode() / 100 != 2) {
-            throw new ModrinthException("server_error");
+            throw new ModrinthException(response.statusCode() == 404 ? "not_found" : "server_error");
         }
         try {
             T value = GSON.fromJson(new String(response.body(), StandardCharsets.UTF_8), type);

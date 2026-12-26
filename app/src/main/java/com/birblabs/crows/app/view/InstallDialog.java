@@ -47,6 +47,7 @@ final class InstallDialog extends VBox {
         note(messages, "modpacks.optional", plan.optional());
         note(messages, "modpacks.conflicts", plan.conflicts(), "error");
         note(messages, "modpacks.unavailable", plan.unavailable(), "error");
+        note(messages, "modpacks.duplicates", plan.duplicates(), "error");
         getChildren().add(buttons);
     }
 
