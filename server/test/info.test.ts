@@ -6,7 +6,7 @@ describe('server info', () => {
   it('describes the server', async () => {
     const { status, body } = await api('/api/info');
     expect(status).toBe(200);
-    expect(body).toEqual({ name: 'Birb Labs', api: 1, registrationOpen: false });
+    expect(body).toEqual({ name: 'Birb Labs', api: 1, registrationOpen: false, curseforge: true });
   });
 
   it('answers unknown routes with a JSON error', async () => {

@@ -58,6 +58,19 @@ Tudo dentro da pasta `server`.
 7. No programa, abra **Configurações > Servidor** (ou **Alterar** na tela de entrada) e informe o
    endereço.
 
+## CurseForge (opcional)
+
+Para o programa mostrar mods do CurseForge, peça uma chave em https://console.curseforge.com,
+grave como segredo e publique de novo:
+
+```sh
+pnpm wrangler secret put CURSEFORGE_KEY
+pnpm wrangler deploy
+```
+
+O servidor só repassa os pedidos de quem entrou com conta, com limite de 300 a cada 15 minutos,
+e não guarda as respostas. Sem a chave, o programa usa só o Modrinth.
+
 Os demais usuários são criados na página **Usuários** do programa, onde também dá para abrir o
 cadastro a qualquer pessoa.
 
@@ -81,6 +94,7 @@ Crie `.dev.vars` com:
 
 ```
 PEPPER=qualquer-valor-local
+CURSEFORGE_KEY=sua-chave-opcional
 SITE_ORIGIN=http://localhost:8787
 ```
 

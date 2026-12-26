@@ -4,6 +4,7 @@ export interface Env {
   SITE_ORIGIN: string;
   SERVER_NAME: string;
   PEPPER: string;
+  CURSEFORGE_KEY?: string;
 }
 
 export type Role = 'root' | 'admin' | 'editor' | 'member';

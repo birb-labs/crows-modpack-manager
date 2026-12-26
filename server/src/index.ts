@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { admin } from './routes/admin';
+import { curseforge } from './routes/curseforge';
 import { friends } from './routes/friends';
 import { info } from './routes/info';
 import { webLinks } from './routes/links';
@@ -27,6 +28,7 @@ app.route('/web', webLinks);
 app.route('/api', admin);
 app.route('/api', profile);
 app.route('/api', friends);
+app.route('/api/curseforge', curseforge);
 app.route('/', pages);
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((error, c) => {
