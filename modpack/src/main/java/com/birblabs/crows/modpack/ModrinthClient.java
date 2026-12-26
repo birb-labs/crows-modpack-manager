@@ -223,7 +223,8 @@ public final class ModrinthClient implements Catalog {
         var about = new LinkedHashMap<String, About>();
         found.forEach(project -> about.put(required(project.id()), new About(text(project.title()),
                 text(project.iconUrl()), creators.getOrDefault(project.team(), List.of()),
-                list(project.categories()).contains("library") || list(project.more()).contains("library"))));
+                list(project.categories()).contains("library") || list(project.more()).contains("library"),
+                Stream.concat(list(project.categories()).stream(), list(project.more()).stream()).distinct().toList())));
         return about;
     }
 

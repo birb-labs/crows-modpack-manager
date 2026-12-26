@@ -117,7 +117,7 @@ class InstalledPaneTest {
         var mod = mod("jade", "modrinth", true, false);
         var facts = new Insight.Facts(List.of(new Insight.Link(new ProjectRef(MODRINTH, "lib"), "Some Library",
                 Optional.empty(), Insight.State.MISSING)), List.of(), List.of(), List.of(), List.of(), true);
-        var known = new Catalog.About("Jade", "https://x/i.png", List.of("Snownee"), false);
+        var known = new Catalog.About("Jade", "https://x/i.png", List.of("Snownee"), false, List.of());
 
         var row = InstalledPane.row(mod, new ProjectRef(CURSEFORGE, "5"), null, known, facts, Map.of(), Views.MESSAGES);
 

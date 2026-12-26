@@ -297,8 +297,8 @@ class CurseForgeClientTest {
 
         var about = client.about(List.of("1", "2"));
 
-        assertEquals(new Catalog.About("jei name", "https://media/logo.png", List.of("mezz", "other"), true),
-                about.get("1"));
+        assertEquals(new Catalog.About("jei name", "https://media/logo.png", List.of("mezz", "other"), true,
+                List.of("API and Library")), about.get("1"));
         assertFalse(about.get("2").library());
     }
 

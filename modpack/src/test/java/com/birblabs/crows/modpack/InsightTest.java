@@ -55,7 +55,7 @@ class InsightTest {
 
     private static Map<ProjectRef, Catalog.About> libraries(String... ids) {
         return Arrays.stream(ids).collect(Collectors.toMap(InsightTest::ref,
-                id -> new Catalog.About("Mod " + id, "", List.of(), true)));
+                id -> new Catalog.About("Mod " + id, "", List.of(), true, List.of())));
     }
 
     @Test
@@ -67,7 +67,7 @@ class InsightTest {
         var facts = Insight.of(List.of(app, off, here),
                 Map.of(ref("app"), List.of(needs("gone"), needs("off"), needs("here"),
                         new ProjectVersion.Dependency("extra", null, "optional"))),
-                Map.of(ref("gone"), new Catalog.About("Gone Lib", "", List.of(), false)), Map.of()).get(app.file());
+                Map.of(ref("gone"), new Catalog.About("Gone Lib", "", List.of(), false, List.of())), Map.of()).get(app.file());
 
         assertEquals(List.of(MISSING, DISABLED, INSTALLED), facts.required().stream().map(Insight.Link::state).toList());
         assertEquals("Gone Lib", facts.required().getFirst().title());
@@ -84,7 +84,7 @@ class InsightTest {
         var facts = Insight.of(List.of(app, twin, titled),
                 Map.of(new ProjectRef(CURSEFORGE, "99"), List.of(needs("55"), needs("77"))),
                 Map.of(new ProjectRef(CURSEFORGE, "77"),
-                        new Catalog.About("Mod cloth (Fabric/Forge)", "", List.of(), false)),
+                        new Catalog.About("Mod cloth (Fabric/Forge)", "", List.of(), false, List.of())),
                 Map.of(twin.file(), new ProjectRef(CURSEFORGE, "55"))).get(app.file());
 
         assertTrue(facts.missing().isEmpty(), facts.missing().toString());
@@ -163,7 +163,7 @@ class InsightTest {
         var link = Insight.of(List.of(app, unknown), Map.of(), Map.of(), Map.of()).get(app.file()).required()
                 .getFirst();
         var named = Insight.of(List.of(app, unknown), Map.of(),
-                Map.of(ref("lib"), new Catalog.About("Lib", "", List.of(), false)), Map.of()).get(app.file());
+                Map.of(ref("lib"), new Catalog.About("Lib", "", List.of(), false, List.of())), Map.of()).get(app.file());
 
         assertEquals(Insight.State.UNKNOWN, link.state());
         assertTrue(Insight.of(List.of(app, unknown), Map.of(), Map.of(), Map.of()).get(app.file()).missing().isEmpty());

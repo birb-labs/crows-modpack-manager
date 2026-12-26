@@ -19,7 +19,7 @@ public interface Catalog {
 
     List<Project> projects(List<String> ids);
 
-    record About(String title, String iconUrl, List<String> creators, boolean library) {}
+    record About(String title, String iconUrl, List<String> creators, boolean library, List<String> categories) {}
 
     Map<String, About> about(List<String> ids);
 

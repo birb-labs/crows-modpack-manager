@@ -115,7 +115,8 @@ public final class CurseForgeClient implements Catalog {
         mods(ids).forEach(mod -> about.put(Long.toString(mod.id()), new About(text(mod.name()),
                 mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
                 list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).toList(),
-                list(mod.categories()).stream().anyMatch(category -> LIBRARY.equals(category.name())))));
+                list(mod.categories()).stream().anyMatch(category -> LIBRARY.equals(category.name())),
+                list(mod.categories()).stream().map(Named::name).filter(Objects::nonNull).toList())));
         return about;
     }
 

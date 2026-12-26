@@ -221,10 +221,11 @@ class ModrinthClientTest {
 
         var about = client.about(List.of("p1", "p2", "p3"));
 
-        assertEquals(new Catalog.About("Api", "https://cdn.modrinth.com/i.png", List.of("maker", "helper"), true),
-                about.get("p1"));
+        assertEquals(new Catalog.About("Api", "https://cdn.modrinth.com/i.png", List.of("maker", "helper"), true,
+                List.of("library")), about.get("p1"));
+        assertEquals(List.of("utility", "library"), about.get("p2").categories());
         assertTrue(about.get("p2").library());
-        assertEquals(new Catalog.About("Ore", "", List.of(), false), about.get("p3"));
+        assertEquals(new Catalog.About("Ore", "", List.of(), false, List.of("worldgen")), about.get("p3"));
     }
 
     @Test
@@ -232,7 +233,7 @@ class ModrinthClientTest {
         server.json("/projects", 200, "[{\"id\":\"p1\",\"slug\":\"api\",\"title\":\"Api\",\"team\":\"t1\"}]");
         server.json("/teams", 500, "{}");
 
-        assertEquals(new Catalog.About("Api", "", List.of(), false), client.about(List.of("p1")).get("p1"));
+        assertEquals(new Catalog.About("Api", "", List.of(), false, List.of()), client.about(List.of("p1")).get("p1"));
     }
 
     @Test
