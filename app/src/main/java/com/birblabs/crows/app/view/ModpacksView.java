@@ -167,6 +167,7 @@ public final class ModpacksView extends VBox {
             }
             creation.update(messages, language.locale(), modpacks.draft(), modpacks.busy());
             show(creation);
+            keepFocus(creation);
             return;
         }
         var open = modpacks.open();
@@ -180,6 +181,7 @@ public final class ModpacksView extends VBox {
                 cards();
             }
             show(home);
+            keepFocus(instanceFilter);
             return;
         }
         var root = open.instance().root();
@@ -194,12 +196,20 @@ public final class ModpacksView extends VBox {
         choices(open, relabel);
         warning(open);
         installed.update(messages, open.installed(), open.updates(), modpacks.busy());
-        filter.setPromptText(messages.get("modpacks.filter", open.installed().size()));
+        filter.setPromptText(messages.count("modpacks.filter", open.installed().size()));
         search.setPromptText(messages.get("modpacks.search_hint"));
         set(options, List.of(choices, open.searching() ? search : filter));
         visible(options, open.pending() == null);
         body(open);
         show(instance);
+        keepFocus(open.pending() != null ? install : open.searching() ? search : filter);
+    }
+
+    private void keepFocus(Node fallback) {
+        var owner = getScene() == null ? null : getScene().getFocusOwner();
+        if (owner != null && (owner.getScene() == null || owner.isDisabled())) {
+            fallback.requestFocus();
+        }
     }
 
     private void header(ModpacksState.Open open, boolean busy) {
@@ -294,8 +304,8 @@ public final class ModpacksView extends VBox {
                 continue;
             }
             var title = new Label(found.name());
-            var details = Ui.label(version(found) + ", " + messages.get("modpacks.mod_count", summary.mods()),
-                    "muted", "small");
+            var details = new Label(version(found) + ", " + messages.count("modpacks.mod_count", summary.mods()));
+            details.getStyleClass().addAll("muted", "small");
             var text = new VBox(title, details);
             text.setMinWidth(0);
             var row = new HBox(12, summary.icon().map(this::icon).map(ModpacksView::picture)

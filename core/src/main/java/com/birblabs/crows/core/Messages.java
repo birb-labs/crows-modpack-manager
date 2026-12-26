@@ -22,4 +22,8 @@ public final class Messages {
     public String get(String key, Object... args) {
         return String.format(language.locale(), bundle.getString(key), args);
     }
+
+    public String count(String key, int amount) {
+        return get(amount == 1 && has(key + ".one") ? key + ".one" : key, amount);
+    }
 }

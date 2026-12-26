@@ -172,6 +172,13 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void undoNamesOnlyTheFirstOfManyItems() {
+        assertEquals("B", ModpacksController.label(List.of("B")));
+        assertEquals("B, C", ModpacksController.label(List.of("B", "C")));
+        assertEquals("B +2", ModpacksController.label(List.of("B", "C", "D")));
+    }
+
+    @Test
     void offersUndoAfterAChange() {
         openAlpha();
 

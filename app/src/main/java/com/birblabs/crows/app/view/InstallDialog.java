@@ -43,7 +43,7 @@ final class InstallDialog extends VBox {
                 busy || plan.items().isEmpty(), actions::confirm);
         var buttons = new HBox(10, Ui.spacer(), cancel, confirm);
 
-        getChildren().setAll(Ui.label(messages.get("modpacks.confirm_title", plan.items().size()), "heading"), scroll);
+        getChildren().setAll(Ui.label(messages.count("modpacks.confirm_title", plan.items().size()), "heading"), scroll);
         note(messages, "modpacks.optional", plan.optional());
         note(messages, "modpacks.conflicts", plan.conflicts(), "error");
         note(messages, "modpacks.unavailable", plan.unavailable(), "error");

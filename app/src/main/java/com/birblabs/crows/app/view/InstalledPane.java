@@ -48,7 +48,19 @@ final class InstalledPane extends VBox {
         if (!items.equals(installed)) {
             items.setAll(installed);
         }
+        holdFocus();
         list.refresh();
+    }
+
+    // refresh rebuilds the rows, and a focused button that leaves the scene hands focus to the navigation bar
+    private void holdFocus() {
+        var owner = getScene() == null ? null : getScene().getFocusOwner();
+        for (var node = owner == null ? null : owner.getParent(); node != null; node = node.getParent()) {
+            if (node == list) {
+                list.requestFocus();
+                return;
+            }
+        }
     }
 
     void filter(String text) {

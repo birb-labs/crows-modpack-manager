@@ -260,7 +260,7 @@ public final class ModpacksController implements ModpackActions {
         var items = plan.items();
         plan = null;
         change(items.stream().<Change>map(Change.Put::new).toList(),
-                items.stream().map(item -> item.project().title()).collect(Collectors.joining(", ")));
+                label(items.stream().map(item -> item.project().title()).toList()));
     }
 
     @Override
@@ -374,6 +374,10 @@ public final class ModpacksController implements ModpackActions {
         var content = kind;
         var present = installed;
         run(() -> planner.complete(target, content, chosen, present), found -> plan = found);
+    }
+
+    static String label(List<String> titles) {
+        return titles.size() < 3 ? String.join(", ", titles) : titles.getFirst() + " +" + (titles.size() - 1);
     }
 
     private void change(List<Change> list, String label) {

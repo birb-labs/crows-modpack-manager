@@ -89,11 +89,16 @@ final class Ui {
             view.setFitHeight(size);
             return view;
         }
-        var letter = new Label(name.substring(0, 1).toUpperCase(Locale.ROOT));
+        var letter = new Label(initial(name));
         letter.getStyleClass().add("avatar");
         letter.setMinSize(size, size);
         letter.setMaxSize(size, size);
         return letter;
+    }
+
+    static String initial(String name) {
+        return name.codePoints().filter(Character::isLetterOrDigit).findFirst().stream()
+                .mapToObj(Character::toString).map(found -> found.toUpperCase(Locale.ROOT)).findFirst().orElse("?");
     }
 
     static void copy(String text) {

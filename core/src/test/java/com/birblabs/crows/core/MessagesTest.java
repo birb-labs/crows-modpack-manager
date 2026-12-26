@@ -2,6 +2,7 @@ package com.birblabs.crows.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -38,6 +39,19 @@ class MessagesTest {
                 var text = bundle.getProperty(key);
                 assertFalse(text.isBlank(), suffix + " " + key);
                 assertFalse(FORBIDDEN.matcher(text).find(), suffix + " " + key);
+            }
+        }
+    }
+
+    @Test
+    void counts_of_one_use_the_singular_text() {
+        for (var language : Language.values()) {
+            var messages = Messages.load(language);
+            for (var key : new String[] {"modpacks.mod_count", "modpacks.filter", "modpacks.confirm_title"}) {
+                assertTrue(messages.has(key + ".one"), language + " " + key);
+                assertEquals(messages.get(key + ".one", 1), messages.count(key, 1));
+                assertEquals(messages.get(key, 2), messages.count(key, 2));
+                assertEquals(messages.get(key, 0), messages.count(key, 0));
             }
         }
     }
