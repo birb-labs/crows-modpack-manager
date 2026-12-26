@@ -185,8 +185,27 @@ public final class AccountController implements AccountActions {
             case PROFILE -> reload();
             case FRIENDS -> loadFriends();
             case USERS -> loadUsers();
-            case HOME, MODPACKS, SETTINGS -> {}
+            case MODPACKS -> recheck();
+            case HOME, SETTINGS -> {}
         }
+    }
+
+    // The server may have started to require two-step verification since the account was last read.
+    private void recheck() {
+        if (!(session instanceof Session.SignedIn(var account, var offline)) || offline) {
+            return;
+        }
+        background.execute(() -> {
+            try {
+                var fresh = service.refresh();
+                ui.accept(() -> {
+                    show(fresh);
+                    changed();
+                });
+            } catch (RuntimeException e) {
+                // The tab works with what is already known.
+            }
+        });
     }
 
     // Held on the setup screen: nothing set up yet, or the codes that setting up just showed not yet dismissed.
@@ -325,7 +344,7 @@ public final class AccountController implements AccountActions {
 
     @Override
     public void disableTotp() {
-        sensitive("mfa.password", key -> service.api().totpDisable(key));
+        sensitive("mfa.password", key -> removeMethod(() -> service.api().totpDisable(key)));
     }
 
     @Override
@@ -349,7 +368,7 @@ public final class AccountController implements AccountActions {
     @Override
     public void removePasskey(String id) {
         withKey("passkeys.password", key -> {
-            service.api().deletePasskey(id, key);
+            removeMethod(() -> service.api().deletePasskey(id, key));
             return service.refresh();
         }, changed -> {
             drafts.clear("passkeys.password");
@@ -559,6 +578,18 @@ public final class AccountController implements AccountActions {
             show(changed);
             done.run();
         });
+    }
+
+    // Here the refusal means this is the account's last method, which the general text would not say.
+    private static void removeMethod(Runnable removal) {
+        try {
+            removal.run();
+        } catch (ApiException e) {
+            if (e.code().equals("mfa_required")) {
+                throw new IllegalArgumentException("mfa_last_method", e);
+            }
+            throw e;
+        }
     }
 
     private <T> void withKey(String passwordDraft, Function<String, T> request, Consumer<T> done) {

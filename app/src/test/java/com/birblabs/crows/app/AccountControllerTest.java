@@ -686,4 +686,33 @@ class AccountControllerTest {
 
         assertEquals("", drafts.get("profile.editing"));
     }
+
+    @Test
+    void openingModpacksNoticesThatTwoStepsBecameRequired() {
+        signedIn();
+        server.json("/api/me", 200, UNSECURED);
+
+        controller.opened(Tab.MODPACKS);
+        assertFalse(controller.state().busy());
+        drain();
+
+        assertTrue(controller.state().held());
+    }
+
+    @Test
+    void refusingToRemoveTheLastMethodSaysHowToReplaceIt() {
+        signedIn();
+        server.json("/api/me/totp/disable", 403, "{\"error\":\"mfa_required\"}");
+        server.json("/api/me/passkeys/p1/delete", 403, "{\"error\":\"mfa_required\"}");
+
+        drafts.set("mfa.password", "open sesame");
+        controller.disableTotp();
+        drain();
+        assertEquals("error.mfa_last_method", controller.state().messageKey());
+
+        drafts.set("passkeys.password", "open sesame");
+        controller.removePasskey("p1");
+        drain();
+        assertEquals("error.mfa_last_method", controller.state().messageKey());
+    }
 }

@@ -347,6 +347,10 @@ public final class CurseForgeClient implements Catalog {
         if (status == 401) {
             return new ModrinthException("unauthorized");
         }
+        // Only the server's own sign-in check answers this; a refusal from CurseForge arrives as 503.
+        if (status == 403) {
+            return new ModrinthException("mfa_required");
+        }
         if (status == 502 || status == 503 || status == 404 && path.startsWith(SEARCH)) {
             return new ModrinthException("curseforge_unavailable");
         }

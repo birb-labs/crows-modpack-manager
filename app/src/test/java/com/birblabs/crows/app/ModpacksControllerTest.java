@@ -784,6 +784,35 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void aChangelogOnItsWayIsNotAskedForTwice() {
+        openAlpha();
+        forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
+        controller.versions(onCurseForge(5), Optional.empty());
+        drain();
+        var queued = new ArrayDeque<Runnable>();
+        worker = queued::add;
+
+        controller.selectVersion("7");
+        controller.selectVersion("7");
+
+        assertEquals(1, queued.size());
+    }
+
+    @Test
+    void creatorsThatCouldNotBeReadAreAskedForAgain() {
+        server.json("/projects", 200, "[{\"id\":\"a\",\"slug\":\"a\",\"title\":\"A\",\"team\":\"t1\"}]");
+        server.json("/teams", 500, "{}");
+        openAlpha();
+        server.json("/teams", 200,
+                "[[{\"team_id\":\"t1\",\"role\":\"Owner\",\"user\":{\"username\":\"maker\"}}]]");
+
+        controller.enable(installed("A"), false);
+        drain();
+
+        assertEquals(List.of("maker"), open().about().get(onModrinth("a")).creators());
+    }
+
+    @Test
     void remembersThatAChangelogCouldNotBeRead() {
         openAlpha();
         forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));

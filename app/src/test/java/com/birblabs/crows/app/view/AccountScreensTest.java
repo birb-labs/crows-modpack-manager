@@ -16,6 +16,7 @@ import com.birblabs.crows.account.Role;
 import com.birblabs.crows.account.Session;
 import java.util.ArrayList;
 import java.util.List;
+import javafx.scene.control.Label;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
@@ -182,6 +183,17 @@ class AccountScreensTest {
                     users, null, null, List.of(), List.of(), null, java.util.Map.of(), true);
             var page = new UsersPage(views.view(Tab.USERS, bare), views.record(AccountActions.class));
             assertTrue(FxToolkit.find(page, ToggleSwitch.class, "require-mfa").isDisabled());
+        });
+    }
+
+    @Test
+    void the_setup_screen_says_why_it_is_off_without_internet() {
+        FxToolkit.run(() -> {
+            var offline = Views.state(new Session.SignedIn(Views.account(UNSECURED), true));
+            var page = new EnrollPage(views.view(Tab.FRIENDS, offline), views.record(AccountActions.class));
+
+            assertEquals(Views.MESSAGES.get("enroll.offline"),
+                    FxToolkit.find(page, Label.class, "enroll-offline").getText());
         });
     }
 }

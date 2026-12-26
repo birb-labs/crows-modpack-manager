@@ -219,7 +219,7 @@ class CurseForgeClientTest {
     @Test
     void namesWhatIsWrong() {
         for (var expected : new String[][] {{"503", "curseforge_unavailable"}, {"502", "curseforge_unavailable"},
-                {"401", "unauthorized"}, {"429", "rate_limited"}, {"404", "curseforge_unavailable"}, {"500", "server_error"}}) {
+                {"401", "unauthorized"}, {"403", "mfa_required"}, {"429", "rate_limited"}, {"404", "curseforge_unavailable"}, {"500", "server_error"}}) {
             server.json(API + "/search", Integer.parseInt(expected[0]), "{}");
 
             var error = assertThrows(ModrinthException.class, () -> client.search(query(ContentKind.MOD, null, 0)));

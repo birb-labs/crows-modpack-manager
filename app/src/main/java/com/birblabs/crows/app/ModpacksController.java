@@ -29,6 +29,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +85,7 @@ public final class ModpacksController implements ModpackActions {
     private int panelRequest;
     private ModpacksState.Chooser chooser;
     private int chooserRequest;
+    private final Set<String> fetching = new HashSet<>();
     private InstallPlan plan;
     private List<String> warnings = List.of();
     private Path warned;
@@ -493,6 +496,9 @@ public final class ModpacksController implements ModpackActions {
         }
         var request = chooserRequest;
         var project = chooser.project();
+        if (!fetching.add(request + "/" + versionId)) {
+            return;
+        }
         background.execute(() -> {
             Optional<String> text;
             try {
@@ -997,7 +1003,9 @@ public final class ModpacksController implements ModpackActions {
                                                 new ProjectRef(source, record.versionId()), List.of()).stream())
                                         .filter(dependency -> dependency.projectId() != null)
                                         .map(dependency -> new ProjectRef(source, dependency.projectId())))
-                        .filter(ref -> ref.source() == source && !about.containsKey(ref))
+                        // Creators are asked for apart, so a list without them is asked again.
+                        .filter(ref -> ref.source() == source
+                                && (!about.containsKey(ref) || about.get(ref).creators().isEmpty()))
                         .map(ProjectRef::id)
                         .distinct()
                         .toList();

@@ -20,7 +20,7 @@ class ErrorMessagesTest {
         var codes = new TreeSet<>(List.of(
                 "offline", "server_error", "update_required", "invalid_server", "invalid_image", "username_taken", "email_taken",
                 "instance_running", "undo_conflict", "bad_download", "unsafe_name", "disk_error", "invalid_name",
-                "curseforge_unavailable", "curseforge_off", "blocked", "rate_limited", "no_loader"));
+                "curseforge_unavailable", "curseforge_off", "blocked", "rate_limited", "no_loader", "mfa_last_method"));
         var thrown = Pattern.compile("(?:ApiError\\(\\d+, |error: )'(\\w+)'");
         List<Path> sources;
         try (var files = Files.walk(Path.of("../server/src"))) {
