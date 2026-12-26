@@ -1,0 +1,323 @@
+package com.birblabs.crows.modpack;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.birblabs.crows.account.FakeServer;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ChangesTest {
+    private final FakeServer server = new FakeServer();
+    private boolean running;
+
+    @TempDir
+    Path dir;
+
+    private Instance instance;
+    private Changes changes;
+
+    @BeforeEach
+    void start() throws IOException {
+        var root = dir.resolve("instance");
+        Files.createDirectories(root.resolve("minecraft/mods"));
+        instance = new Instance(root, "A", "default", "1.20.1", Optional.of(Loader.FORGE), "47");
+        changes = new Changes(dir.resolve("undo"), new ModrinthClient(server.uri(), "tests"), target -> running);
+    }
+
+    @AfterEach
+    void stop() {
+        server.close();
+    }
+
+    private Path mods() {
+        return instance.folder(ContentKind.MOD);
+    }
+
+    private void file(String name, String content) throws IOException {
+        var path = instance.gameDir().resolve(name);
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, content);
+    }
+
+    private void record(String slug, String filename, String source) throws IOException {
+        var update = source.equals("modrinth")
+                ? "[update.modrinth]\nmod-id = '" + slug + "'\nversion = '" + slug + "1'\n"
+                : "[update.curseforge]\nproject-id = 1\nfile-id = 2\n";
+        file("mods/.index/" + slug + ".pw.toml", "filename = '" + filename + "'\nname = '" + slug + "'\n" + update);
+    }
+
+    private Installed installed(String title) {
+        return Library.list(instance, ContentKind.MOD).stream()
+                .filter(item -> item.title().equals(title))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private InstallPlan.Item item(InstallPlan.Action action, String slug, String filename, Installed current) {
+        var content = ("content of " + filename).getBytes(StandardCharsets.UTF_8);
+        server.reply("/files/" + slug, 200, "application/java-archive", content);
+        var version = new ProjectVersion(slug + "2", slug, slug, "2", "release", "2026-01-02T00:00:00Z", "",
+                List.of("forge"), List.of("1.20.1"), List.of(),
+                new FileRef(server.uri() + "/files/" + slug, filename, sha512(content), content.length));
+        var project = new Project(slug, slug, slug, "", "", "", "", 0, 0, "", List.of(), List.of(), Map.of(), "",
+                "both");
+        return new InstallPlan.Item(action, project, version, Optional.ofNullable(current));
+    }
+
+    private static String sha512(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void apply(Change... list) {
+        changes.apply(instance, ContentKind.MOD, List.of(list), "label");
+    }
+
+    private Change put(InstallPlan.Action action, String slug, String filename, Installed current) {
+        return new Change.Put(item(action, slug, filename, current));
+    }
+
+    private Map<String, String> snapshot() {
+        var files = new TreeMap<String, String>();
+        try (Stream<Path> paths = Files.walk(instance.root())) {
+            paths.filter(Files::isRegularFile).forEach(path -> {
+                try {
+                    files.put(instance.gameDir().relativize(path).toString().replace('\\', '/'),
+                            Files.readString(path));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return files;
+    }
+
+    private String code(Runnable action) {
+        return assertThrows(ModrinthException.class, action::run).code();
+    }
+
+    @Test
+    void installsFileAndRecord() throws IOException {
+        apply(put(InstallPlan.Action.INSTALL, "a", "a.jar", null));
+
+        assertEquals("content of a.jar", Files.readString(mods().resolve("a.jar")));
+        var record = ModRecord.read(mods().resolve(".index/a.pw.toml")).orElseThrow();
+        assertEquals("a2", record.versionId());
+        assertEquals("a.jar", record.filename());
+        assertEquals(Optional.of("label"), changes.undoable(instance));
+    }
+
+    @Test
+    void replacingRemovesTheOldFileAndRecord() throws IOException {
+        file("mods/a-1.jar", "old");
+        record("oldslug", "a-1.jar", "modrinth");
+
+        apply(put(InstallPlan.Action.REPLACE, "a", "a-2.jar", installed("oldslug")));
+
+        assertEquals(List.of("mods/.index/a.pw.toml", "mods/a-2.jar"), List.copyOf(snapshot().keySet()));
+    }
+
+    @Test
+    void replacingKeepsAModDisabledAndLocked() throws IOException {
+        file("mods/a-1.jar.disabled", "old");
+        record("a", "a-1.jar", "modrinth");
+        changes.lock(instance, ContentKind.MOD, installed("a"), true);
+
+        apply(put(InstallPlan.Action.REPLACE, "a", "a-2.jar", installed("a")));
+
+        assertTrue(Files.exists(mods().resolve("a-2.jar.disabled")));
+        assertFalse(Files.exists(mods().resolve("a-2.jar")));
+        assertTrue(installed("a").record().orElseThrow().locked());
+    }
+
+    @Test
+    void takesOverAFileOfTheSameName() throws IOException {
+        file("mods/a.jar", "from elsewhere");
+        record("a-curse", "a.jar", "curseforge");
+        var before = snapshot();
+
+        apply(put(InstallPlan.Action.INSTALL, "a", "a.jar", null));
+
+        assertEquals(List.of("mods/.index/a.pw.toml", "mods/a.jar"), List.copyOf(snapshot().keySet()));
+
+        changes.undo(instance);
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void disablingRenamesAndKeepsTheRecord() throws IOException {
+        file("mods/a.jar", "a");
+        record("a", "a.jar", "modrinth");
+
+        apply(new Change.Toggle(installed("a"), false));
+
+        assertEquals(List.of("mods/.index/a.pw.toml", "mods/a.jar.disabled"), List.copyOf(snapshot().keySet()));
+        assertFalse(installed("a").enabled());
+
+        apply(put(InstallPlan.Action.ENABLE, "a", "a.jar", installed("a")));
+
+        assertEquals("a", snapshot().get("mods/a.jar"));
+        assertTrue(server.requests.isEmpty(), "enabling downloads nothing");
+    }
+
+    @Test
+    void removeThenUndoBringsBothBack() throws IOException {
+        file("mods/a.jar", "a");
+        record("a", "a.jar", "modrinth");
+        var before = snapshot();
+
+        apply(new Change.Remove(installed("a")));
+
+        assertEquals(Map.of(), snapshot());
+
+        changes.undo(instance);
+
+        assertEquals(before, snapshot());
+        assertEquals(Optional.empty(), changes.undoable(instance));
+    }
+
+    @Test
+    void removesAFolderPackAndBringsItBack() throws IOException {
+        file("resourcepacks/pack/pack.mcmeta", "{}");
+        file("resourcepacks/pack/assets/a.txt", "a");
+        var before = snapshot();
+        var pack = Library.list(instance, ContentKind.RESOURCE_PACK).getFirst();
+
+        changes.apply(instance, ContentKind.RESOURCE_PACK, List.of(new Change.Remove(pack)), "label");
+
+        assertEquals(Map.of(), snapshot());
+
+        changes.undo(instance);
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void undoRemovesWhatWasInstalled() throws IOException {
+        var before = snapshot();
+        apply(put(InstallPlan.Action.INSTALL, "a", "a.jar", null));
+
+        changes.undo(instance);
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void undoesAWholeUpdateAtOnce() throws IOException {
+        file("mods/a-1.jar", "a1");
+        record("a", "a-1.jar", "modrinth");
+        file("mods/b-1.jar", "b1");
+        record("b", "b-1.jar", "modrinth");
+        var before = snapshot();
+
+        apply(put(InstallPlan.Action.REPLACE, "a", "a-2.jar", installed("a")),
+                put(InstallPlan.Action.REPLACE, "b", "b-2.jar", installed("b")));
+        changes.undo(instance);
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void aFailedDownloadChangesNothing() throws IOException {
+        file("mods/x.jar", "x");
+        changes.apply(instance, ContentKind.MOD, List.of(new Change.Toggle(installed("x.jar"), false)), "first");
+        var before = snapshot();
+        var list = List.of(put(InstallPlan.Action.INSTALL, "a", "a.jar", null),
+                put(InstallPlan.Action.INSTALL, "b", "b.jar", null),
+                put(InstallPlan.Action.INSTALL, "c", "c.jar", null));
+        server.json("/files/b", 500, "no");
+
+        assertEquals("bad_download", code(() -> changes.apply(instance, ContentKind.MOD, list, "second")));
+
+        assertEquals(before, snapshot());
+        assertEquals(Optional.of("first"), changes.undoable(instance));
+        changes.undo(instance);
+        assertEquals("x", snapshot().get("mods/x.jar"));
+    }
+
+    @Test
+    void aFailedMoveRestoresTheRest() throws IOException {
+        file("mods/a-1.jar", "a1");
+        file("mods/.index", "not a folder");
+        var before = snapshot();
+
+        assertThrows(ModrinthException.class,
+                () -> apply(put(InstallPlan.Action.REPLACE, "a", "a-2.jar", installed("a-1.jar"))));
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void refusesToUndoOverOutsideChanges() throws IOException {
+        apply(put(InstallPlan.Action.INSTALL, "a", "a.jar", null));
+        file("mods/a.jar", "edited by someone else");
+        var before = snapshot();
+
+        assertEquals("undo_conflict", code(() -> changes.undo(instance)));
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void refusesWhileTheGameRuns() throws IOException {
+        apply(put(InstallPlan.Action.INSTALL, "a", "a.jar", null));
+        var before = snapshot();
+        running = true;
+
+        assertEquals("instance_running", code(() -> apply(new Change.Remove(installed("a")))));
+        assertEquals("instance_running", code(() -> changes.undo(instance)));
+
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void writesNothingForAnUnsafeName() {
+        assertEquals("unsafe_name", code(() -> apply(put(InstallPlan.Action.INSTALL, "a", "../a.jar", null))));
+        assertEquals("unsafe_name", code(() -> apply(put(InstallPlan.Action.INSTALL, "../a", "a.jar", null))));
+
+        assertEquals(Map.of(), snapshot());
+        assertTrue(server.requests.isEmpty());
+    }
+
+    @Test
+    void locksARecordAndWritesOneForAnIdentifiedFile() throws IOException {
+        file("mods/a.jar", "a");
+        record("a", "a.jar", "modrinth");
+        file("mods/b.jar", "b");
+        var bare = installed("b.jar");
+        var found = ModRecord.modrinth(item(InstallPlan.Action.INSTALL, "b", "b.jar", null).project(),
+                item(InstallPlan.Action.INSTALL, "b", "b.jar", null).version(), "b.jar");
+
+        changes.lock(instance, ContentKind.MOD, installed("a"), true);
+        changes.lock(instance, ContentKind.MOD,
+                new Installed(bare.file(), true, false, Optional.of(found), Optional.empty()), true);
+
+        assertTrue(installed("a").record().orElseThrow().locked());
+        assertTrue(installed("b").record().orElseThrow().locked());
+        assertEquals(Optional.empty(), changes.undoable(instance));
+    }
+}
