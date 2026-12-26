@@ -60,6 +60,10 @@ class ReleaseToolTest {
         write("assets/crows-app.jar", "abc");
         write("assets/javafx/linux/javafx-base-21.0.13.1-linux.jar", "linux");
         write("assets/javafx/windows/javafx-base-21.0.13.1-win.jar", "windows");
+        for (var module : List.of("media", "web")) {
+            write("assets/javafx/linux/javafx-" + module + "-21.0.13.1-linux.jar", "linux");
+            write("assets/javafx/windows/javafx-" + module + "-21.0.13.1-win.jar", "windows");
+        }
         write("notes/pt-BR.txt", "Primeira\n\nSegunda\n");
 
         var manifest = generateManifest();
@@ -67,7 +71,7 @@ class ReleaseToolTest {
         assertEquals(Channel.ALPHA, manifest.channel());
         assertEquals(Map.of(Language.PT_BR, List.of("Primeira", "Segunda")), manifest.notes());
         var windows = manifest.filesFor(Os.WINDOWS);
-        assertEquals(List.of("crows-app.jar", "lib/javafx-base.jar"),
+        assertEquals(List.of("crows-app.jar", "lib/javafx-base.jar", "lib/javafx-media.jar", "lib/javafx-web.jar"),
                 windows.stream().map(Manifest.Entry::path).toList());
         assertEquals(new Manifest.Entry("any", "crows-app.jar", 3,
                 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",

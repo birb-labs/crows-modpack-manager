@@ -2,7 +2,7 @@ val javafxVersion = "21.0.13.1"
 val javafxLinux: Configuration = configurations.create("javafxLinux")
 val javafxWindows: Configuration = configurations.create("javafxWindows")
 
-listOf("base", "graphics", "controls").forEach { module ->
+listOf("base", "graphics", "controls", "media", "web").forEach { module ->
     mapOf(javafxLinux to "linux", javafxWindows to "win").forEach { (configuration, classifier) ->
         dependencies.add(configuration.name, "org.openjfx:javafx-$module:$javafxVersion:$classifier") {
             (this as ModuleDependency).isTransitive = false
@@ -21,6 +21,8 @@ dependencies {
     implementation(project(":modpack"))
     implementation("io.nayuki:qrcodegen:1.8.0")
     implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
+    implementation("org.commonmark:commonmark:0.33.0")
+    implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
     testImplementation(testFixtures(project(":account")))
     testImplementation("com.google.code.gson:gson:2.15.0")
 }
@@ -36,7 +38,7 @@ tasks.register<JavaExec>("run") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass = "com.birblabs.crows.app.AppMain"
     jvmArgumentProviders.add {
-        listOf("--module-path", hostJavafx.asPath, "--add-modules", "javafx.controls")
+        listOf("--module-path", hostJavafx.asPath, "--add-modules", "javafx.controls,javafx.web")
     }
     systemProperty("crows.version", project.version.toString())
 }

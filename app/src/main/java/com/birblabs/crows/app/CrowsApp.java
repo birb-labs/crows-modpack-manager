@@ -267,6 +267,7 @@ public final class CrowsApp extends Application implements ViewActions {
         var theme = settings.theme() == Theme.SYSTEM ? systemTheme : settings.theme();
         scene.getStylesheets().setAll(resource("theme.css"), resource(theme == Theme.LIGHT ? "light.css" : "dark.css"));
         viewState = state;
+        modpacksView.dark(theme != Theme.LIGHT);
         renderModpacks();
         show(new MainView(state, this, account, modpacksView));
     }

@@ -90,3 +90,8 @@
 .scroll-bar .increment-arrow, .scroll-bar .decrement-arrow { -fx-shape: ""; -fx-padding: 0; }
 .scroll-bar:vertical { -fx-pref-width: 10; }
 .scroll-bar:horizontal { -fx-pref-height: 10; }
+.list-view .list-cell.viewing { -fx-background-color: -c-bg; -fx-border-color: -c-line transparent transparent -c-amber; -fx-border-width: 1 0 0 3; }
+.mod-page { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 16; -fx-spacing: 10; }
+.mod-page .scroll-pane, .mod-page .scroll-pane > .viewport { -fx-background-color: -c-panel; }
+.dialog { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 20; -fx-spacing: 12; -fx-max-width: 460; }
+.dialog .scroll-pane, .dialog .scroll-pane > .viewport { -fx-background-color: -c-panel; }

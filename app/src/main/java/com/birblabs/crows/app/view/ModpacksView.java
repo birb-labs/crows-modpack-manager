@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -24,9 +26,11 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 /**
  * The Modpacks tab. It is built once and updated in place, so lists keep their position and fields their
@@ -36,7 +40,6 @@ public final class ModpacksView extends VBox {
     private enum Side { INSTALLED, SEARCH }
 
     private final ModpackActions actions;
-    private final Consumer<URI> openLink;
     private final Map<Path, Image> icons = new HashMap<>();
 
     private final VBox notices = new VBox(8);
@@ -59,6 +62,17 @@ public final class ModpacksView extends VBox {
     private final InstalledPane installed;
     private final VBox instance;
 
+    private final TextField search = new TextField();
+    private final PauseTransition typing = new PauseTransition(Duration.millis(400));
+    private final HBox options;
+    private final SearchPane results;
+    private final ModPage page;
+    private final InstallDialog install;
+    private final NewInstanceDialog creation;
+    private String searched = "";
+    private boolean dark = true;
+
+    private ViewState view;
     private Messages messages;
     private Language language;
     private ModpacksState state;
@@ -66,9 +80,21 @@ public final class ModpacksView extends VBox {
 
     public ModpacksView(ModpackActions actions, Consumer<URI> openLink) {
         this.actions = actions;
-        this.openLink = openLink;
         this.installed = new InstalledPane(actions);
+        var images = new RemoteImages(Platform::runLater, this::imagesArrived);
+        this.results = new SearchPane(actions, images);
+        this.page = new ModPage(actions, openLink, images);
+        this.install = new InstallDialog(actions);
+        this.creation = new NewInstanceDialog(actions);
+        search.setId("modrinth-search");
+        HBox.setHgrow(search, Priority.ALWAYS);
+        search.textProperty().addListener((observable, before, value) -> typing.playFromStart());
+        search.setOnAction(event -> search());
+        typing.setOnFinished(event -> search());
+        options = bar(choices, filter);
         getStyleClass().add("modpacks");
+        setAlignment(Pos.TOP_CENTER);
+        content.setAlignment(Pos.TOP_CENTER);
 
         instanceFilter.setId("instance-filter");
         HBox.setHgrow(instanceFilter, Priority.ALWAYS);
@@ -113,20 +139,36 @@ public final class ModpacksView extends VBox {
         });
         VBox.setVgrow(content, Priority.ALWAYS);
         VBox.setVgrow(installed, Priority.ALWAYS);
-        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, undo, updates), bar(choices, filter),
-                warning, content);
+        VBox.setVgrow(results, Priority.ALWAYS);
+        VBox.setVgrow(page, Priority.ALWAYS);
+        HBox.setHgrow(page, Priority.ALWAYS);
+        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, undo, updates), options, warning,
+                content);
 
         VBox.setVgrow(home, Priority.ALWAYS);
         VBox.setVgrow(instance, Priority.ALWAYS);
     }
 
+    public void dark(boolean value) {
+        dark = value;
+    }
+
     public void update(ViewState view, ModpacksState modpacks) {
+        this.view = view;
         var relabel = language != view.settings().language();
         language = view.settings().language();
         messages = view.messages();
         var before = state;
         state = modpacks;
         notice();
+        if (modpacks.draft() != null) {
+            if (before == null || before.draft() == null) {
+                creation.reset();
+            }
+            creation.update(messages, language.locale(), modpacks.draft(), modpacks.busy());
+            show(creation);
+            return;
+        }
         var open = modpacks.open();
         if (open == null) {
             shown = null;
@@ -134,7 +176,7 @@ public final class ModpacksView extends VBox {
             newInstance.setText(upper("modpacks.new"));
             newInstance.setDisable(modpacks.busy());
             if (before == null || relabel || !before.instances().equals(modpacks.instances())
-                    || before.open() != null || before.busy() != modpacks.busy()) {
+                    || before.open() != null || before.draft() != null || before.busy() != modpacks.busy()) {
                 cards();
             }
             show(home);
@@ -144,12 +186,18 @@ public final class ModpacksView extends VBox {
         if (!root.equals(shown)) {
             shown = root;
             filter.clear();
+            searched = "";
+            search.clear();
+            typing.stop();
         }
         header(open, modpacks.busy());
         choices(open, relabel);
         warning(open);
         installed.update(messages, open.installed(), open.updates(), modpacks.busy());
         filter.setPromptText(messages.get("modpacks.filter", open.installed().size()));
+        search.setPromptText(messages.get("modpacks.search_hint"));
+        set(options, List.of(choices, open.searching() ? search : filter));
+        visible(options, open.pending() == null);
         body(open);
         show(instance);
     }
@@ -201,7 +249,37 @@ public final class ModpacksView extends VBox {
     }
 
     private void body(ModpacksState.Open open) {
-        set(content, List.of(installed));
+        var busy = state.busy();
+        if (open.pending() != null) {
+            install.update(messages, language.locale(), open.pending(), busy);
+            set(content, List.of(install));
+            return;
+        }
+        if (open.page() != null) {
+            page.update(messages, language.locale(), open, busy, dark, !open.searching());
+        }
+        if (open.searching()) {
+            results.update(messages, language.locale(), open, busy, open.page() == null ? null : page);
+            set(content, List.of(results));
+        } else {
+            set(content, List.of(open.page() == null ? installed : page));
+        }
+    }
+
+    private void search() {
+        typing.stop();
+        var text = search.getText().strip();
+        if (!text.equals(searched)) {
+            searched = text;
+            actions.search(text);
+        }
+    }
+
+    private void imagesArrived() {
+        results.imagesArrived();
+        if (state != null && state.open() != null && state.open().page() != null) {
+            page.imagesArrived();
+        }
     }
 
     private void cards() {
@@ -284,7 +362,7 @@ public final class ModpacksView extends VBox {
     }
 
     // Replacing a node with itself would still take the focus away from it.
-    private static void set(VBox box, List<Node> nodes) {
+    private static void set(Pane box, List<? extends Node> nodes) {
         if (!box.getChildren().equals(nodes)) {
             box.getChildren().setAll(nodes);
         }
