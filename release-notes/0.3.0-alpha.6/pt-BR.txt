@@ -1,0 +1,4 @@
+Agrupe a lista de mods por pasta, criador, categoria, tag ou nome, e ligue ou desligue o grupo inteiro
+Pastas e subpastas em cada instância, com arrastar e soltar
+Tags com cor e grupo, que acompanham o mod em todas as instâncias
+Coleções de mods, texturas e shaders que podem ser instaladas em outra instância

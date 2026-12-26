@@ -8,7 +8,7 @@ Minecraft nunca é aberto: fechar ou encerrar o programa interrompe a inicializa
 
 **Estado:** versões alfa. Já há a base (atualização automática, canais, temas e idiomas), as
 contas (login, perfil, amigos e administração de usuários) e a montagem de modpacks com o Modrinth e o
-CurseForge. Organização por pastas, compartilhamento e servidores chegam nas próximas fases.
+CurseForge, com pastas, tags e coleções. Compartilhamento e servidores chegam nas próximas fases.
 
 ## Requisitos
 
@@ -82,6 +82,15 @@ lista.
 - **Atualizações:** **Verificar atualizações** e depois **Atualizar**. Mods travados ficam de fora, no
   programa e no Prism.
 - **Desfazer:** reverte a última alteração.
+- **Organização:** **Agrupar por** separa a lista por pasta, criador, categoria do site, tag ou nome
+  (um mod e os seus complementos). As pastas aceitam subpastas, arrastar e soltar, e valem por
+  instância; elas só organizam a lista, nenhum arquivo muda de lugar. O grupo inteiro pode ser ligado
+  ou desligado de uma vez.
+- **Tags:** crie as suas, com cor e grupo opcional. A tag acompanha o mod em todas as instâncias e
+  serve para filtrar e agrupar. Selecione vários itens para marcar ou mover todos juntos.
+- **Coleções:** listas de mods, texturas e shaders que você monta a partir do que está instalado ou da
+  busca, e instala em outra instância. O programa escolhe a versão certa para ela e mostra tudo antes
+  de baixar. A aba fica ao lado de **Instâncias**.
 - **Nova instância:** escolha nome, versão do Minecraft e loader (Fabric, Forge, NeoForge, Quilt ou
   nenhum). O Prism baixa o jogo na primeira abertura.
 

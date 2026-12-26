@@ -8,8 +8,8 @@ nunca se abre: cerrar o finalizar el programa interrumpe el lanzamiento.
 
 **Estado:** versiones alfa. Ya están la base (actualización automática, canales, temas e idiomas),
 las cuentas (inicio de sesión, perfil, amigos y administración de usuarios) y la creación de modpacks
-con Modrinth y CurseForge. Las carpetas, el uso compartido y los servidores llegan en las próximas
-fases.
+con Modrinth y CurseForge, con carpetas, etiquetas y colecciones. El uso compartido y los servidores
+llegan en las próximas fases.
 
 ## Requisitos
 
@@ -81,6 +81,16 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
 - **Actualizaciones:** **Buscar actualizaciones** y luego **Actualizar**. Los mods bloqueados quedan
   fuera, aquí y en Prism.
 - **Deshacer:** revierte el último cambio.
+- **Organización:** **Agrupar por** separa la lista por carpeta, creador, categoría del sitio,
+  etiqueta o nombre (un mod y sus complementos). Las carpetas admiten subcarpetas y arrastrar y
+  soltar, y son de cada instancia; solo organizan la lista, ningún archivo cambia de lugar. Un grupo
+  entero se puede activar o desactivar de una vez.
+- **Etiquetas:** cree las suyas, con color y grupo opcional. La etiqueta acompaña al mod en todas las
+  instancias y sirve para filtrar y agrupar. Seleccione varios elementos para marcarlos o moverlos
+  juntos.
+- **Colecciones:** listas de mods, texturas y shaders que se arman con lo instalado o con la búsqueda,
+  y se instalan en otra instancia. El programa elige la versión adecuada y muestra todo antes de
+  descargar. La pestaña está al lado de **Instancias**.
 - **Nueva instancia:** elija nombre, versión de Minecraft y loader (Fabric, Forge, NeoForge, Quilt o
   ninguno). Prism descarga el juego en el primer inicio.
 

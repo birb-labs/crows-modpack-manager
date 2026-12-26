@@ -1,0 +1,4 @@
+Group the mod list by folder, creator, category, tag or name, and turn a whole group on or off
+Folders and subfolders in each instance, with drag and drop
+Tags with color and group that follow the mod into every instance
+Collections of mods, resource packs and shaders that can be installed into another instance

@@ -1,0 +1,4 @@
+Agrupe la lista de mods por carpeta, creador, categoría, etiqueta o nombre, y active o desactive el grupo entero
+Carpetas y subcarpetas en cada instancia, con arrastrar y soltar
+Etiquetas con color y grupo que acompañan al mod en todas las instancias
+Colecciones de mods, texturas y shaders que se pueden instalar en otra instancia

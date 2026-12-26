@@ -8,7 +8,7 @@ is never started: closing or killing the program aborts the launch.
 
 **Status:** alpha releases. It has the foundation (automatic updates, channels, themes and
 languages), accounts (sign-in, profile, friends and user management) and modpack building with
-Modrinth and CurseForge. Folders, sharing and servers come in later phases.
+Modrinth and CurseForge, with folders, tags and collections. Sharing and servers come in later phases.
 
 ## Requirements
 
@@ -79,6 +79,14 @@ do here shows up there, and the other way around. The program's own instance is 
 - **Updates:** **Check for updates**, then **Update**. Locked mods are left out, both here and in
   Prism.
 - **Undo:** reverts the last change.
+- **Organization:** **Group by** splits the list by folder, creator, site category, tag or name (a mod
+  and its addons). Folders take subfolders and drag and drop, and belong to one instance; they only
+  organize the list, no file moves. A whole group can be turned on or off at once.
+- **Tags:** make your own, with a color and an optional group. A tag follows the mod into every
+  instance and can be used to filter and group. Select several items to tag or move them together.
+- **Collections:** lists of mods, resource packs and shaders that you build from what is installed or
+  from the search, and install into another instance. The program picks the right version for it and
+  shows everything before downloading. The tab is next to **Instances**.
 - **New instance:** pick a name, Minecraft version and loader (Fabric, Forge, NeoForge, Quilt or
   none). Prism downloads the game on the first launch.
 
