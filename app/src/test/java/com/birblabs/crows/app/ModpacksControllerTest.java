@@ -440,6 +440,34 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void aChangeThatFailsIsReportedAfterLeavingTheInstance() throws IOException {
+        openAlpha();
+        offersB();
+        controller.install("b", null);
+        drain();
+        server.json("/files/b-1", 500, "no");
+
+        controller.confirm();
+        controller.close();
+        drain();
+
+        assertEquals("error.server_error", controller.state().messageKey());
+    }
+
+    @Test
+    void aChangeRefusedForOutsideEditsIsReportedAfterLeavingTheInstance() throws IOException {
+        openAlpha();
+        var listed = installed("A");
+        Files.delete(mods("alpha").resolve("a-1.jar"));
+
+        controller.enable(listed, false);
+        controller.close();
+        drain();
+
+        assertEquals("error.changed_outside", controller.state().messageKey());
+    }
+
+    @Test
     void doesNotSearchModsForAnInstanceWithoutALoader() throws IOException {
         Files.writeString(dir.resolve("instances/alpha/mmc-pack.json"),
                 "{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\"1.20.1\"}]}");

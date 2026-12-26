@@ -345,7 +345,7 @@ public final class ModpacksController implements ModpackActions {
         if (locked) {
             updates.remove(target.file());
         }
-        run(() -> editing(edited, content, () -> changes.lock(edited, content, target, locked)), this::loaded);
+        edit(() -> editing(edited, content, () -> changes.lock(edited, content, target, locked)));
     }
 
     @Override
@@ -356,10 +356,10 @@ public final class ModpacksController implements ModpackActions {
         var edited = instance;
         var content = kind;
         updates.clear();
-        run(() -> {
+        edit(() -> {
             changes.undo(edited);
             return content(edited, content);
-        }, this::loaded);
+        });
     }
 
     /** Takes back changes that a crash or a kill left halfway, without waiting for the tab to be opened. */
@@ -415,7 +415,7 @@ public final class ModpacksController implements ModpackActions {
     private void change(List<Change> list, String label) {
         var edited = instance;
         var content = kind;
-        run(() -> editing(edited, content, () -> changes.apply(edited, content, list, label)), this::loaded);
+        edit(() -> editing(edited, content, () -> changes.apply(edited, content, list, label)));
     }
 
     // A mod that changed outside means the list on screen is stale: it is read again and the reason shown.
@@ -549,6 +549,19 @@ public final class ModpacksController implements ModpackActions {
     }
 
     private <T> void run(Supplier<T> work, Consumer<T> done) {
+        run(work, done, null);
+    }
+
+    // What touched the files is reported even when the user has left the instance in the meantime.
+    private void edit(Supplier<Content> work) {
+        run(work, this::loaded, content -> {
+            if (content.messageKey() != null) {
+                messageKey = content.messageKey();
+            }
+        });
+    }
+
+    private <T> void run(Supplier<T> work, Consumer<T> done, Consumer<T> left) {
         var token = generation;
         pending++;
         messageKey = null;
@@ -565,12 +578,15 @@ public final class ModpacksController implements ModpackActions {
             var failure = error;
             ui.accept(() -> {
                 pending--;
-                if (token == generation) {
-                    if (failure == null) {
-                        done.accept(result);
-                    } else {
+                var here = token == generation;
+                if (failure != null) {
+                    if (here || left != null) {
                         fail(failure);
                     }
+                } else if (here) {
+                    done.accept(result);
+                } else if (left != null) {
+                    left.accept(result);
                 }
                 onChange.run();
             });
