@@ -526,13 +526,18 @@ class ChangesTest {
     }
 
     private InstallPlan.Item blockedOnCurseForge(String filename) throws IOException {
+        return blockedOnCurseForge(filename, null);
+    }
+
+    private InstallPlan.Item blockedOnCurseForge(String filename, String sum) throws IOException {
         var item = fromCurseForge(filename, null);
         var version = item.version();
         var file = version.file();
         return new InstallPlan.Item(item.action(), item.project(), new ProjectVersion(version.source(), version.id(),
                 version.projectId(), version.name(), version.number(), version.type(), version.published(),
                 version.changelog(), version.loaders(), version.gameVersions(), version.dependencies(),
-                new FileRef("", file.filename(), file.hashFormat(), file.hash(), file.size())), item.current());
+                new FileRef("", file.filename(), file.hashFormat(), sum == null ? file.hash() : sum, file.size())),
+                item.current());
     }
 
     private Path downloaded(String name, String content) throws IOException {
@@ -566,6 +571,19 @@ class ChangesTest {
 
         assertEquals("bad_download", error.code());
         assertEquals(List.of(), List.copyOf(snapshot().keySet()));
+    }
+
+    @Test
+    void installsALocalFileThatHasNoSumWhenItsSizeMatches() throws IOException {
+        var item = blockedOnCurseForge("cf.jar", "");
+        var shorter = downloaded("cf (1).jar", "content");
+
+        var error = assertThrows(ModrinthException.class, () -> apply(new Change.Put(item, Optional.of(shorter))));
+        assertEquals("bad_download", error.code());
+
+        apply(new Change.Put(item, Optional.of(downloaded("cf.jar", "content of cf.jar"))));
+
+        assertEquals("content of cf.jar", Files.readString(mods().resolve("cf.jar")));
     }
 
     @Test

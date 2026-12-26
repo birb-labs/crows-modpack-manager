@@ -56,6 +56,7 @@ public final class ModpacksController implements ModpackActions {
 
     private List<ModpacksState.Summary> summaries = List.of();
     private String messageKey;
+    private ModRecord.Source messageSite;
     private int pending;
 
     private Instance instance;
@@ -104,7 +105,7 @@ public final class ModpacksController implements ModpackActions {
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked);
-        return new ModpacksState(summaries, open, draft, pending > 0, messageKey);
+        return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite);
     }
 
     @Override
@@ -221,6 +222,7 @@ public final class ModpacksController implements ModpackActions {
         if (kind == ContentKind.MOD && instance.loader().isEmpty()) {
             found = null;
             messageKey = "error.no_loader";
+            messageSite = null;
             onChange.run();
             return;
         }
@@ -351,19 +353,22 @@ public final class ModpacksController implements ModpackActions {
         var request = pageRequest;
         var project = page.project();
         background.execute(() -> {
+            Optional<String> text;
             try {
-                var text = catalogs.get(project.source()).changelog(project.id(), versionId);
-                ui.accept(() -> {
-                    if (request == pageRequest && page != null) {
-                        var changelogs = new LinkedHashMap<>(page.changelogs());
-                        changelogs.put(versionId, text);
-                        page = new ModpacksState.Page(page.project(), page.versions(), page.other(), changelogs);
-                        onChange.run();
-                    }
-                });
+                text = Optional.of(catalogs.get(project.source()).changelog(project.id(), versionId));
             } catch (RuntimeException e) {
-                // The version can be installed without its changelog.
+                e.printStackTrace();
+                text = Optional.empty();
             }
+            var read = text;
+            ui.accept(() -> {
+                if (request == pageRequest && page != null) {
+                    var changelogs = new LinkedHashMap<>(page.changelogs());
+                    changelogs.put(versionId, read);
+                    page = new ModpacksState.Page(page.project(), page.versions(), page.other(), changelogs);
+                    onChange.run();
+                }
+            });
         });
     }
 
@@ -506,7 +511,8 @@ public final class ModpacksController implements ModpackActions {
             updates.clear();
             newer.items().forEach(item -> item.current().ifPresent(current -> updates.put(current.file(), item)));
             if (newer.failure().isPresent()) {
-                messageKey = "error." + newer.failure().get();
+                messageKey = "error." + newer.failure().get().code();
+                messageSite = newer.failure().get().site();
             } else if (newer.items().isEmpty()) {
                 messageKey = "modpacks.up_to_date";
             }
@@ -786,6 +792,7 @@ public final class ModpacksController implements ModpackActions {
         var token = generation;
         pending++;
         messageKey = null;
+        messageSite = null;
         onChange.run();
         background.execute(() -> {
             T value = null;

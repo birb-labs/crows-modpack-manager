@@ -114,7 +114,11 @@ public final class Discovery {
                 further(shown.modrinthMore(), shown.entries(), fromModrinth),
                 further(shown.curseforgeMore(), shown.entries(), fromCurseForge),
                 Collections.unmodifiableMap(failures));
-        var failure = (modrinthFirst ? fromModrinth : fromCurseForge).failure().orElse(null);
+        var failure = (modrinthFirst ? fromModrinth : fromCurseForge).failure()
+                .filter(found -> !found.code().equals("curseforge_off"))
+                .or(fromModrinth::failure)
+                .or(fromCurseForge::failure)
+                .orElse(null);
         return new Outcome(results, failure);
     }
 

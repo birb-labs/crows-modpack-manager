@@ -613,7 +613,8 @@ class PlannerTest {
         var updates = planner.updates(instance(), ContentKind.MOD, library());
 
         assertEquals(List.of("REPLACE a a2"), summary(updates.items()));
-        assertEquals(Optional.of("curseforge_unavailable"), updates.failure());
+        assertEquals(Optional.of(new Planner.Failure(ModRecord.Source.CURSEFORGE, "curseforge_unavailable")),
+                updates.failure());
     }
 
     @Test

@@ -77,4 +77,17 @@ class DownloadFolderTest {
     void aMissingFolderHasNothing() {
         assertEquals(List.of(), DownloadFolder.list(dir.resolve("nowhere")));
     }
+
+
+    @Test
+    void findsAFileWithoutASumByNameAndSize() throws IOException {
+        var wanted = new FileRef("", "Pack 1.0.zip", "sha1", "", 5);
+        write("downloads/other.zip", "12345");
+        write("downloads/short/Pack 1.0.zip", "123");
+        var again = write("downloads/Pack 1.0 (1).zip", "12345");
+
+        var found = DownloadFolder.find(DownloadFolder.list(dir.resolve("downloads")), List.of(wanted));
+
+        assertEquals(Map.of(wanted, again), found);
+    }
 }

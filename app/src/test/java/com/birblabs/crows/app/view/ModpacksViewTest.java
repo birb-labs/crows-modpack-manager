@@ -40,6 +40,13 @@ class ModpacksViewTest {
     }
 
     @Test
+    void aNoticeAboutOneSiteNamesIt() {
+        assertEquals(SearchPane.notice(messages, "curseforge", "offline"),
+                ModpacksView.noticeText(messages, "error.offline", CURSEFORGE));
+        assertEquals(messages.get("error.offline"), ModpacksView.noticeText(messages, "error.offline", null));
+    }
+
+    @Test
     void curseForgePagesLeaveOutWhatItDoesNotTell() {
         var forge = String.join("\n", ModPage.facts(messages, Locale.US, project(CURSEFORGE, null)));
         var modrinth = String.join("\n", ModPage.facts(messages, Locale.US, project(MODRINTH, null)));
@@ -76,6 +83,8 @@ class ModpacksViewTest {
                 SearchPane.notice(messages, "curseforge", "unauthorized"));
         assertEquals(messages.get("error.curseforge_unavailable"),
                 SearchPane.notice(messages, "curseforge", "curseforge_unavailable"));
+        assertEquals(messages.get("error.curseforge_off"),
+                SearchPane.notice(messages, "curseforge", "curseforge_off"));
         assertEquals("CurseForge did not answer. " + messages.get("error.rate_limited"),
                 SearchPane.notice(messages, "curseforge", "rate_limited"));
         assertEquals("Modrinth did not answer. " + messages.get("error.offline"),
@@ -86,7 +95,7 @@ class ModpacksViewTest {
     void theNewScreensHaveTextsInEveryLanguage() {
         for (var language : Language.values()) {
             var texts = Messages.load(language);
-            for (var key : List.of("modpacks.missing.curseforge", "modpacks.no_answer",
+            for (var key : List.of("modpacks.missing.curseforge", "modpacks.no_answer", "modpacks.changelog_failed",
                     "modpacks.installed_from", "modpacks.elsewhere", "modpacks.open_curseforge",
                     "modpacks.blocked.title", "modpacks.blocked.hint", "modpacks.blocked.waiting",
                     "modpacks.blocked.found", "modpacks.blocked.open", "modpacks.blocked.choose", "settings.provider",

@@ -22,7 +22,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class Planner {
-    public record Updates(List<InstallPlan.Item> items, Optional<String> failure) {}
+    public record Failure(ModRecord.Source site, String code) {}
+
+    public record Updates(List<InstallPlan.Item> items, Optional<Failure> failure) {}
 
     /** Records for files that had none, and where each file is found on the other site. */
     public record Identified(Map<Path, ModRecord> records, Map<Path, ProjectRef> twins) {}
@@ -83,6 +85,7 @@ public final class Planner {
                 .toList();
         var items = new HashMap<Path, InstallPlan.Item>();
         var failures = new ArrayList<ModrinthException>();
+        var failed = new ArrayList<Failure>();
         var asked = 0;
         for (var catalog : catalogs.values()) {
             if (unlocked.stream().noneMatch(item -> item.record().orElseThrow().source() == catalog.source())) {
@@ -101,6 +104,7 @@ public final class Planner {
                 });
             } catch (ModrinthException e) {
                 failures.add(e);
+                failed.add(new Failure(catalog.source(), e.code()));
             }
         }
         if (asked > 0 && failures.size() == asked) {
@@ -108,7 +112,7 @@ public final class Planner {
         }
         return new Updates(
                 obtainable(unlocked.stream().map(item -> items.get(item.file())).filter(Objects::nonNull).toList()),
-                failures.stream().map(ModrinthException::code).findFirst());
+                failed.stream().findFirst());
     }
 
     /** Recognises files that came without a record, and finds recorded ones on the other site. */

@@ -7,6 +7,7 @@ import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
+import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
@@ -15,7 +16,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public record ModpacksState(List<Summary> instances, Open open, Draft draft, boolean busy, String messageKey) {
+/** The message site is set when the message is about one of the two sites. */
+public record ModpacksState(List<Summary> instances, Open open, Draft draft, boolean busy, String messageKey,
+        ModRecord.Source messageSite) {
     /** The instance being created. */
     public record Draft(List<String> minecraftVersions, String minecraft, Optional<Loader> loader,
             List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion) {}
@@ -31,9 +34,12 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked) {}
 
-    /** Other is the same mod on the other site; changelogs holds those fetched one version at a time. */
+    /**
+     * Other is the same mod on the other site; changelogs holds those fetched one version at a time, empty
+     * for one that could not be read.
+     */
     public record Page(Project project, List<ProjectVersion> versions, Optional<ProjectRef> other,
-            Map<String, String> changelogs) {}
+            Map<String, Optional<String>> changelogs) {}
 
     public record Waiting(InstallPlan.Item item, Optional<Path> found) {}
 }

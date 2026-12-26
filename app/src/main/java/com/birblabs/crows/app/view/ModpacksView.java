@@ -4,6 +4,7 @@ import com.birblabs.crows.core.Language;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Instance;
+import com.birblabs.crows.modpack.ModRecord;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -372,8 +373,17 @@ public final class ModpacksView extends VBox {
             notices.getChildren().clear();
             return;
         }
-        var text = messages.get(messages.has(key) ? key : "error.server_error");
+        var text = noticeText(messages, key, state.messageSite());
         notices.getChildren().setAll(key.startsWith("error.") ? Ui.notice(text, "error") : Ui.notice(text));
+    }
+
+    static String noticeText(Messages messages, String key, ModRecord.Source site) {
+        if (!messages.has(key)) {
+            return messages.get("error.server_error");
+        }
+        return site == null
+                ? messages.get(key)
+                : SearchPane.notice(messages, site.name().toLowerCase(Locale.ROOT), key.substring("error.".length()));
     }
 
     private void show(Node section) {

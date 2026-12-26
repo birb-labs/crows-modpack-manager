@@ -774,7 +774,24 @@ class ModpacksControllerTest {
         controller.selectVersion("7");
         drain();
 
-        assertEquals(Map.of("7", "Fixed things"), open().page().changelogs());
+        assertEquals(Map.of("7", Optional.of("Fixed things")), open().page().changelogs());
+        assertEquals(1, asked("/changelog"));
+    }
+
+    @Test
+    void remembersThatAChangelogCouldNotBeRead() {
+        openAlpha();
+        forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
+        server.json("/api/curseforge/mods/5/files/7/changelog", 503, "{}");
+        controller.view(onCurseForge(5), Optional.empty());
+        drain();
+
+        controller.selectVersion("7");
+        drain();
+        controller.selectVersion("7");
+        drain();
+
+        assertEquals(Map.of("7", Optional.empty()), open().page().changelogs());
         assertEquals(1, asked("/changelog"));
     }
 
@@ -915,5 +932,11 @@ class ModpacksControllerTest {
         drain();
 
         assertEquals("error.curseforge_unavailable", controller.state().messageKey());
+        assertEquals(ModRecord.Source.CURSEFORGE, controller.state().messageSite());
+
+        controller.refresh();
+        drain();
+
+        assertNull(controller.state().messageSite());
     }
 }

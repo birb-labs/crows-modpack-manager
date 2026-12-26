@@ -96,7 +96,7 @@ final class SearchPane extends HBox {
         if (source == ModRecord.Source.CURSEFORGE && code.equals("unauthorized")) {
             return messages.get("modpacks.missing.curseforge");
         }
-        return code.equals("curseforge_unavailable")
+        return code.startsWith("curseforge_")
                 ? messages.get("error." + code)
                 : messages.get("modpacks.no_answer", Badges.name(source)) + " " + messages.get("error." + code);
     }

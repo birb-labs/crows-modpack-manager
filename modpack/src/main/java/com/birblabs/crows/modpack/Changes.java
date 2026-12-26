@@ -257,7 +257,10 @@ public final class Changes {
     // The copy is checked, so a file that changed after it was picked is not installed.
     private static void copy(Path local, FileRef file, Path target) throws IOException {
         Files.copy(local, target);
-        if (!Sums.of(target, file.hashFormat()).equalsIgnoreCase(file.hash())) {
+        var same = file.hash().isEmpty()
+                ? Files.size(target) == file.size()
+                : Sums.of(target, file.hashFormat()).equalsIgnoreCase(file.hash());
+        if (!same) {
             throw new ModrinthException("bad_download");
         }
     }

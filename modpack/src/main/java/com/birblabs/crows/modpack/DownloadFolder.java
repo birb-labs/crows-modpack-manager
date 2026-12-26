@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 public final class DownloadFolder {
     private static final Pattern XDG = Pattern.compile("^\\s*XDG_DOWNLOAD_DIR=\"(.*)\"\\s*$");
     private static final Sums SUMS = new Sums();
+    private static final Pattern NUMBERED = Pattern.compile(" \\(\\d+\\)(?=\\.[^.]*$|$)");
 
     private DownloadFolder() {}
 
@@ -76,10 +77,21 @@ public final class DownloadFolder {
 
     private static boolean matches(Path file, FileRef ref) {
         try {
-            return !ref.hash().isEmpty() && Files.size(file) == ref.size()
-                    && SUMS.cached(file, ref.hashFormat()).equalsIgnoreCase(ref.hash());
+            if (Files.size(file) != ref.size()) {
+                return false;
+            }
+            return ref.hash().isEmpty()
+                    ? named(file, ref.filename())
+                    : SUMS.cached(file, ref.hashFormat()).equalsIgnoreCase(ref.hash());
         } catch (IOException e) {
             return false;
         }
+    }
+
+    // Browsers number a name they already have, as in "name (1).jar".
+    private static boolean named(Path file, String wanted) {
+        var name = file.getFileName().toString();
+        return name.equalsIgnoreCase(wanted)
+                || NUMBERED.matcher(name).replaceFirst("").equalsIgnoreCase(wanted);
     }
 }

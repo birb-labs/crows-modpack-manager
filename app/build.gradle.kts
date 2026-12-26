@@ -28,6 +28,11 @@ dependencies {
     testImplementation("com.google.code.gson:gson:2.15.0")
 }
 
+// Screen tests run for real where there is a display; the web engine must not write in the user's data.
+tasks.test {
+    environment("CROWS_HOME", layout.buildDirectory.dir("test-home").get().asFile.absolutePath)
+}
+
 tasks.jar {
     archiveFileName = "crows-app.jar"
     dependsOn(configurations.runtimeClasspath)

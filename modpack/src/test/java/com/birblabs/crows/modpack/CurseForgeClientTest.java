@@ -209,7 +209,10 @@ class CurseForgeClientTest {
 
         assertEquals(List.of("POST " + API + "/mods", "POST " + API + "/mods", "POST " + API + "/files",
                         "POST " + API + "/files", "POST " + API + "/files"),
-                server.requests.stream().map(request -> request.method() + " " + request.path()).toList());
+                server.requests.stream()
+                        .filter(request -> request.path().startsWith(API))
+                        .map(request -> request.method() + " " + request.path())
+                        .toList());
     }
 
     @Test
@@ -226,5 +229,64 @@ class CurseForgeClientTest {
         assertEquals("not_found", assertThrows(ModrinthException.class, () -> client.project("1")).code());
         var signedOut = new CurseForgeClient(server::uri, () -> null, "tests");
         assertEquals("unauthorized", assertThrows(ModrinthException.class, () -> signedOut.project("1")).code());
+    }
+
+
+    @Test
+    void asksNothingOfAServerWithoutAKey() {
+        server.json("/api/info", 200, "{\"name\":\"Home\",\"api\":1,\"curseforge\":false}");
+
+        var first = assertThrows(ModrinthException.class, () -> client.search(query(ContentKind.MOD, null, 0)));
+        var second = assertThrows(ModrinthException.class, () -> client.project("5"));
+
+        assertEquals("curseforge_off", first.code());
+        assertEquals("curseforge_off", second.code());
+        assertEquals(List.of("/api/info"), server.requests.stream().map(FakeServer.Request::path).toList());
+    }
+
+    @Test
+    void asksOnceWhetherTheServerOffersCurseForge() {
+        server.json("/api/info", 200, "{\"curseforge\":true}");
+        server.json(API + "/search", 200, list());
+
+        client.search(query(ContentKind.MOD, null, 0));
+        client.search(query(ContentKind.MOD, null, 0));
+
+        assertEquals(1, server.requests.stream().filter(request -> request.path().equals("/api/info")).count());
+    }
+
+    @Test
+    void readsEveryPageOfFiles() {
+        var full = IntStream.rangeClosed(1, 50)
+                .mapToObj(id -> file(id, 5, 1, "2026-01-01T00:00:00Z", null))
+                .toArray(String[]::new);
+        var path = API + "/mods/5/files?gameVersion=1.20.1&pageSize=50";
+        server.json(path + "&modLoaderType=1", 200, list(full));
+        server.json(path + "&modLoaderType=1&index=50", 200, list(file(51, 5, 1, "2025-01-01T00:00:00Z", null)));
+
+        var versions = client.versions("5", ContentKind.MOD, Optional.of(Loader.FORGE), "1.20.1");
+
+        assertEquals(51, versions.size());
+        assertEquals("51", versions.getLast().id());
+    }
+
+    @Test
+    void stopsAskingForFilesAfterTenPages() {
+        var full = IntStream.rangeClosed(1, 50)
+                .mapToObj(id -> file(id, 5, 1, "2026-01-01T00:00:00Z", null))
+                .toArray(String[]::new);
+        server.json(API + "/mods/5/files", 200, list(full));
+
+        client.versions("5", ContentKind.MOD, Optional.of(Loader.FORGE), "1.20.1");
+
+        assertEquals(10, server.requests.stream().filter(request -> request.path().contains("/files")).count());
+    }
+
+    @Test
+    void escapesAPercentThatIsNotAnEscape() {
+        var url = "https://files/100% done%2b%.jar";
+        server.json(API + "/mods/5/files/1", 200, "{\"data\":" + file(1, 5, 1, "2026-01-01T00:00:00Z", url) + "}");
+
+        assertEquals("https://files/100%25%20done%2b%25.jar", client.version("5", "1").file().url());
     }
 }

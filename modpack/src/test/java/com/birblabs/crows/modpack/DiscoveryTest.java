@@ -147,6 +147,15 @@ class DiscoveryTest {
     }
 
     @Test
+    void aServerWithoutCurseForgeIsNotTheReasonForASearchThatFailed() {
+        modrinth.failure = new ModrinthException("offline");
+        curseforge.failure = new ModrinthException("curseforge_off");
+        preferred = CURSEFORGE;
+
+        assertEquals("offline", assertThrows(ModrinthException.class, () -> discovery.search(QUERY)).code());
+    }
+
+    @Test
     void asksAgainForAPageThatFailed() {
         modrinth.page(0, onModrinth("alpha"));
         curseforge.page(0, IntStream.range(0, 20).mapToObj(i -> onCurseForge("c" + i)).toArray(Project[]::new));

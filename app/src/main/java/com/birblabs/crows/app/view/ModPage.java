@@ -78,6 +78,7 @@ final class ModPage extends VBox {
         versions.setCellFactory(view -> new VersionRow());
         versions.getSelectionModel().selectedItemProperty()
                 .addListener((observable, before, selected) -> changelog(selected));
+        changelog.setId("page-changelog");
         changelog.setEditable(false);
         changelog.setWrapText(true);
         changelog.setPrefRowCount(6);
@@ -329,7 +330,11 @@ final class ModPage extends VBox {
                 actions.selectVersion(version.id());
                 return;
             }
-            text = plain(fetched);
+            if (fetched.isEmpty()) {
+                changelog.setText(messages.get("modpacks.changelog_failed"));
+                return;
+            }
+            text = plain(fetched.get());
         }
         changelog.setText(text.isBlank() ? messages.get("modpacks.no_changelog") : text);
     }

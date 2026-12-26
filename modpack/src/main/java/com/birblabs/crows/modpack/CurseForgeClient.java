@@ -18,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -28,6 +29,7 @@ public final class CurseForgeClient implements Catalog {
     private static final Gson GSON = new Gson();
     private static final int PAGE = 20;
     private static final int FILES = 50;
+    private static final int FILE_PAGES = 10;
     private static final int BATCH = 500;
     private static final String SEARCH = "/search";
 
@@ -35,6 +37,7 @@ public final class CurseForgeClient implements Catalog {
     private final Supplier<URI> server;
     private final Supplier<String> token;
     private final Sums sums = new Sums();
+    private final Map<String, Boolean> offered = new ConcurrentHashMap<>();
 
     public CurseForgeClient(Supplier<URI> server, Supplier<String> token, String userAgent) {
         this.server = server;
@@ -43,6 +46,8 @@ public final class CurseForgeClient implements Catalog {
     }
 
     private record Envelope<T>(T data) {}
+
+    private record Info(Boolean curseforge) {}
 
     private record Links(String websiteUrl, String wikiUrl, String issuesUrl, String sourceUrl) {}
 
@@ -117,7 +122,15 @@ public final class CurseForgeClient implements Catalog {
         var path = "/mods/" + encode(projectId) + "/files?gameVersion=" + encode(minecraft) + "&pageSize=" + FILES
                 // Several loaders cannot be asked for here, so those are sorted out afterwards.
                 + (loaders.size() == 1 ? "&modLoaderType=" + loaderNumber(loaders.getFirst()) : "");
-        List<RawFile> files = get(path, new TypeToken<Envelope<List<RawFile>>>() {});
+        var files = new ArrayList<RawFile>();
+        for (var index = 0; index < FILE_PAGES * FILES; index += FILES) {
+            List<RawFile> page = get(index == 0 ? path : path + "&index=" + index,
+                    new TypeToken<Envelope<List<RawFile>>>() {});
+            files.addAll(page);
+            if (page.size() < FILES) {
+                break;
+            }
+        }
         return files.stream()
                 .map(CurseForgeClient::version)
                 .filter(version -> loaders.size() < 2 || version.loaders().stream().anyMatch(loaders::contains))
@@ -251,8 +264,28 @@ public final class CurseForgeClient implements Catalog {
         if (session == null) {
             throw new ModrinthException("unauthorized");
         }
-        return web.request(URI.create(server.get().toString().replaceAll("/+$", "") + "/api/curseforge" + path))
+        var base = server.get().toString().replaceAll("/+$", "");
+        if (!offered(base)) {
+            throw new ModrinthException("curseforge_off");
+        }
+        return web.request(URI.create(base + "/api/curseforge" + path))
                 .header("Authorization", "Bearer " + session);
+    }
+
+    // A server without a key says so; one that cannot be asked is tried anyway.
+    private boolean offered(String base) {
+        var known = offered.get(base);
+        if (known != null) {
+            return known;
+        }
+        try {
+            Info info = web.json(web.request(URI.create(base + "/api/info")).build(), Info.class);
+            var answer = !Boolean.FALSE.equals(info.curseforge());
+            offered.put(base, answer);
+            return answer;
+        } catch (ModrinthException e) {
+            return true;
+        }
     }
 
     private <T> T send(String path, HttpRequest.Builder request, Type type) {
@@ -332,9 +365,15 @@ public final class CurseForgeClient implements Catalog {
     // File names reach the address unescaped: spaces, brackets and accents must be encoded.
     private static String escaped(String url) {
         var safe = new StringBuilder();
-        for (var value : url.getBytes(StandardCharsets.UTF_8)) {
+        var bytes = url.getBytes(StandardCharsets.UTF_8);
+        for (var i = 0; i < bytes.length; i++) {
+            var value = bytes[i];
             var symbol = (char) (value & 0xff);
-            if (symbol < 128 && (Character.isLetterOrDigit(symbol) || "-._~:/!$&'()*+,;=@%".indexOf(symbol) >= 0)) {
+            // The site sends some signs already encoded; a lone percent is part of the name.
+            var encoded = symbol == '%' && i + 2 < bytes.length && Character.digit(bytes[i + 1], 16) >= 0
+                    && Character.digit(bytes[i + 2], 16) >= 0;
+            if (encoded || symbol < 128
+                    && (Character.isLetterOrDigit(symbol) || "-._~:/!$&'()*+,;=@".indexOf(symbol) >= 0)) {
                 safe.append(symbol);
             } else {
                 safe.append('%').append(String.format(Locale.ROOT, "%02X", value & 0xff));
