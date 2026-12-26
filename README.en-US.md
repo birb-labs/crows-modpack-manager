@@ -45,10 +45,14 @@ The password needs 8 to 128 characters and is transformed on your computer befor
 | Editor | use their own account; in later phases, edit the modpacks they are granted |
 | Member | use their own account and modpacks |
 
-In **Profile** you choose who sees each piece of information (everyone, friends or only you), change
-your username, e-mail and password, turn on two-step verification, register passkeys, end sessions
-and delete the account. To other people your username and role are always visible; only
+**Profile** shows your page as others see it, and the pencil opens it for editing. There you choose
+who sees each piece of information (everyone, friends or only you), change your username, e-mail and
+password, turn on two-step verification, register passkeys, end sessions and delete the account. To
+other people your username and role are always visible; only
 administrators see the e-mail.
+
+In **Users > Sign-up**, Root and Admin can require two-step verification of every account. Whoever
+has neither a code nor a passkey yet only gets Home and Settings until setting one up.
 
 Forgot the password, or lost both the authenticator app and the recovery codes? Ask an administrator
 for a new link.
@@ -63,8 +67,12 @@ In **Settings > Server** you can point the program at another server. To host yo
 The **Modpacks** tab is shown to signed-in users. It works directly on your Prism instances: what you
 do here shows up there, and the other way around. The program's own instance is not listed.
 
-- **Installed:** the instance's mods, resource packs and shaders. Turn them on or off, remove, lock or
-  change their version. Removing a mod another one needs asks first.
+- **Installed:** the instance's mods, resource packs and shaders, in a table you can sort and filter,
+  with columns you can show or hide. Turn them on or off, remove, lock or change their version.
+  Removing a mod another one needs asks first.
+- **Details and warnings:** clicking an item shows the dependencies that are there and missing, what
+  depends on it and the declared incompatibilities. A warning icon marks a missing dependency or a
+  library no mod uses.
 - **Search:** searches Modrinth and CurseForge at once, already filtered by Minecraft version and
   loader. A mod that is on both shows up once, and its page lets you switch sites. Before downloading,
   the program lists everything it will install, required dependencies included.

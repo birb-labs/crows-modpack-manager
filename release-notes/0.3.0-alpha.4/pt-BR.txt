@@ -1,0 +1,5 @@
+Menu lateral recolhível, ações em ícones e abas em Configurações, Usuários e Perfil
+Mods, texturas e shaders em tabela com ordenação, filtros e colunas à escolha
+Detalhes de cada item com dependências, dependentes e incompatibilidades, e avisos quando algo falta
+Janela para trocar de versão, já filtrada pela instância
+Administradores podem exigir verificação em 2 etapas de todas as contas

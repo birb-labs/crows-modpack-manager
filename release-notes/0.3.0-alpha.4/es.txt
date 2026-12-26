@@ -1,0 +1,5 @@
+Menú lateral plegable, acciones con iconos y pestañas en Configuración, Usuarios y Perfil
+Mods, texturas y shaders en una tabla con orden, filtros y columnas a elegir
+Detalles de cada elemento con dependencias, dependientes e incompatibilidades, y avisos cuando falta algo
+Ventana para cambiar de versión, ya filtrada por la instancia
+Los administradores pueden exigir verificación en 2 pasos a todas las cuentas

@@ -46,10 +46,15 @@ La contraseña necesita de 8 a 128 caracteres y se transforma en su equipo antes
 | Editor | usar su propia cuenta; en las próximas fases, editar los modpacks autorizados |
 | Miembro | usar su propia cuenta y sus propios modpacks |
 
-En **Perfil** se elige quién ve cada dato (todos, amigos o solo usted), se cambia el nombre de
-usuario, el correo y la contraseña, se activa la verificación en dos pasos, se registran passkeys, se
-cierran sesiones y se elimina la cuenta. Para las demás personas el nombre de usuario y el rol son
+**Perfil** muestra su página como la ven los demás, y el lápiz abre la edición. Allí se elige quién
+ve cada dato (todos, amigos o solo usted), se cambia el nombre de usuario, el correo y la contraseña,
+se activa la verificación en dos pasos, se registran passkeys, se cierran sesiones y se elimina la
+cuenta. Para las demás personas el nombre de usuario y el rol son
 siempre visibles; el correo solo lo ven los administradores.
+
+En **Usuarios > Registro**, Root y Admin pueden exigir la verificación en dos pasos a todas las
+cuentas. Quien todavía no tiene un código ni una passkey solo dispone de Inicio y Configuración hasta
+configurarlo.
 
 ¿Olvidó la contraseña, o perdió la aplicación de códigos y los códigos de recuperación? Pida un
 enlace nuevo a un administrador.
@@ -64,8 +69,12 @@ En **Configuración > Servidor** se puede apuntar el programa a otro servidor. P
 La pestaña **Modpacks** aparece para quien inició sesión. Trabaja directamente en las instancias de su
 Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio programa no se muestra.
 
-- **Instalados:** mods, texturas y shaders de la instancia. Se pueden activar, desactivar, quitar,
+- **Instalados:** mods, texturas y shaders de la instancia, en una tabla que se puede ordenar y
+  filtrar, con columnas que se pueden mostrar u ocultar. Se pueden activar, desactivar, quitar,
   bloquear y cambiar de versión. Al quitar un mod del que depende otro, el programa avisa antes.
+- **Detalles y avisos:** al pulsar un elemento se ven las dependencias presentes y ausentes, quién
+  depende de él y las incompatibilidades declaradas. Un icono de aviso marca una dependencia ausente
+  o una biblioteca que ningún mod usa.
 - **Buscar:** busca en Modrinth y CurseForge a la vez, ya filtrado por la versión de Minecraft y el
   loader. Un mod que está en los dos aparece una vez, y su página permite cambiar de sitio. Antes de
   descargar, el programa muestra todo lo que va a instalar, incluidas las dependencias obligatorias.

@@ -1,0 +1,5 @@
+Collapsible side menu, icon actions and tabs in Settings, Users and Profile
+Mods, resource packs and shaders in a table with sorting, filters and columns of your choice
+Details for each item with dependencies, dependents and incompatibilities, and warnings when something is missing
+Window to change versions, already filtered for the instance
+Administrators can require two-step verification of every account

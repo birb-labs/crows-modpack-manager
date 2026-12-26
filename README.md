@@ -45,10 +45,15 @@ A senha precisa ter de 8 a 128 caracteres e é transformada no seu computador an
 | Editor | usar a própria conta; nas próximas fases, editar modpacks liberados |
 | Membro | usar a própria conta e os próprios modpacks |
 
-No **Perfil** dá para escolher quem vê cada informação (todos, amigos ou só você), trocar o nome de
-usuário, o e-mail e a senha, ativar a verificação em duas etapas, cadastrar passkeys, encerrar
-sessões e apagar a conta. Para outras pessoas, o nome de usuário e o cargo são sempre visíveis; o
+O **Perfil** mostra a sua página como os outros a veem, e o lápis abre a edição. Lá dá para escolher
+quem vê cada informação (todos, amigos ou só você), trocar o nome de usuário, o e-mail e a senha,
+ativar a verificação em duas etapas, cadastrar passkeys, encerrar sessões e apagar a conta. Para outras
+pessoas, o nome de usuário e o cargo são sempre visíveis; o
 e-mail só é visto pelos administradores.
+
+Em **Usuários > Cadastro**, Root e Admin podem exigir a verificação em duas etapas de todas as
+contas. Quem ainda não tem um código nem uma passkey fica só com o Início e as Configurações até
+configurar.
 
 Esqueceu a senha ou perdeu o aplicativo de códigos e os códigos de recuperação? Peça a um
 administrador um link novo.
@@ -64,8 +69,12 @@ A aba **Modpacks** aparece para quem entrou com uma conta. Ela trabalha direto n
 Prism: o que você fizer aqui aparece lá, e vice-versa. A instância do próprio programa não entra na
 lista.
 
-- **Instalados:** mods, texturas e shaders da instância. Dá para ligar, desligar, remover, travar e
-  trocar de versão. Ao remover um mod de que outro depende, o programa avisa antes.
+- **Instalados:** mods, texturas e shaders da instância, numa tabela que dá para ordenar, filtrar e
+  com colunas que dá para mostrar ou esconder. Dá para ligar, desligar, remover, travar e trocar de
+  versão. Ao remover um mod de que outro depende, o programa avisa antes.
+- **Detalhes e avisos:** clicar num item mostra as dependências presentes e ausentes, quem depende
+  dele e as incompatibilidades declaradas. Um ícone de aviso marca dependência ausente ou biblioteca
+  que nenhum mod usa.
 - **Buscar:** pesquisa no Modrinth e no CurseForge ao mesmo tempo, já filtrada pela versão do
   Minecraft e pelo loader. Um mod que existe nos dois aparece uma vez, e a página dele permite trocar
   de site. Antes de baixar, o programa mostra tudo o que vai instalar, incluindo as dependências
