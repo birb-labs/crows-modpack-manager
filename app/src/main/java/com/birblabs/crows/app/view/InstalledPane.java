@@ -2,6 +2,7 @@ package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Catalog;
+import com.birblabs.crows.modpack.Categories;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.Installed;
@@ -108,7 +109,8 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
                 Optional.ofNullable(twin).map(ProjectRef::source).orElse(ModRecord.Source.NONE),
                 record.map(ModRecord::versionNumber).orElse(""),
                 record.map(ModRecord::loaders).orElse(List.of()), known == null ? List.of() : known.creators(),
-                item.enabled(), record.filter(ModRecord::locked).isPresent(), update != null, List.copyOf(warnings));
+                item.enabled(), record.filter(ModRecord::locked).isPresent(), update != null, List.copyOf(warnings),
+                known == null ? List.of() : Categories.names(known.categories()));
     }
 
     @Override

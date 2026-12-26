@@ -95,7 +95,7 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         return new ItemRow(key(project.ref()), project.title(), project.description(), project.iconUrl(),
                 project.source(), entry.other().map(ProjectRef::source).orElse(ModRecord.Source.NONE),
                 latest == null ? "" : latest.number(), latest == null ? List.of() : latest.loaders(),
-                project.author().isBlank() ? List.of() : List.of(project.author()), !present, false, false, List.of());
+                project.author().isBlank() ? List.of() : List.of(project.author()), !present, false, false, List.of(), List.of());
     }
 
     static String notice(Messages messages, String site, String code) {

@@ -6,7 +6,8 @@ import java.util.List;
 
 record ItemRow(String key, String title, String subtitle, String iconUrl, ModRecord.Source source,
         ModRecord.Source otherSource, String version, List<String> loaders, List<String> creators, boolean enabled,
-        boolean locked, boolean update, List<String> warnings) {
+        boolean locked, boolean update, List<String> warnings,
+        List<String> categories) {
     static Comparator<ItemRow> by(Column column) {
         Comparator<ItemRow> name = Comparator.comparing(ItemRow::title, String.CASE_INSENSITIVE_ORDER);
         Comparator<ItemRow> order = switch (column) {
