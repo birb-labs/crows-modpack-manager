@@ -87,6 +87,13 @@ do here shows up there, and the other way around. The program's own instance is 
 - **Collections:** lists of mods, resource packs and shaders that you build from what is installed or
   from the search, and install into another instance. The program picks the right version for it and
   shows everything before downloading. The tab is next to **Instances**.
+- **Recommended mods:** comfort and performance lists, with no content mods, for Forge 1.5.2,
+  1.7.10, 1.12.1, 1.12.2 and 1.20.1, Fabric 1.20.1 and later and NeoForge 1.20.4 and later. They work
+  on a new instance or an existing one. The older lists need CurseForge.
+- **Another version:** when creating an instance, **Start with** copies the mods of another one to the
+  chosen version and loader, along with `options.txt` and `servers.dat`. The confirmation shows what
+  has no version, what was not recognised and what could not be checked. The `config` folder is not
+  copied.
 - **New instance:** pick a name, Minecraft version and loader (Fabric, Forge, NeoForge, Quilt or
   none). Prism downloads the game on the first launch.
 

@@ -91,6 +91,12 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
 - **Colecciones:** listas de mods, texturas y shaders que se arman con lo instalado o con la búsqueda,
   y se instalan en otra instancia. El programa elige la versión adecuada y muestra todo antes de
   descargar. La pestaña está al lado de **Instancias**.
+- **Mods recomendados:** listas de comodidad y rendimiento, sin mods de contenido, para Forge 1.5.2,
+  1.7.10, 1.12.1, 1.12.2 y 1.20.1, Fabric 1.20.1 en adelante y NeoForge 1.20.4 en adelante. Sirven
+  para una instancia nueva o ya existente. Las listas antiguas necesitan CurseForge.
+- **Otra versión:** al crear una instancia, **Empezar con** copia los mods de otra a la versión y el
+  loader elegidos, junto con `options.txt` y `servers.dat`. La confirmación muestra lo que no tiene
+  versión, lo que no se reconoció y lo que no se pudo comprobar. La carpeta `config` no se copia.
 - **Nueva instancia:** elija nombre, versión de Minecraft y loader (Fabric, Forge, NeoForge, Quilt o
   ninguno). Prism descarga el juego en el primer inicio.
 

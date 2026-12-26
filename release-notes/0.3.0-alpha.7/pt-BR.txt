@@ -1,0 +1,4 @@
+Mods recomendados de conforto e desempenho para várias versões, em instâncias novas ou existentes
+Leve os mods de uma instância para outra versão, com as suas teclas e a lista de servidores
+O que não puder ser copiado é explicado na confirmação
+Packs grandes esperam o limite de pedidos do Modrinth em vez de falhar

@@ -91,6 +91,12 @@ lista.
 - **Coleções:** listas de mods, texturas e shaders que você monta a partir do que está instalado ou da
   busca, e instala em outra instância. O programa escolhe a versão certa para ela e mostra tudo antes
   de baixar. A aba fica ao lado de **Instâncias**.
+- **Mods recomendados:** listas de conforto e desempenho, sem mods de conteúdo, para Forge 1.5.2,
+  1.7.10, 1.12.1, 1.12.2 e 1.20.1, Fabric 1.20.1 em diante e NeoForge 1.20.4 em diante. Servem para
+  uma instância nova ou que já existe. As listas antigas precisam do CurseForge.
+- **Outra versão:** ao criar uma instância, **Começar com** copia os mods de outra para a versão e o
+  loader escolhidos, junto com `options.txt` e `servers.dat`. A confirmação mostra o que não tem
+  versão, o que não foi reconhecido e o que não pôde ser verificado. A pasta `config` não é copiada.
 - **Nova instância:** escolha nome, versão do Minecraft e loader (Fabric, Forge, NeoForge, Quilt ou
   nenhum). O Prism baixa o jogo na primeira abertura.
 

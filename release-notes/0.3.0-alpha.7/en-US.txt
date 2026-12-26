@@ -1,0 +1,4 @@
+Recommended comfort and performance mods for several versions, in new or existing instances
+Move the mods of an instance to another version, with your key bindings and server list
+What cannot be copied is explained in the confirmation
+Large packs wait out the Modrinth request limit instead of failing
