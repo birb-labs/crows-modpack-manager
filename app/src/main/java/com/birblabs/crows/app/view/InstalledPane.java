@@ -4,6 +4,7 @@ import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.ModRecord;
+import com.birblabs.crows.modpack.ProjectRef;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +32,7 @@ final class InstalledPane extends VBox {
     private final ListView<Installed> list = new ListView<>(shown);
     private Messages messages;
     private Map<Path, InstallPlan.Item> updates = Map.of();
+    private Map<Path, ProjectRef> twins = Map.of();
     private boolean busy;
 
     InstalledPane(ModpackActions actions) {
@@ -41,9 +43,11 @@ final class InstalledPane extends VBox {
         getChildren().add(list);
     }
 
-    void update(Messages messages, List<Installed> installed, Map<Path, InstallPlan.Item> updates, boolean busy) {
+    void update(Messages messages, List<Installed> installed, Map<Path, InstallPlan.Item> updates,
+            Map<Path, ProjectRef> twins, boolean busy) {
         this.messages = messages;
         this.updates = updates;
+        this.twins = twins;
         this.busy = busy;
         list.setPlaceholder(Ui.label(messages.get(emptyKey(busy, installed.size())), "muted"));
         if (!items.equals(installed)) {
@@ -72,6 +76,15 @@ final class InstalledPane extends VBox {
         return total == 0 ? "modpacks.empty" : "modpacks.no_match";
     }
 
+    static List<ModRecord.Source> badges(Installed item, ProjectRef twin) {
+        return Stream.concat(item.record().map(ModRecord::source).stream(),
+                        Stream.ofNullable(twin).map(ProjectRef::source))
+                .filter(source -> source != ModRecord.Source.NONE)
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
     void filter(String text) {
         var wanted = text.strip().toLowerCase(Locale.ROOT);
         shown.setPredicate(wanted.isEmpty()
@@ -96,14 +109,7 @@ final class InstalledPane extends VBox {
             var title = plain(item.title());
             var heading = new HBox(8, title);
             heading.setAlignment(Pos.CENTER_LEFT);
-            item.record().map(ModRecord::source).filter(source -> source != ModRecord.Source.NONE)
-                    .ifPresent(source -> {
-                        var modrinth = source == ModRecord.Source.MODRINTH;
-                        var badge = plain(modrinth ? "Modrinth" : "CurseForge");
-                        badge.getStyleClass().addAll("source", modrinth ? "modrinth" : "curseforge");
-                        badge.setMinWidth(USE_PREF_SIZE);
-                        heading.getChildren().add(badge);
-                    });
+            heading.getChildren().addAll(Badges.of(badges(item, twins.get(item.file()))));
             var details = Stream.of(
                             item.record().map(ModRecord::versionNumber).filter(number -> !number.isBlank())
                                     .orElseGet(item::filename),
@@ -141,7 +147,8 @@ final class InstalledPane extends VBox {
             var button = switch (action) {
                 case UPDATE -> small("modpacks.update", () -> actions.update(item));
                 case VERSION -> small("modpacks.version",
-                        () -> actions.view(item.record().orElseThrow().ref(), Optional.empty()));
+                        () -> actions.view(item.record().orElseThrow().ref(),
+                                Optional.ofNullable(twins.get(item.file()))));
                 case LOCK -> small("modpacks.lock", () -> actions.lock(item, true));
                 case UNLOCK -> small("modpacks.unlock", () -> actions.lock(item, false));
                 case REMOVE -> small("modpacks.remove", () -> actions.remove(item));

@@ -8,7 +8,7 @@ nunca se abre: cerrar o finalizar el programa interrumpe el lanzamiento.
 
 **Estado:** versiones alfa. Ya están la base (actualización automática, canales, temas e idiomas),
 las cuentas (inicio de sesión, perfil, amigos y administración de usuarios) y la creación de modpacks
-con Modrinth. CurseForge, las carpetas, el uso compartido y los servidores llegan en las próximas
+con Modrinth y CurseForge. Las carpetas, el uso compartido y los servidores llegan en las próximas
 fases.
 
 ## Requisitos
@@ -66,19 +66,28 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
 
 - **Instalados:** mods, texturas y shaders de la instancia. Se pueden activar, desactivar, quitar,
   bloquear y cambiar de versión. Al quitar un mod del que depende otro, el programa avisa antes.
-- **Buscar:** busca en Modrinth ya filtrado por la versión de Minecraft y el loader. La página del
-  proyecto tiene descripción, galería y versiones. Antes de descargar, el programa muestra todo lo que
-  va a instalar, incluidas las dependencias obligatorias.
+- **Buscar:** busca en Modrinth y CurseForge a la vez, ya filtrado por la versión de Minecraft y el
+  loader. Un mod que está en los dos aparece una vez, y su página permite cambiar de sitio. Antes de
+  descargar, el programa muestra todo lo que va a instalar, incluidas las dependencias obligatorias.
 - **Actualizaciones:** **Buscar actualizaciones** y luego **Actualizar**. Los mods bloqueados quedan
   fuera, aquí y en Prism.
 - **Deshacer:** revierte el último cambio.
 - **Nueva instancia:** elija nombre, versión de Minecraft y loader (Fabric, Forge, NeoForge, Quilt o
   ninguno). Prism descarga el juego en el primer inicio.
 
-Los mods que vinieron de CurseForge aparecen en la lista y se pueden activar, desactivar y quitar;
-cambiar su versión todavía no. Las instancias sin loader no reciben mods, y las texturas o shaders en
-carpeta solo se pueden quitar. Cierre el juego antes de modificar una instancia. Sin internet siguen
-funcionando la lista, activar, desactivar, quitar y deshacer.
+Cada mod sigue ligado al sitio del que vino, incluidos los instalados con Prism: las actualizaciones
+se buscan allí. Las instancias sin loader no reciben mods, y las texturas o shaders en carpeta solo se
+pueden quitar. Cierre el juego antes de modificar una instancia. Sin internet siguen funcionando la
+lista, activar, desactivar, quitar y deshacer.
+
+### CurseForge
+
+- CurseForge se consulta a través del servidor del programa: hace falta haber iniciado sesión en una
+  cuenta de un servidor que lo ofrezca. Los archivos se descargan directamente de CurseForge.
+- En **Configuración > Prioridad de descarga** se elige qué sitio vale cuando un mod está en los dos.
+- Algunos autores solo permiten descargar desde el sitio. Si Modrinth tiene el mismo archivo, el
+  programa lo toma de allí. Si no, muestra la lista, abre la página de cada uno y observa su carpeta de
+  Descargas. También se puede indicar el archivo a mano. La instancia solo cambia cuando llegan todos.
 
 ## Canales y actualizaciones
 

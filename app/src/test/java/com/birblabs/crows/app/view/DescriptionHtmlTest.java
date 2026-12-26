@@ -68,6 +68,26 @@ class DescriptionHtmlTest {
         }
     }
 
+    @Test
+    void keepsCurseForgeHtmlSafe() {
+        var page = DescriptionHtml.renderHtml("""
+                    <p>indented</p>
+                    <script>alert(1)</script>
+                    <img src="http://x/a.png">
+                    <a href="/linkout?remoteUrl=https%253a%252f%252fexample.com%252fa%253fb%253d1">away</a>
+                    <a href="https://www.curseforge.com/linkout?remoteUrl=javascript%253aalert(1)">bad</a>
+                    <a href="/linkout?remoteUrl=%">broken</a>
+                """, true);
+        var body = page.substring(page.indexOf("<body>"));
+
+        assertTrue(page.contains(POLICY), page);
+        assertTrue(body.contains("<p>indented</p>"), body);
+        assertTrue(body.contains("<a href=\"https://example.com/a?b=1\">away</a>"), body);
+        for (var gone : List.of("<pre", "<code", "<script", "http://x/", "javascript", "linkout")) {
+            assertFalse(body.contains(gone), gone + " in " + body);
+        }
+    }
+
     private static String body(String markdown) {
         var page = DescriptionHtml.render(markdown, true);
         return page.substring(page.indexOf("<body>"));

@@ -7,8 +7,8 @@ Programa da Birb Labs que roda como comando de pré-inicialização de uma inst�
 Minecraft nunca é aberto: fechar ou encerrar o programa interrompe a inicialização.
 
 **Estado:** versões alfa. Já há a base (atualização automática, canais, temas e idiomas), as
-contas (login, perfil, amigos e administração de usuários) e a montagem de modpacks com o Modrinth.
-CurseForge, organização por pastas, compartilhamento e servidores chegam nas próximas fases.
+contas (login, perfil, amigos e administração de usuários) e a montagem de modpacks com o Modrinth e o
+CurseForge. Organização por pastas, compartilhamento e servidores chegam nas próximas fases.
 
 ## Requisitos
 
@@ -66,19 +66,30 @@ lista.
 
 - **Instalados:** mods, texturas e shaders da instância. Dá para ligar, desligar, remover, travar e
   trocar de versão. Ao remover um mod de que outro depende, o programa avisa antes.
-- **Buscar:** pesquisa no Modrinth já filtrada pela versão do Minecraft e pelo loader. A página do
-  projeto tem descrição, galeria e versões. Antes de baixar, o programa mostra tudo o que vai
-  instalar, incluindo as dependências obrigatórias.
+- **Buscar:** pesquisa no Modrinth e no CurseForge ao mesmo tempo, já filtrada pela versão do
+  Minecraft e pelo loader. Um mod que existe nos dois aparece uma vez, e a página dele permite trocar
+  de site. Antes de baixar, o programa mostra tudo o que vai instalar, incluindo as dependências
+  obrigatórias.
 - **Atualizações:** **Verificar atualizações** e depois **Atualizar**. Mods travados ficam de fora, no
   programa e no Prism.
 - **Desfazer:** reverte a última alteração.
 - **Nova instância:** escolha nome, versão do Minecraft e loader (Fabric, Forge, NeoForge, Quilt ou
   nenhum). O Prism baixa o jogo na primeira abertura.
 
-Mods que vieram do CurseForge aparecem na lista e podem ser ligados, desligados e removidos; trocar de
-versão ainda não. Instâncias sem loader não recebem mods, e texturas ou shaders em pasta só podem ser
-removidos. Feche o jogo antes de alterar uma instância. Sem internet continuam funcionando a
-lista, ligar, desligar, remover e desfazer.
+Cada mod continua ligado ao site de onde veio, inclusive os instalados pelo Prism: as atualizações
+são procuradas lá. Instâncias sem loader não recebem mods, e texturas ou shaders em pasta só podem ser
+removidos. Feche o jogo antes de alterar uma instância. Sem internet continuam funcionando a lista,
+ligar, desligar, remover e desfazer.
+
+### CurseForge
+
+- O CurseForge é consultado através do servidor do programa: é preciso ter entrado numa conta de um
+  servidor que o ofereça. Os arquivos são baixados direto do CurseForge.
+- Em **Configurações > Prioridade de download** você escolhe qual site vale quando um mod existe nos
+  dois.
+- Alguns autores só permitem baixar pelo site. Se o Modrinth tem o mesmo arquivo, o programa pega de
+  lá. Senão, ele mostra a lista, abre a página de cada um e observa a sua pasta de Downloads. Também dá
+  para apontar o arquivo à mão. A instância só muda quando todos chegarem.
 
 ## Canais e atualização
 

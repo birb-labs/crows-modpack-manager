@@ -1,0 +1,86 @@
+package com.birblabs.crows.app.view;
+
+import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
+import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.birblabs.crows.core.Language;
+import com.birblabs.crows.core.Messages;
+import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.Discovery;
+import com.birblabs.crows.modpack.FileRef;
+import com.birblabs.crows.modpack.InstallPlan;
+import com.birblabs.crows.modpack.ModRecord;
+import com.birblabs.crows.modpack.Project;
+import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.ProjectVersion;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class ModpacksViewTest {
+    private final Messages messages = Messages.load(Language.EN_US);
+
+    private static Project project(ModRecord.Source source, String website) {
+        return new Project(source, "5", "jade", "Jade", "Snownee", "", "", "", 10, 3, "MIT", List.of(), List.of(),
+                website == null ? Map.of() : Map.of("website", website), "", "");
+    }
+
+    @Test
+    void aMergedEntryCarriesBothBadges() {
+        var alone = new Discovery.Listing(project(CURSEFORGE, null), Optional.empty());
+        var both = new Discovery.Listing(project(CURSEFORGE, null), Optional.of(new ProjectRef(MODRINTH, "jade")));
+
+        assertEquals(List.of(CURSEFORGE), SearchPane.badges(alone));
+        assertEquals(List.of(MODRINTH, CURSEFORGE), SearchPane.badges(both));
+    }
+
+    @Test
+    void curseForgePagesLeaveOutWhatItDoesNotTell() {
+        var forge = String.join("\n", ModPage.facts(messages, Locale.US, project(CURSEFORGE, null)));
+        var modrinth = String.join("\n", ModPage.facts(messages, Locale.US, project(MODRINTH, null)));
+
+        assertTrue(modrinth.contains("followers") && modrinth.contains("MIT"), modrinth);
+        assertFalse(forge.contains("followers"), forge);
+        assertFalse(forge.contains("MIT"), forge);
+        assertTrue(forge.contains("Snownee"), forge);
+    }
+
+    @Test
+    void eachPageOpensOnItsOwnSite() {
+        assertEquals("https://modrinth.com/shader/jade",
+                ModPage.address(project(MODRINTH, null), ContentKind.SHADER));
+        assertEquals("https://www.curseforge.com/minecraft/mc-mods/jade", ModPage.address(
+                project(CURSEFORGE, "https://www.curseforge.com/minecraft/mc-mods/jade"), ContentKind.MOD));
+        assertEquals("", ModPage.address(project(CURSEFORGE, null), ContentKind.MOD));
+    }
+
+    @Test
+    void aBlockedFileOpensItsOwnDownloadPage() {
+        var version = new ProjectVersion(CURSEFORGE, "77", "5", "f", "f", "release", "2026-01-01T00:00:00Z", "",
+                List.of(), List.of(), List.of(), new FileRef("", "jade.jar", "sha1", "ab", 1));
+        var item = new InstallPlan.Item(InstallPlan.Action.INSTALL,
+                project(CURSEFORGE, "https://www.curseforge.com/minecraft/mc-mods/jade/"), version, Optional.empty());
+
+        assertEquals(Optional.of("https://www.curseforge.com/minecraft/mc-mods/jade/download/77"),
+                BlockedDialog.address(new ModpacksState.Waiting(item, Optional.empty())));
+    }
+
+    @Test
+    void theNewScreensHaveTextsInEveryLanguage() {
+        for (var language : Language.values()) {
+            var texts = Messages.load(language);
+            for (var key : List.of("modpacks.missing.curseforge", "modpacks.missing.modrinth",
+                    "modpacks.installed_from", "modpacks.elsewhere", "modpacks.open_curseforge",
+                    "modpacks.blocked.title", "modpacks.blocked.hint", "modpacks.blocked.waiting",
+                    "modpacks.blocked.found", "modpacks.blocked.open", "modpacks.blocked.choose", "settings.provider",
+                    "settings.provider.hint")) {
+                assertTrue(texts.has(key), language + " " + key);
+            }
+        }
+    }
+}

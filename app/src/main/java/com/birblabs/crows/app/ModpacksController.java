@@ -247,7 +247,9 @@ public final class ModpacksController implements ModpackActions {
         if (instance == null) {
             return;
         }
-        var first = other.filter(ref -> ref.source() == preferred.get()).orElse(project);
+        var first = other.filter(this::installed)
+                .or(() -> other.filter(ref -> ref.source() == preferred.get() && !installed(project)))
+                .orElse(project);
         var second = other.map(ref -> first.equals(ref) ? project : ref);
         var request = ++pageRequest;
         var target = instance;
@@ -286,6 +288,10 @@ public final class ModpacksController implements ModpackActions {
                 page = shown;
             }
         });
+    }
+
+    private boolean installed(ProjectRef project) {
+        return installed.stream().anyMatch(item -> item.record().filter(r -> r.ref().equals(project)).isPresent());
     }
 
     private List<ProjectVersion> versions(Instance target, ContentKind content, ProjectRef project) {

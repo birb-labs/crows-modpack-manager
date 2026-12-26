@@ -660,6 +660,22 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void opensTheSideTheModWasInstalledFrom() throws IOException {
+        Files.writeString(mods("alpha").resolve("c.jar"), "c");
+        Files.writeString(mods("alpha").resolve(".index/c.pw.toml"),
+                "filename = 'c.jar'\nname = 'C'\n[update.curseforge]\nproject-id = 5\nfile-id = 7\n");
+        openAlpha();
+        modrinthPage("b", version("b", "b-1", "2026-01-01T00:00:00Z"));
+        forgePage(5, "b", forgeFile(7, 5, "ab", 1, null));
+
+        controller.view(onModrinth("b"), Optional.of(onCurseForge(5)));
+        drain();
+
+        assertEquals(onCurseForge(5), open().page().project().ref());
+        assertEquals(Optional.of(onModrinth("b")), open().page().other());
+    }
+
+    @Test
     void opensTheOtherSideWhenThePreferredHasNoVersion() {
         openAlpha();
         modrinthPage("b");

@@ -42,10 +42,11 @@ class RowActionsTest {
     }
 
     @Test
-    void curseForgeCanOnlyBeRemovedOrDisabled() throws IOException {
+    void curseForgeModsGetTheSameActions() throws IOException {
         var mod = installed("[update.curseforge]\nproject-id = 1\nfile-id = 2\n", false);
 
-        assertEquals(List.of(REMOVE, TOGGLE), RowActions.of(mod, false));
+        assertEquals(List.of(UPDATE, VERSION, LOCK, REMOVE, TOGGLE), RowActions.of(mod, true));
+        assertEquals(List.of(VERSION, LOCK, REMOVE, TOGGLE), RowActions.of(mod, false));
     }
 
     @Test

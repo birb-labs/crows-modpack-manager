@@ -5,10 +5,11 @@ import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import java.text.NumberFormat;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -17,6 +18,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
@@ -26,12 +28,14 @@ final class SearchPane extends HBox {
     private final RemoteImages images;
     private final ListView<Discovery.Listing> list = new ListView<>();
     private final Button more = new Button();
-    private final VBox left = new VBox(8, list, more);
+    private final VBox missing = new VBox(8);
+    private final VBox left = new VBox(8, missing, list, more);
     private Messages messages;
     private Locale locale;
     private List<Discovery.Listing> results = List.of();
-    private Set<ProjectRef> installed = Set.of();
+    private Map<ProjectRef, ModRecord.Source> installed = Map.of();
     private ProjectRef viewing;
+    private boolean narrow;
 
     SearchPane(ModpackActions actions, RemoteImages images) {
         super(14);
@@ -57,11 +61,14 @@ final class SearchPane extends HBox {
     void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, ModPage page) {
         this.messages = messages;
         this.locale = locale;
-        installed = Stream.concat(
-                        open.installed().stream().flatMap(item -> item.record().stream()).map(ModRecord::ref),
-                        open.twins().values().stream())
-                .collect(Collectors.toSet());
+        installed = installed(open);
         viewing = open.page() == null ? null : open.page().project().ref();
+        narrow = page != null;
+        missing.getChildren().setAll(open.missing().stream()
+                .map(site -> Ui.notice(messages.get("modpacks.missing." + site), "error"))
+                .toList());
+        missing.setVisible(!open.missing().isEmpty());
+        missing.setManaged(!open.missing().isEmpty());
         list.setPlaceholder(Ui.label(messages.get(busy ? "modpacks.loading" : "modpacks.no_results"), "muted"));
         if (!results.equals(open.results())) {
             // Asking for more keeps the place; a new search starts at the top.
@@ -82,6 +89,25 @@ final class SearchPane extends HBox {
         if (!getChildren().equals(columns)) {
             getChildren().setAll(columns);
         }
+    }
+
+    static List<ModRecord.Source> badges(Discovery.Listing entry) {
+        return Stream.concat(Stream.of(entry.shown().source()), entry.other().map(ProjectRef::source).stream())
+                .sorted()
+                .toList();
+    }
+
+    // Each project the instance has, with the site it was installed from.
+    private static Map<ProjectRef, ModRecord.Source> installed(ModpacksState.Open open) {
+        var found = new HashMap<ProjectRef, ModRecord.Source>();
+        open.installed().forEach(item -> item.record().ifPresent(record -> {
+            found.put(record.ref(), record.source());
+            var twin = open.twins().get(item.file());
+            if (twin != null) {
+                found.put(twin, record.source());
+            }
+        }));
+        return found;
     }
 
     void imagesArrived() {
@@ -115,15 +141,25 @@ final class SearchPane extends HBox {
             }
             var project = entry.shown();
             var refs = Stream.concat(Stream.of(project.ref()), entry.other().stream()).toList();
-            var present = refs.stream().anyMatch(installed::contains);
-            var title = new Label(project.title());
+            var from = refs.stream().map(installed::get).filter(Objects::nonNull).findFirst();
+            var present = from.isPresent();
+            // Beside the name, the badges would leave no room for it in the narrow list.
+            var sites = new HBox(8);
+            sites.setAlignment(Pos.CENTER_LEFT);
+            sites.getChildren().addAll(Badges.of(badges(entry)));
+            var name = new Label(project.title());
+            Pane title = narrow ? new VBox(2, name, sites) : new HBox(8, name, sites);
+            if (title instanceof HBox line) {
+                line.setAlignment(Pos.CENTER_LEFT);
+            }
             var summary = new Label(project.description());
             summary.getStyleClass().addAll("muted", "small");
             var numbers = new Label(messages.get("modpacks.downloads",
                     NumberFormat.getIntegerInstance(locale).format(project.downloads()))
-                    + (present
-                            ? " | " + messages.get("modpacks.installed_already")
-                            : ""));
+                    + from.map(source -> " | " + (entry.other().isPresent()
+                                    ? messages.get("modpacks.installed_from", Badges.name(source))
+                                    : messages.get("modpacks.installed_already")))
+                            .orElse(""));
             numbers.getStyleClass().addAll("muted", "small");
             var text = new VBox(title, summary, numbers);
             text.setMinWidth(0);

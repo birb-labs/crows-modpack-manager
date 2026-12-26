@@ -68,6 +68,7 @@ public final class ModpacksView extends VBox {
     private final SearchPane results;
     private final ModPage page;
     private final InstallDialog install;
+    private final BlockedDialog blocked;
     private final NewInstanceDialog creation;
     private String searched = "";
     private boolean dark = true;
@@ -85,6 +86,7 @@ public final class ModpacksView extends VBox {
         this.results = new SearchPane(actions, images);
         this.page = new ModPage(actions, openLink, images);
         this.install = new InstallDialog(actions);
+        this.blocked = new BlockedDialog(actions, openLink);
         this.creation = new NewInstanceDialog(actions);
         search.setId("modrinth-search");
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -195,14 +197,15 @@ public final class ModpacksView extends VBox {
         header(open, modpacks.busy());
         choices(open, relabel);
         warning(open);
-        installed.update(messages, open.installed(), open.updates(), modpacks.busy());
+        installed.update(messages, open.installed(), open.updates(), open.twins(), modpacks.busy());
         filter.setPromptText(messages.count("modpacks.filter", open.installed().size()));
         search.setPromptText(messages.get("modpacks.search_hint"));
         set(options, List.of(choices, open.searching() ? search : filter));
-        visible(options, open.pending() == null);
+        visible(options, open.pending() == null && open.blocked().isEmpty());
         body(open);
         show(instance);
-        keepFocus(open.pending() != null ? install : open.searching() ? search : filter);
+        keepFocus(!open.blocked().isEmpty() ? blocked : open.pending() != null ? install
+                : open.searching() ? search : filter);
     }
 
     private void keepFocus(Node fallback) {
@@ -260,6 +263,11 @@ public final class ModpacksView extends VBox {
 
     private void body(ModpacksState.Open open) {
         var busy = state.busy();
+        if (!open.blocked().isEmpty()) {
+            blocked.update(messages, language.locale(), open.blocked());
+            set(content, List.of(blocked));
+            return;
+        }
         if (open.pending() != null) {
             install.update(messages, language.locale(), open.pending(), busy);
             set(content, List.of(install));

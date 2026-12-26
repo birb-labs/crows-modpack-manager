@@ -2,6 +2,7 @@ package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.core.Channel;
 import com.birblabs.crows.core.Language;
+import com.birblabs.crows.core.Provider;
 import com.birblabs.crows.core.Settings;
 import com.birblabs.crows.core.Theme;
 import java.util.List;
@@ -29,6 +30,10 @@ final class SettingsPage extends VBox {
                 value -> messages.get("channel." + value.id()),
                 value -> actions.apply(new Settings(settings.language(), settings.theme(), value,
                         settings.autoUpdate(), settings.notifications(), settings.provider())));
+        var provider = new SegmentedControl<>("provider", List.of(Provider.values()), settings.provider(),
+                value -> value == Provider.CURSEFORGE ? "CurseForge" : "Modrinth",
+                value -> actions.apply(new Settings(settings.language(), settings.theme(), settings.channel(),
+                        settings.autoUpdate(), settings.notifications(), value)));
         var automatic = new ToggleSwitch("auto-update", messages.get("settings.autoUpdate"), settings.autoUpdate(),
                 value -> actions.apply(new Settings(settings.language(), settings.theme(), settings.channel(),
                         value, settings.notifications(), settings.provider())));
@@ -52,6 +57,7 @@ final class SettingsPage extends VBox {
                 row(messages.get("settings.theme"), null, theme),
                 row(messages.get("settings.channel"),
                         messages.get("channel." + settings.channel().id() + ".hint"), channel),
+                row(messages.get("settings.provider"), messages.get("settings.provider.hint"), provider),
                 row(messages.get("settings.autoUpdate"), messages.get("settings.autoUpdate.hint"), automatic),
                 row(messages.get("settings.notifications"), messages.get("settings.notifications.hint"), notifications),
                 row(messages.get("settings.server"), messages.get("settings.server.hint"), server(state, account)),

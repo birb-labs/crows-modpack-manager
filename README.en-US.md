@@ -8,7 +8,7 @@ is never started: closing or killing the program aborts the launch.
 
 **Status:** alpha releases. It has the foundation (automatic updates, channels, themes and
 languages), accounts (sign-in, profile, friends and user management) and modpack building with
-Modrinth. CurseForge, folders, sharing and servers come in later phases.
+Modrinth and CurseForge. Folders, sharing and servers come in later phases.
 
 ## Requirements
 
@@ -65,19 +65,28 @@ do here shows up there, and the other way around. The program's own instance is 
 
 - **Installed:** the instance's mods, resource packs and shaders. Turn them on or off, remove, lock or
   change their version. Removing a mod another one needs asks first.
-- **Search:** searches Modrinth, already filtered by Minecraft version and loader. The project page
-  has the description, gallery and versions. Before downloading, the program lists everything it will
-  install, required dependencies included.
+- **Search:** searches Modrinth and CurseForge at once, already filtered by Minecraft version and
+  loader. A mod that is on both shows up once, and its page lets you switch sites. Before downloading,
+  the program lists everything it will install, required dependencies included.
 - **Updates:** **Check for updates**, then **Update**. Locked mods are left out, both here and in
   Prism.
 - **Undo:** reverts the last change.
 - **New instance:** pick a name, Minecraft version and loader (Fabric, Forge, NeoForge, Quilt or
   none). Prism downloads the game on the first launch.
 
-Mods that came from CurseForge are listed and can be turned on, off or removed; changing their version
-is not supported yet. Instances without a loader take no mods, and resource or shader packs kept as
-folders can only be removed. Close the game before changing an instance. Without internet, listing, turning
-on or off, removing and undoing still work.
+Each mod stays tied to the site it came from, including those installed by Prism: updates are looked
+for there. Instances without a loader take no mods, and resource or shader packs kept as folders can
+only be removed. Close the game before changing an instance. Without internet, listing, turning on or
+off, removing and undoing still work.
+
+### CurseForge
+
+- CurseForge is read through the program's server: you need to be signed in to an account on a server
+  that offers it. Files are downloaded straight from CurseForge.
+- **Settings > Download priority** picks which site wins when a mod is on both.
+- Some authors only allow downloads from the site. If Modrinth has the very same file, the program
+  takes it from there. Otherwise it lists them, opens each page and watches your Downloads folder. You
+  can also point to a file yourself. The instance changes only when all of them have arrived.
 
 ## Channels and updates
 

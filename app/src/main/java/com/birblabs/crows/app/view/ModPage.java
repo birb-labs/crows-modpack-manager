@@ -2,6 +2,7 @@ package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.core.DataDirs;
 import com.birblabs.crows.core.Messages;
+import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.Project;
@@ -36,6 +37,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
+import org.jsoup.Jsoup;
 
 /** What is known about one project: its description, pictures, versions and links. */
 final class ModPage extends VBox {
@@ -89,7 +91,11 @@ final class ModPage extends VBox {
 
     void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, boolean dark,
             boolean closable) {
-        var fresh = page == null || !page.project().ref().equals(open.page().project().ref());
+        var before = page;
+        var fresh = before == null || !before.project().ref().equals(open.page().project().ref());
+        // Switching sites keeps the tab being read.
+        var switched = fresh && before != null
+                && open.page().other().filter(before.project().ref()::equals).isPresent();
         var relabel = !locale.equals(this.locale);
         var repaint = fresh || dark != this.dark;
         this.messages = messages;
@@ -98,15 +104,19 @@ final class ModPage extends VBox {
         this.busy = busy;
         this.dark = dark;
         this.closable = closable;
-        var changed = page != open.page();
         page = open.page();
         if (fresh) {
-            part = Part.DESCRIPTION;
+            if (!switched) {
+                part = Part.DESCRIPTION;
+            }
             changelog.clear();
         }
-        if (changed) {
+        // A changelog or the other site arriving must not undo the version picked.
+        if (before == null || before.versions() != page.versions()) {
             versions.getItems().setAll(page.versions());
             gallery();
+        } else if (before != page) {
+            changelog(versions.getSelectionModel().getSelectedItem());
         }
         heading();
         links();
@@ -132,19 +142,7 @@ final class ModPage extends VBox {
     private void heading() {
         var project = page.project();
         var title = Ui.label(project.title(), "heading");
-        var facts = Stream.of(
-                        project.author().isBlank() ? "" : messages.get("modpacks.by", project.author()),
-                        messages.get("modpacks.downloads",
-                                NumberFormat.getIntegerInstance(locale).format(project.downloads())),
-                        messages.get("modpacks.followers",
-                                NumberFormat.getIntegerInstance(locale).format(project.followers())),
-                        project.license().isBlank() ? "" : messages.get("modpacks.license", project.license()),
-                        date(project.updated()).isEmpty()
-                                ? ""
-                                : messages.get("modpacks.updated", date(project.updated())),
-                        String.join(", ", project.categories()))
-                .filter(fact -> !fact.isEmpty())
-                .collect(Collectors.joining(" | "));
+        var facts = String.join(" | ", facts(messages, locale, project));
         var text = new VBox(title, Ui.label(facts, "muted", "small"));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
@@ -159,17 +157,53 @@ final class ModPage extends VBox {
         }
     }
 
+    // CurseForge tells neither how many follow a project nor its license.
+    static List<String> facts(Messages messages, Locale locale, Project project) {
+        var modrinth = project.source() == ModRecord.Source.MODRINTH;
+        var updated = date(locale, project.updated());
+        return Stream.of(
+                        project.author().isBlank() ? "" : messages.get("modpacks.by", project.author()),
+                        messages.get("modpacks.downloads",
+                                NumberFormat.getIntegerInstance(locale).format(project.downloads())),
+                        modrinth ? messages.get("modpacks.followers",
+                                NumberFormat.getIntegerInstance(locale).format(project.followers())) : "",
+                        !modrinth || project.license().isBlank()
+                                ? ""
+                                : messages.get("modpacks.license", project.license()),
+                        updated.isEmpty() ? "" : messages.get("modpacks.updated", updated),
+                        String.join(", ", project.categories()))
+                .filter(fact -> !fact.isEmpty())
+                .toList();
+    }
+
+    static String address(Project project, ContentKind kind) {
+        return project.source() == ModRecord.Source.MODRINTH
+                ? "https://modrinth.com/" + kind.projectType() + "/" + project.slug()
+                : project.links().getOrDefault("website", "");
+    }
+
     private void links() {
         var project = page.project();
         links.getChildren().clear();
+        if (page.other().isPresent()) {
+            var sides = new SegmentedControl<>("provider-side",
+                    List.of(ModRecord.Source.MODRINTH, ModRecord.Source.CURSEFORGE), project.source(), Badges::name,
+                    value -> actions.viewOther());
+            sides.setDisable(busy);
+            links.getChildren().add(sides);
+        }
         for (var name : List.of("source", "issues", "wiki", "discord")) {
             var url = project.links().get(name);
             if (url != null) {
                 links.getChildren().add(link(messages.get("modpacks.link." + name), url));
             }
         }
-        links.getChildren().add(link(messages.get("modpacks.open_modrinth"),
-                "https://modrinth.com/" + open.kind().projectType() + "/" + project.slug()));
+        var site = address(project, open.kind());
+        if (!site.isEmpty()) {
+            links.getChildren().add(link(messages.get(project.source() == ModRecord.Source.MODRINTH
+                    ? "modpacks.open_modrinth"
+                    : "modpacks.open_curseforge"), site));
+        }
     }
 
     private Node link(String text, String url) {
@@ -201,7 +235,8 @@ final class ModPage extends VBox {
     private Node description(boolean repaint) {
         var project = page.project();
         var text = project.body().isBlank() ? project.description() : project.body();
-        var next = DescriptionHtml.render(text, dark);
+        var forge = project.source() == ModRecord.Source.CURSEFORGE;
+        var next = forge ? DescriptionHtml.renderHtml(text, dark) : DescriptionHtml.render(text, dark);
         if (web == null && !webFailed) {
             try {
                 web = webView();
@@ -212,7 +247,7 @@ final class ModPage extends VBox {
             }
         }
         if (web == null) {
-            var plain = new ScrollPane(Ui.label(text));
+            var plain = new ScrollPane(Ui.label(forge ? plain(text) : text));
             plain.setFitToWidth(true);
             VBox.setVgrow(plain, Priority.ALWAYS);
             return plain;
@@ -283,11 +318,24 @@ final class ModPage extends VBox {
     }
 
     private void changelog(ProjectVersion version) {
-        if (messages != null) {
-            changelog.setText(version == null || version.changelog().isBlank()
-                    ? messages.get("modpacks.no_changelog")
-                    : version.changelog());
+        if (messages == null) {
+            return;
         }
+        var text = version == null ? "" : version.changelog();
+        if (version != null && version.source() == ModRecord.Source.CURSEFORGE) {
+            var fetched = page.changelogs().get(version.id());
+            if (fetched == null) {
+                changelog.setText(messages.get("modpacks.loading"));
+                actions.selectVersion(version.id());
+                return;
+            }
+            text = plain(fetched);
+        }
+        changelog.setText(text.isBlank() ? messages.get("modpacks.no_changelog") : text);
+    }
+
+    private static String plain(String html) {
+        return Jsoup.parseBodyFragment(html).body().wholeText().strip();
     }
 
     private String installedVersion(ProjectRef project) {
@@ -299,7 +347,7 @@ final class ModPage extends VBox {
                 .orElse(null);
     }
 
-    private String date(String instant) {
+    private static String date(Locale locale, String instant) {
         try {
             return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
                     .withZone(ZoneId.systemDefault()).format(Instant.parse(instant));
@@ -330,7 +378,7 @@ final class ModPage extends VBox {
                             messages.has("modpacks.type." + version.type())
                                     ? messages.get("modpacks.type." + version.type())
                                     : version.type(),
-                            date(version.published()),
+                            date(locale, version.published()),
                             String.join(", ", version.loaders()),
                             String.join(", ", version.gameVersions()))
                     .filter(fact -> !fact.isEmpty())

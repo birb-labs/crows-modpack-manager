@@ -15,7 +15,7 @@ final class RowActions {
             return List.of(RowAction.REMOVE);
         }
         var actions = new ArrayList<RowAction>();
-        installed.record().filter(record -> record.source() == ModRecord.Source.MODRINTH).ifPresent(record -> {
+        installed.record().filter(record -> record.source() != ModRecord.Source.NONE).ifPresent(record -> {
             if (updateAvailable && !record.locked()) {
                 actions.add(RowAction.UPDATE);
             }
