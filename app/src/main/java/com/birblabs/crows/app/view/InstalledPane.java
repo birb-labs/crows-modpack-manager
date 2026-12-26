@@ -24,7 +24,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** What the instance has of one kind. */
 final class InstalledPane extends VBox implements ItemTable.Cells {
     private final ModpackActions actions;
     private final ItemTable table;
@@ -73,7 +72,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             rows.add(row);
         }
         var panel = open.panel();
-        table.beside(panel != null);
+        table.scope(List.of(open.instance().root(), open.kind()));
         table.viewing(panel == null || panel.file() == null ? null : panel.file().toString());
         table.update(messages, rows, columns, messages.get(emptyKey(busy, open.installed().size())), this);
     }

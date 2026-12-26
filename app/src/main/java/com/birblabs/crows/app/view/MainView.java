@@ -54,11 +54,8 @@ public final class MainView extends BorderPane {
         setBottom(footer);
     }
 
-    /** Whether the tab waits behind the setup of two-step verification; playing and settings never do. */
     static boolean gated(AccountState account, Tab tab) {
-        return tab != Tab.HOME && tab != Tab.SETTINGS
-                && account.session() instanceof Session.SignedIn(var signed, var offline) && signed.mfaRequired()
-                && (signed.mustEnroll() || !account.recoveryCodes().isEmpty());
+        return tab != Tab.HOME && tab != Tab.SETTINGS && account.held();
     }
 
     static ImageView logo(int size) {

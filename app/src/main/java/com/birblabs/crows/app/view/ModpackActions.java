@@ -33,10 +33,8 @@ public interface ModpackActions {
 
     void view(ProjectRef project, Optional<ProjectRef> other);
 
-    /** Opens the side panel on an installed file. */
     void details(Path file);
 
-    /** Offers every version of the project, to pick one to install. */
     void versions(ProjectRef project, Optional<ProjectRef> other);
 
     /** Shows the same mod as the other site has it. */

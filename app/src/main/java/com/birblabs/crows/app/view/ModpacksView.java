@@ -240,7 +240,6 @@ public final class ModpacksView extends VBox {
             undo.setDisable(busy);
         }
         var pending = open.updates().size();
-        // With updates waiting the button says how many; what it does is in its tip.
         name(updates, pending == 0
                 ? messages.get("modpacks.check_updates")
                 : messages.get("modpacks.update_all", pending));

@@ -53,7 +53,8 @@ final class Views {
 
     static AccountState state(Session session) {
         return new AccountState(session, URI.create("http://localhost"), false, null, false, null, null, null, null,
-                null, null, null, List.of(), List.of(), null, Map.of());
+                null, null, null, List.of(), List.of(), null, Map.of(),
+                session instanceof Session.SignedIn(var account, var offline) && account.mustEnroll());
     }
 
     ViewState view(Tab tab, AccountState account, UiPrefs prefs) {

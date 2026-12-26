@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** What the list is narrowed to. A null choice lets everything through. */
 record ItemFilter(String text, ModRecord.Source source, String loader, String creator, Boolean enabled,
         Set<Flag> flags) {
     enum Flag { WARNING, UPDATE, LOCKED }

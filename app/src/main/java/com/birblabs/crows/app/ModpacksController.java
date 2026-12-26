@@ -73,7 +73,6 @@ public final class ModpacksController implements ModpackActions {
     private final Map<Path, InstallPlan.Item> updates = new LinkedHashMap<>();
     private final Map<Path, ProjectRef> twins = new LinkedHashMap<>();
     private Map<Path, Insight.Facts> facts = Map.of();
-    // What the sites told, kept while the program is open so a reload asks only for what is new.
     private final Map<ProjectRef, Catalog.About> about = new ConcurrentHashMap<>();
     private final Map<ProjectRef, List<ProjectVersion.Dependency>> declared = new ConcurrentHashMap<>();
     private Discovery.Results found;
@@ -97,7 +96,7 @@ public final class ModpacksController implements ModpackActions {
 
     // Replies that belong to an instance, or to a mod page, that was left are dropped.
     private int generation;
-    private int pageRequest;
+    private volatile int pageRequest;
 
     public ModpacksController(Instances instances, Planner planner, Changes changes, Discovery discovery,
             Map<ModRecord.Source, Catalog> catalogs, MetaClient meta, Supplier<ModRecord.Source> preferred,
@@ -263,7 +262,6 @@ public final class ModpacksController implements ModpackActions {
         });
     }
 
-    // Results show at once; their versions follow, all together where a site can answer that way.
     private void latestVersions() {
         var request = ++searchRequest;
         var token = generation;
@@ -325,7 +323,7 @@ public final class ModpacksController implements ModpackActions {
                 page = null;
             }
         }
-        run(() -> usablePage(target, content, first, second), shown -> {
+        run(() -> request == pageRequest ? usablePage(target, content, first, second) : null, shown -> {
             if (request == pageRequest) {
                 page = shown;
                 if (file == null) {
@@ -358,7 +356,7 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         var other = Optional.ofNullable(twins.get(file));
-        run(() -> page(ref.get(), other), shown -> {
+        run(() -> request == pageRequest ? page(ref.get(), other) : null, shown -> {
             if (request == pageRequest) {
                 page = shown;
                 if (other.isEmpty()) {
@@ -376,7 +374,7 @@ public final class ModpacksController implements ModpackActions {
         var wanted = page.other().get();
         var back = Optional.of(page.project().ref());
         var request = ++pageRequest;
-        run(() -> page(wanted, back), shown -> {
+        run(() -> request == pageRequest ? page(wanted, back) : null, shown -> {
             if (request == pageRequest) {
                 page = shown;
             }
@@ -921,8 +919,6 @@ public final class ModpacksController implements ModpackActions {
         }
     }
 
-    // Names files without a record, finds which are on both sites and reads what each one needs, in that order,
-    // without holding the screen.
     private void identify() {
         var listed = installed;
         var token = generation;
@@ -978,7 +974,6 @@ public final class ModpacksController implements ModpackActions {
         return Insight.of(list, needs, about, elsewhere);
     }
 
-    // A site that does not answer leaves its mods with what their records say.
     private void describe(List<Installed> list, Map<Path, ProjectRef> elsewhere) {
         var records = list.stream()
                 .flatMap(item -> item.record().stream())

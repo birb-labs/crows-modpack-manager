@@ -321,6 +321,25 @@ class AccountControllerTest {
     }
 
     @Test
+    void newRecoveryCodesDoNotSendASetUpAccountBackToTheSetupScreen() {
+        store.save(new AccountStore.Stored("token", ACCOUNT));
+        var secured = FakeServer.ACCOUNT.replace("\"totp\":true", "\"totp\":true,\"mfaRequired\":true");
+        server.json("/api/me", 200, secured);
+        controller.start();
+        drain();
+        server.json("/api/me/recovery", 200, "{\"recoveryCodes\":[\"a\"]}");
+        controller.opened(Tab.PROFILE);
+        controller.openPanel("mfa");
+        drafts.set("mfa.password", "open sesame");
+
+        controller.newRecoveryCodes();
+        drain();
+
+        assertEquals(List.of("a"), controller.state().recoveryCodes());
+        assertFalse(controller.state().held());
+    }
+
+    @Test
     void asksForThePasswordBeforeAnySensitiveChange() {
         signedIn();
         controller.disableTotp();
@@ -388,6 +407,7 @@ class AccountControllerTest {
         controller.confirmTotp();
         drain();
         assertFalse(requested("GET", "/api/friends"));
+        assertTrue(controller.state().held());
 
         controller.openPanel("mfa");
         drain();

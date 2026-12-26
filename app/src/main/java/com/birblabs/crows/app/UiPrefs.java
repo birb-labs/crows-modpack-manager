@@ -10,7 +10,6 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** How the window was left: the menu and which columns each list shows. */
 public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> search) {
     public UiPrefs {
         installed = fixed(installed);

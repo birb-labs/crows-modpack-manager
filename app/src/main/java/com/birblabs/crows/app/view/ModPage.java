@@ -42,7 +42,6 @@ import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 import org.jsoup.Jsoup;
 
-/** The side panel: what is known about one installed file or project. */
 final class ModPage extends VBox {
     private enum Part { DETAILS, DESCRIPTION, GALLERY }
 
@@ -132,7 +131,6 @@ final class ModPage extends VBox {
         }
     }
 
-    // The project the panel is about, known even while its page has not arrived.
     private ProjectRef ref() {
         if (page != null) {
             return page.project().ref();
@@ -344,13 +342,17 @@ final class ModPage extends VBox {
     private void links(String key, List<Insight.Link> links, boolean needed) {
         var rows = new ArrayList<Node>();
         for (var link : links) {
-            var name = Ui.label(link.title());
+            var name = Ui.label(link.title().equals(link.project().id())
+                    ? messages.get("details.unnamed", Badges.name(link.project().source()), link.project().id())
+                    : link.title());
             name.setMinWidth(0);
             HBox.setHgrow(name, Priority.ALWAYS);
             name.setMaxWidth(Double.MAX_VALUE);
             var state = Ui.label(messages.get("details.state." + link.state().name()), "small");
             state.setMinWidth(USE_PREF_SIZE);
-            var wrong = needed ? link.state() != Insight.State.INSTALLED : link.state() == Insight.State.INSTALLED;
+            var wrong = needed
+                    ? link.state() == Insight.State.MISSING || link.state() == Insight.State.DISABLED
+                    : link.state() == Insight.State.INSTALLED;
             state.getStyleClass().add(wrong && !key.equals("details.optional") ? "warning-text" : "muted");
             var row = new HBox(8, name, state);
             row.setAlignment(Pos.CENTER_LEFT);

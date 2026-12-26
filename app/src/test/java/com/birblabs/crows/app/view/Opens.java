@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** An open Forge 1.20.1 instance, with only what a test cares about filled in. */
 final class Opens {
     private List<Installed> installed = List.of();
     private Map<Path, Insight.Facts> facts = Map.of();

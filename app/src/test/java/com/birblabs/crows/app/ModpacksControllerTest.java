@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -50,6 +51,7 @@ class ModpacksControllerTest {
     private ModpacksController controller;
     private boolean running;
     private Executor details = Runnable::run;
+    private Executor worker = Runnable::run;
     private ModRecord.Source preferred = ModRecord.Source.MODRINTH;
 
     @TempDir
@@ -65,7 +67,7 @@ class ModpacksControllerTest {
                 new Planner(client, forge, () -> preferred), new Changes(dir.resolve("undo"), client, target -> running),
                 new Discovery(client, forge, () -> preferred),
                 Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, forge),
-                new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), Runnable::run,
+                new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), task -> worker.execute(task),
                 task -> details.execute(task), ui::add, () -> {});
         server.json("/versions", 200, "[]");
     }
@@ -835,6 +837,27 @@ class ModpacksControllerTest {
         assertTrue(open().panel().details());
         assertNull(open().page());
         assertEquals(before, server.requests.size());
+    }
+
+    @Test
+    void onlyTheLastRowClickedAsksForItsPage() throws IOException {
+        mod("alpha", "b", "b-0.jar");
+        openAlpha();
+        var queued = new ArrayDeque<Runnable>();
+        worker = queued::add;
+        var before = server.requests.size();
+
+        controller.details(installed("A").file());
+        controller.details(installed("B").file());
+        while (!queued.isEmpty()) {
+            queued.poll().run();
+            drain();
+        }
+
+        var asked = server.requests.subList(before, server.requests.size()).stream()
+                .map(request -> request.path()).toList();
+        assertTrue(asked.stream().noneMatch(path -> path.startsWith("/project/a")), asked.toString());
+        assertTrue(asked.stream().anyMatch(path -> path.startsWith("/project/b")), asked.toString());
     }
 
     @Test

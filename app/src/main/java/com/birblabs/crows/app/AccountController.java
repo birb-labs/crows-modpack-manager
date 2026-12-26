@@ -60,6 +60,7 @@ public final class AccountController implements AccountActions {
     private String openPanel;
     private Tab tab = Tab.HOME;
     private boolean wasHeld;
+    private boolean enrolled;
 
     public AccountController(AccountService service, Executor background, Consumer<Runnable> ui, Consumer<URI> openBrowser,
             Drafts drafts, Runnable onChange) {
@@ -75,7 +76,7 @@ public final class AccountController implements AccountActions {
     public AccountState state() {
         return new AccountState(session, server, login != null, login == null ? null : login.url(), pending > 0, messageKey,
                 friends, results, viewing, users, createdLink, totp, recoveryCodes, sessions, openPanel,
-                Map.copyOf(photos));
+                Map.copyOf(photos), held());
     }
 
     public void start() {
@@ -188,10 +189,10 @@ public final class AccountController implements AccountActions {
         }
     }
 
-    // Held on the setup screen: nothing set up yet, or the recovery codes just shown not yet dismissed.
+    // Held on the setup screen: nothing set up yet, or the codes that setting up just showed not yet dismissed.
     private boolean held() {
         return session instanceof Session.SignedIn(var account, var offline) && account.mfaRequired()
-                && (account.mustEnroll() || !recoveryCodes.isEmpty());
+                && (account.mustEnroll() || enrolled && !recoveryCodes.isEmpty());
     }
 
     private void changed() {
@@ -316,6 +317,7 @@ public final class AccountController implements AccountActions {
         }, enabled -> {
             drafts.clear("totp.code");
             totp = null;
+            enrolled = account().mustEnroll();
             show(enabled.session());
             recoveryCodes = enabled.codes();
         });
@@ -330,6 +332,7 @@ public final class AccountController implements AccountActions {
     public void newRecoveryCodes() {
         withKey("mfa.password", key -> new Enabled(service.api().newRecoveryCodes(key), service.refresh()), enabled -> {
             drafts.clear("mfa.password");
+            enrolled = false;
             show(enabled.session());
             recoveryCodes = enabled.codes();
         });

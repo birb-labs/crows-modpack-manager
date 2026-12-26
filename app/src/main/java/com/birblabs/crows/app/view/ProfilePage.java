@@ -49,7 +49,6 @@ final class ProfilePage extends VBox {
         show();
     }
 
-    /** What someone else gets to read, given who they are to this account. */
     static Map<ProfileField, String> shownTo(Account account, Audience audience) {
         var profile = account.profile();
         var all = new LinkedHashMap<ProfileField, String>();

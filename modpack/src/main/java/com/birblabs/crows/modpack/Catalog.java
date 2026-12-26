@@ -21,7 +21,6 @@ public interface Catalog {
 
     record About(String title, String iconUrl, List<String> creators, boolean library) {}
 
-    /** What a list shows about each project, for those the site still has. */
     Map<String, About> about(List<String> ids);
 
     List<Project> bySlug(List<String> slugs, ContentKind kind);
@@ -31,7 +30,6 @@ public interface Catalog {
     /** Every version of the project; where a site cannot list them all, at least those that fit the instance. */
     List<ProjectVersion> allVersions(String projectId, ContentKind kind, Optional<Loader> loader, String minecraft);
 
-    /** The newest version of each project that fits, for those that have one. */
     default Map<String, ProjectVersion> latestCompatible(List<String> projectIds, ContentKind kind,
             Optional<Loader> loader, String minecraft) {
         var latest = new LinkedHashMap<String, ProjectVersion>();

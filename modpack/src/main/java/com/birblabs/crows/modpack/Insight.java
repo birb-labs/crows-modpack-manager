@@ -9,11 +9,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** How the installed files stand with each other, going only by what their authors declare. */
 public final class Insight {
-    public enum State { INSTALLED, DISABLED, MISSING }
+    public enum State { INSTALLED, DISABLED, MISSING, UNKNOWN }
 
     public record Link(ProjectRef project, String title, Optional<Path> file, State state) {}
 
@@ -21,7 +22,9 @@ public final class Insight {
     public record Facts(List<Link> required, List<Link> optional, List<Path> dependents, List<Link> incompatible,
             List<Path> conflicts, boolean unusedLibrary) {
         public List<Link> missing() {
-            return required.stream().filter(link -> link.state() != State.INSTALLED).toList();
+            return required.stream()
+                    .filter(link -> link.state() == State.MISSING || link.state() == State.DISABLED)
+                    .toList();
         }
     }
 
@@ -49,6 +52,8 @@ public final class Insight {
                 : mod.item().record().orElseThrow().requiredProjects().stream()
                         .map(id -> new ProjectVersion.Dependency(id, null, "required"))
                         .toList()));
+        var unnamed = installed.stream().anyMatch(item -> !item.directory() && item.record()
+                .filter(record -> record.source() != ModRecord.Source.NONE).isEmpty());
         var required = new LinkedHashMap<Path, List<Link>>();
         var optional = new LinkedHashMap<Path, List<Link>>();
         var incompatible = new LinkedHashMap<Path, List<Link>>();
@@ -60,7 +65,7 @@ public final class Insight {
                 if (dependency.projectId() == null) {
                     continue;
                 }
-                var link = link(new ProjectRef(mod.ref().source(), dependency.projectId()), present, about);
+                var link = link(new ProjectRef(mod.ref().source(), dependency.projectId()), present, about, unnamed);
                 switch (dependency.type()) {
                     case "required" -> {
                         required.computeIfAbsent(file, key -> new ArrayList<>()).add(link);
@@ -81,6 +86,13 @@ public final class Insight {
                 }
             }
         }
+        var unsure = required.values().stream().flatMap(List::stream).anyMatch(link -> link.state() == State.UNKNOWN);
+        // Mods the other site could not describe may be what a library is there for.
+        var silent = present.stream()
+                .filter(mod -> !dependencies.containsKey(mod.ref())
+                        && mod.item().record().orElseThrow().requiredProjects().isEmpty())
+                .map(mod -> mod.ref().source())
+                .collect(Collectors.toSet());
         var facts = new LinkedHashMap<Path, Facts>();
         for (var mod : present) {
             var file = mod.item().file();
@@ -89,22 +101,31 @@ public final class Insight {
                     .anyMatch(known -> known != null && known.library());
             facts.put(file, new Facts(required.getOrDefault(file, List.of()), optional.getOrDefault(file, List.of()),
                     used ? List.copyOf(dependents.get(file)) : List.of(), incompatible.getOrDefault(file, List.of()),
-                    conflicts.containsKey(file) ? List.copyOf(conflicts.get(file)) : List.of(), library && !used));
+                    conflicts.containsKey(file) ? List.copyOf(conflicts.get(file)) : List.of(),
+                    library && !used && !unsure
+                            && silent.stream().allMatch(source -> source == mod.ref().source())));
         }
         return facts;
     }
 
     // The same mod from the other site may only be recognisable by its name.
-    private static Link link(ProjectRef wanted, List<Present> present, Map<ProjectRef, Catalog.About> about) {
+    private static Link link(ProjectRef wanted, List<Present> present, Map<ProjectRef, Catalog.About> about,
+            boolean unnamed) {
         var known = about.get(wanted);
-        var found = present.stream().filter(mod -> mod.is(wanted)).findFirst()
-                .or(() -> known == null
-                        ? Optional.empty()
-                        : present.stream().filter(mod -> mod.ref().source() != wanted.source()
-                                && plain(mod.item().title()).equals(plain(known.title()))).findFirst());
+        var matches = Stream.concat(
+                        present.stream().filter(mod -> mod.is(wanted)),
+                        present.stream().filter(mod -> known != null && mod.ref().source() != wanted.source()
+                                && plain(mod.item().title()).equals(plain(known.title()))))
+                .toList();
+        var found = matches.stream().filter(mod -> mod.item().enabled()).findFirst()
+                .or(() -> matches.stream().findFirst());
         var title = known != null ? known.title()
                 : found.map(mod -> mod.item().title()).orElse(wanted.id());
-        var state = found.map(mod -> mod.item().enabled() ? State.INSTALLED : State.DISABLED).orElse(State.MISSING);
+        // Without the site's answer, a file it has not named may be the very thing asked for.
+        var hidden = known == null && (unnamed
+                || present.stream().anyMatch(mod -> mod.ref().source() != wanted.source() && mod.twin() == null));
+        var state = found.map(mod -> mod.item().enabled() ? State.INSTALLED : State.DISABLED)
+                .orElse(hidden ? State.UNKNOWN : State.MISSING);
         return new Link(wanted, title, found.map(mod -> mod.item().file()), state);
     }
 

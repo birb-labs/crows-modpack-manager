@@ -21,6 +21,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.TableView;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.layout.VBox;
@@ -88,6 +94,36 @@ class SearchPaneTest {
 
             assertEquals("install " + new ProjectRef(MODRINTH, "b") + " null", views.calls.get(0));
             assertEquals("view " + new ProjectRef(MODRINTH, "b") + " Optional.empty", views.calls.get(1));
+        });
+    }
+
+    private static ModpacksState.Open searching(String... ids) {
+        var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
+        var results = Stream.of(ids).map(id -> new Discovery.Listing(project(id), Optional.empty())).toList();
+        return new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(), Map.of(), results, false,
+                Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void a_new_search_starts_without_the_last_menu_filters() {
+        FxToolkit.run(() -> {
+            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
+            pane.update(Views.MESSAGES, Locale.US, searching("a"), Column.defaults(), false);
+            new Scene(new VBox(pane, pane.tools()), 900, 600);
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+            var table = (TableView<ItemRow>) FxToolkit.find(pane, TableView.class, "search-results");
+            var curseforge = FxToolkit.find(pane.tools(), MenuButton.class, "table-filter").getItems().stream()
+                    .filter(Menu.class::isInstance).flatMap(menu -> ((Menu) menu).getItems().stream())
+                    .filter(entry -> "filter-source-CURSEFORGE".equals(entry.getId())).findFirst().orElseThrow();
+            ((RadioMenuItem) curseforge).setSelected(true);
+            assertEquals(0, table.getItems().size());
+            assertEquals(Views.MESSAGES.get("modpacks.no_match"), ((Label) table.getPlaceholder()).getText());
+
+            pane.update(Views.MESSAGES, Locale.US, searching("b"), Column.defaults(), false);
+
+            assertEquals(1, table.getItems().size());
         });
     }
 }

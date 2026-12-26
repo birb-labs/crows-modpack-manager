@@ -244,7 +244,6 @@ public final class ModrinthClient implements Catalog {
                         Collectors.collectingAndThen(Collectors.toList(), ModrinthClient::names)));
     }
 
-    // The owner comes first.
     private static List<String> names(List<Member> members) {
         return members.stream()
                 .sorted(Comparator.comparing((Member member) -> !"Owner".equals(member.role())))

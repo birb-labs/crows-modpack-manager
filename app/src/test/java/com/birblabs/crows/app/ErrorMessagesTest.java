@@ -46,4 +46,14 @@ class ErrorMessagesTest {
         }
         assertTrue(missing.isEmpty(), missing.toString());
     }
+
+    @Test
+    void theSetupScreenNamesTheTabsThatStayOpen() {
+        for (var language : Language.values()) {
+            var messages = Messages.load(language);
+            var text = messages.get("enroll.text");
+            assertTrue(text.contains(messages.get("nav.home")), language + " " + text);
+            assertTrue(text.contains(messages.get("nav.settings")), language + " " + text);
+        }
+    }
 }

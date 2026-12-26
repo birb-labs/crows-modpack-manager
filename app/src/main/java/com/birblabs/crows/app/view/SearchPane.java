@@ -75,9 +75,12 @@ final class SearchPane extends VBox implements ItemTable.Cells {
             found.put(row.key(), entry);
             return row;
         }).toList();
-        table.beside(open.panel() != null);
+        if (changed && !appended) {
+            table.unfilter();
+        }
         table.viewing(open.page() == null ? null : key(open.page().project().ref()));
-        table.update(messages, rows, columns, messages.get(busy ? "modpacks.loading" : "modpacks.no_results"), this);
+        table.update(messages, rows, columns, messages.get(busy ? "modpacks.loading" : rows.isEmpty() ? "modpacks.no_results" : "modpacks.no_match"),
+                this);
         if (changed && !appended) {
             table.top();
         }

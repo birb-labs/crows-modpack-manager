@@ -42,7 +42,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
-/** The table behind both lists, with its column and filter menus. Only the rows on screen are built. */
 final class ItemTable extends VBox {
     /** What a row can do; asked again every time a row is drawn, as rows are reused. */
     interface Cells {
@@ -71,7 +70,7 @@ final class ItemTable extends VBox {
     private Consumer<String> onOpen = key -> {};
     private Object filterShape;
     private Object columnShape;
-    private boolean beside;
+    private Object scope;
 
     ItemTable(String id, boolean toggles, Function<String, Image> images) {
         this.toggles = toggles;
@@ -148,10 +147,16 @@ final class ItemTable extends VBox {
         }
     }
 
-    /** With the side panel open, the columns that do not fit make way for the name. */
-    void beside(boolean value) {
-        beside = value;
-        fit();
+    void scope(Object shown) {
+        if (scope != null && !scope.equals(shown)) {
+            unfilter();
+        }
+        scope = shown;
+    }
+
+    void unfilter() {
+        apply(ItemFilter.NONE.withText(filter.text()));
+        filterShape = null;
     }
 
     private void fit() {
@@ -159,14 +164,12 @@ final class ItemTable extends VBox {
         columns.keySet().stream()
                 .filter(column -> !column.optional() || visible.contains(column))
                 .forEach(kept::add);
-        if (beside) {
-            kept.add(Column.NAME);
-            var room = table.getWidth() - 16;
-            for (var spare : List.of(Column.CREATOR, Column.LOADER, Column.SOURCES, Column.VERSION, Column.PICTURE,
-                    toggles ? Column.ACTIONS : Column.PICTURE)) {
-                if (room > 0 && kept.stream().mapToDouble(column -> columns.get(column).getMinWidth()).sum() > room) {
-                    kept.remove(spare);
-                }
+        kept.add(Column.NAME);
+        var room = table.getWidth() - 16;
+        for (var spare : List.of(Column.CREATOR, Column.LOADER, Column.SOURCES, Column.VERSION, Column.PICTURE,
+                toggles ? Column.ACTIONS : Column.PICTURE)) {
+            if (room > 0 && kept.stream().mapToDouble(column -> columns.get(column).getMinWidth()).sum() > room) {
+                kept.remove(spare);
             }
         }
         columns.forEach((column, shown) -> shown.setVisible(kept.contains(column)));

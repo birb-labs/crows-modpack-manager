@@ -17,6 +17,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -183,6 +184,44 @@ class InstalledPaneTest {
             assertEquals(List.of("B"), table(pane).getItems().stream().map(ItemRow::title).toList());
             pane.filter("nothing");
             assertTrue(table(pane).getItems().isEmpty());
+        });
+    }
+
+    @Test
+    void the_columns_never_push_the_actions_out_of_a_narrow_list() {
+        FxToolkit.run(() -> {
+            var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+            pane.update(Views.MESSAGES, open(List.of(mod("a", "modrinth", true, false)), Map.of(), Map.of()),
+                    EnumSet.allOf(Column.class), false);
+            new Scene(new VBox(pane), 640, 500);
+            var root = pane.getScene().getRoot();
+            root.applyCss();
+            root.layout();
+            root.layout();
+
+            var shown = table(pane).getColumns().stream().filter(TableColumn::isVisible).toList();
+            var taken = shown.stream().mapToDouble(TableColumn::getMinWidth).sum();
+            assertTrue(taken <= table(pane).getWidth(), taken + " in " + table(pane).getWidth());
+            assertTrue(shown.stream().map(TableColumn::getId).toList()
+                    .containsAll(List.of("NAME", "ACTIONS", "ENABLED")), shown.toString());
+        });
+    }
+
+    @Test
+    void the_menu_filters_stay_behind_when_the_list_changes() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "curseforge", true, false));
+            var pane = shown(open(mods, Map.of(), Map.of()), Column.defaults());
+            ((RadioMenuItem) item(pane, "table-filter", "filter-source-CURSEFORGE")).setSelected(true);
+            assertEquals(1, table(pane).getItems().size());
+
+            var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
+            pane.update(Views.MESSAGES, new ModpacksState.Open(instance, ContentKind.RESOURCE_PACK, false, "", mods,
+                    Map.of(), List.of(), false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(),
+                    Map.of(), Map.of(), null, null), Column.defaults(), false);
+
+            assertEquals(2, table(pane).getItems().size());
+            assertTrue(((RadioMenuItem) item(pane, "table-filter", "filter-source-all")).isSelected());
         });
     }
 }

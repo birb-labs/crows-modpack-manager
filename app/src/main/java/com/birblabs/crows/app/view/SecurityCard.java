@@ -23,7 +23,6 @@ final class SecurityCard extends VBox {
         this(state, actions, false);
     }
 
-    /** While two-step verification has to be set up, the rest is refused by the server and left out. */
     SecurityCard(ViewState state, AccountActions actions, boolean enrolling) {
         var signedIn = (Session.SignedIn) state.account().session();
         this.state = state;

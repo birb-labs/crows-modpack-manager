@@ -28,7 +28,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
-/** Every version of one project, narrowed to what fits the instance until asked otherwise. */
 final class VersionDialog extends VBox {
     private final ModpackActions actions;
     private final HBox heading = new HBox(10);
@@ -66,7 +65,6 @@ final class VersionDialog extends VBox {
         getChildren().addAll(heading, filters, list, changelog);
     }
 
-    /** The next one opens on what fits the instance again. */
     void forget() {
         chooser = null;
     }
@@ -79,7 +77,6 @@ final class VersionDialog extends VBox {
         this.open = open;
         this.busy = busy;
         chooser = open.chooser();
-        // Switching sites keeps the filters being used.
         var fresh = before == null || !before.project().equals(chooser.project())
                 && !Optional.of(before.project()).equals(chooser.other());
         heading(chooser);

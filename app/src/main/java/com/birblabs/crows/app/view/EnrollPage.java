@@ -3,7 +3,6 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.account.Session;
 import javafx.scene.layout.VBox;
 
-/** What is left to an account while the server requires two-step verification it does not have. */
 final class EnrollPage extends VBox {
     EnrollPage(ViewState state, AccountActions actions) {
         var account = ((Session.SignedIn) state.account().session()).account();

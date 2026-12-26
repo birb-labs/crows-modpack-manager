@@ -39,7 +39,7 @@ class AccountScreensTest {
     private AccountState with(Friends friends, AdminUsers users) {
         var base = Views.state(Views.signedIn());
         return new AccountState(base.session(), base.server(), false, null, false, null, friends, null, null, users,
-                null, null, List.of(), List.of(), null, java.util.Map.of());
+                null, null, List.of(), List.of(), null, java.util.Map.of(), false);
     }
 
     private static List<String> ids(Node root) {
@@ -179,7 +179,7 @@ class AccountScreensTest {
 
             var base = Views.state(Views.signedIn(UNSECURED));
             var bare = new AccountState(base.session(), base.server(), false, null, false, null, null, null, null,
-                    users, null, null, List.of(), List.of(), null, java.util.Map.of());
+                    users, null, null, List.of(), List.of(), null, java.util.Map.of(), true);
             var page = new UsersPage(views.view(Tab.USERS, bare), views.record(AccountActions.class));
             assertTrue(FxToolkit.find(page, ToggleSwitch.class, "require-mfa").isDisabled());
         });

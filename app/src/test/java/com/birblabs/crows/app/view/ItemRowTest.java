@@ -36,7 +36,6 @@ class ItemRowTest {
         assertEquals(0, Versions.compare("2.0", "2.0"));
     }
 
-    // A sort fails outright when the order it is given goes round in a circle.
     @Test
     void the_order_of_versions_never_goes_round_in_a_circle() {
         var versions = List.of("1.0", "1.0.1", "1.0-beta", "1.20", "1.20.1", "1.20-pre1", "1.20-rc1", "23w31a",

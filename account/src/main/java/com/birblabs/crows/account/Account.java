@@ -20,7 +20,6 @@ public record Account(
         boolean mfaRequired) {
     public record Passkey(String id, String name, long createdAt, Long lastUsedAt) {}
 
-    /** The server answers this account almost nothing until it sets up two-step verification. */
     public boolean mustEnroll() {
         return mfaRequired && !totp && passkeys.isEmpty();
     }

@@ -140,4 +140,48 @@ class InsightTest {
         assertEquals(List.of("1.20.1"), record.gameVersions());
         assertEquals("both", record.side());
     }
+
+    @Test
+    void the_enabled_copy_answers_for_a_dependency() {
+        var app = mod("app", true);
+        var current = mod("lib", true);
+        var old = new Installed(dir.resolve("lib-old.jar.disabled"), false, false, current.record(),
+                current.recordFile());
+
+        var facts = Insight.of(List.of(app, old, current), Map.of(ref("app"), List.of(needs("lib"),
+                new ProjectVersion.Dependency("lib", null, "incompatible"))), Map.of(), Map.of()).get(app.file());
+
+        assertTrue(facts.missing().isEmpty(), facts.missing().toString());
+        assertEquals(List.of(current.file()), facts.conflicts());
+    }
+
+    @Test
+    void what_could_be_a_file_without_a_record_is_not_called_missing() {
+        var app = mod("app", true, "lib");
+        var unknown = new Installed(dir.resolve("lib.jar"), true, false, Optional.empty(), Optional.empty());
+
+        var link = Insight.of(List.of(app, unknown), Map.of(), Map.of(), Map.of()).get(app.file()).required()
+                .getFirst();
+        var named = Insight.of(List.of(app, unknown), Map.of(),
+                Map.of(ref("lib"), new Catalog.About("Lib", "", List.of(), false)), Map.of()).get(app.file());
+
+        assertEquals(Insight.State.UNKNOWN, link.state());
+        assertTrue(Insight.of(List.of(app, unknown), Map.of(), Map.of(), Map.of()).get(app.file()).missing().isEmpty());
+        assertEquals(List.of("lib"), named.missing().stream().map(found -> found.project().id()).toList());
+    }
+
+    @Test
+    void a_site_that_does_not_answer_raises_no_warning() {
+        var forge = mod(CURSEFORGE, "99", true, "306612");
+        var fabric = mod("fabric", true);
+
+        var facts = Insight.of(List.of(forge, fabric), Map.of(ref("fabric"), List.of()), libraries("fabric"), Map.of());
+
+        assertTrue(facts.get(forge.file()).missing().isEmpty());
+        assertFalse(facts.get(fabric.file()).unusedLibrary());
+
+        var silent = mod(CURSEFORGE, "88", true);
+        assertFalse(Insight.of(List.of(silent, fabric), Map.of(ref("fabric"), List.of()), libraries("fabric"),
+                Map.of()).get(fabric.file()).unusedLibrary());
+    }
 }
