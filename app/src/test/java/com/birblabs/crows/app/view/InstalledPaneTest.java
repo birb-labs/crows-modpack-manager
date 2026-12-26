@@ -115,6 +115,35 @@ class InstalledPaneTest {
     }
 
     @Test
+    void aVersionWithAListOffersItsRecommendedMods() {
+        FxToolkit.run(() -> {
+            var empty = shown(Opens.of().build(), Column.defaults());
+            assertTrue(FxToolkit.find(empty, Button.class, "recommended-empty").isVisible());
+
+            FxToolkit.find(empty, Button.class, "recommended-empty").fire();
+            FxToolkit.find(empty.tools(), Button.class, "recommended").fire();
+
+            assertEquals(List.of("addRecommended", "addRecommended"), views.calls);
+        });
+    }
+
+    @Test
+    void theRecommendedModsAreOfferedOnlyWhereTheyFit() {
+        FxToolkit.run(() -> {
+            var filled = shown(Opens.of().installed(mod("a", "modrinth", true, false)).build(), Column.defaults());
+            var withoutLoader = shown(open(List.of(), Map.of(), Map.of()), Column.defaults());
+            var packs = shown(Opens.of().kind(ContentKind.RESOURCE_PACK).build(), Column.defaults());
+
+            assertFalse(FxToolkit.find(filled, Button.class, "recommended-empty").isVisible());
+            assertTrue(FxToolkit.find(filled.tools(), Button.class, "recommended").isVisible());
+            for (var pane : List.of(withoutLoader, packs)) {
+                assertFalse(FxToolkit.find(pane, Button.class, "recommended-empty").isVisible());
+                assertFalse(FxToolkit.find(pane.tools(), Button.class, "recommended").isVisible());
+            }
+        });
+    }
+
+    @Test
     void anEmptyListSaysWhy() {
         assertEquals("modpacks.loading", InstalledPane.emptyKey(true, 0));
         assertEquals("modpacks.empty", InstalledPane.emptyKey(false, 0));

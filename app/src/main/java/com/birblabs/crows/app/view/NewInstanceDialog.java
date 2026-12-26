@@ -40,6 +40,8 @@ final class NewInstanceDialog extends VBox {
     private final HBox loaders = new HBox();
     private final ComboBox<MetaClient.LoaderVersion> versions = new ComboBox<>();
     private final Label missing = Ui.label("", "muted");
+    private final Label startLabel = Ui.label("", "muted");
+    private final ComboBox<Start> start = new ComboBox<>();
     private final Button cancel = new Button();
     private final Button create = new Button();
     private Messages messages;
@@ -83,13 +85,36 @@ final class NewInstanceDialog extends VBox {
                 return null;
             }
         });
+        start.setId("new-start");
+        start.setMaxWidth(Double.MAX_VALUE);
+        start.setOnAction(event -> {
+            if (!updating && start.getValue() != null) {
+                actions.startWith(start.getValue());
+            }
+        });
+        start.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Start value) {
+                return switch (value) {
+                    case null -> "";
+                    case Start.None none -> messages.get("modpacks.start.none");
+                    case Start.Recommended list -> messages.get("modpacks.start.recommended", list.mods());
+                    case Start.Copy copy -> messages.get("modpacks.start.copy", copy.source().name());
+                };
+            }
+
+            @Override
+            public Start fromString(String text) {
+                return null;
+            }
+        });
         cancel.setId("new-cancel");
         cancel.getStyleClass().add("ghost");
         cancel.setOnAction(event -> actions.cancel());
         create.setId("new-create");
         create.getStyleClass().add("primary");
         create.setOnAction(event -> actions.create(name.getText()));
-        getChildren().addAll(heading, name, minecraft, loaders, versions, missing,
+        getChildren().addAll(heading, name, minecraft, loaders, versions, missing, startLabel, start,
                 new HBox(10, Ui.spacer(), cancel, create));
     }
 
@@ -130,6 +155,13 @@ final class NewInstanceDialog extends VBox {
         var none = next.loader().isPresent() && next.loaderVersions().isEmpty();
         missing.setText(messages.get(busy ? "modpacks.loading" : "modpacks.no_loader_version"));
         show(missing, none);
+        startLabel.setText(messages.get("modpacks.start"));
+        if (redraw || !start.getItems().equals(next.starts())) {
+            start.getItems().setAll(next.starts());
+        }
+        start.setValue(next.start());
+        show(startLabel, next.starts().size() > 1);
+        show(start, next.starts().size() > 1);
         enable();
         updating = false;
     }

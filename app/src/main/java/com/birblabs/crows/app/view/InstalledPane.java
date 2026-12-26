@@ -3,6 +3,7 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Categories;
+import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
@@ -11,12 +12,14 @@ import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Tag;
+import com.birblabs.crows.modpack.Templates;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -52,6 +55,8 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     private Runnable onFirstTag = () -> {};
     private Runnable onTags = () -> {};
     private final Button newFolder = new Button();
+    private final Button recommended = new Button();
+    private final Button recommendedEmpty = new Button();
     private Grouping grouping = Grouping.NONE;
     private Consumer<Grouping> onGrouping = chosen -> {};
     private Object scope;
@@ -66,7 +71,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         table.onSelection(this::selection);
         VBox.setVgrow(table, Priority.ALWAYS);
         setSpacing(8);
-        getChildren().addAll(nameBar, selectionBar, table);
+        getChildren().addAll(nameBar, selectionBar, recommendedEmpty, table);
         groupMenu.setId("group-menu");
         groupMenu.getStyleClass().add("tool");
         groupMenu.setGraphic(Icon.GROUP.node(18));
@@ -80,7 +85,15 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         tagsButton.setGraphic(Icon.TAG.node(18));
         tagsButton.setMinWidth(USE_PREF_SIZE);
         tagsButton.setOnAction(event -> onTags.run());
-        table.tools().getChildren().addAll(0, List.of(groupMenu, newFolder, tagsButton));
+        recommended.setId("recommended");
+        recommended.getStyleClass().addAll("ghost", "icon-button");
+        recommended.setGraphic(Icon.STAR.node(18));
+        recommended.setMinWidth(USE_PREF_SIZE);
+        recommended.setOnAction(event -> actions.addRecommended());
+        recommendedEmpty.setId("recommended-empty");
+        recommendedEmpty.getStyleClass().add("primary");
+        recommendedEmpty.setOnAction(event -> actions.addRecommended());
+        table.tools().getChildren().addAll(0, List.of(groupMenu, newFolder, tagsButton, recommended));
     }
 
     void grouping(Grouping chosen) {
@@ -142,6 +155,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             table.unselect();
         }
         tools(messages);
+        offerRecommended(messages);
         var folderByRow = new HashMap<String, String>();
         files.forEach((key, item) -> folderByRow.put(key,
                 open.shelf().folderOf(ItemKeys.read(item, twin(item)))));
@@ -150,6 +164,22 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         table.viewing(panel == null || panel.file() == null ? null : panel.file().toString());
         table.update(messages, rows, columns, messages.get(emptyKey(busy, open.installed().size())), this);
         selection(table.selected());
+    }
+
+    // An empty instance gets the offer in plain words, one with mods only the button among the tools.
+    private void offerRecommended(Messages messages) {
+        var listed = open.kind() == ContentKind.MOD
+                && Templates.find(open.instance().minecraft(), open.instance().loader()).isPresent();
+        var text = messages.get("modpacks.add_recommended");
+        recommended.setVisible(listed);
+        recommended.setManaged(listed);
+        recommended.setDisable(busy);
+        recommended.setAccessibleText(text);
+        recommended.setTooltip(Ui.tip(text));
+        var empty = listed && !busy && open.installed().isEmpty();
+        recommendedEmpty.setVisible(empty);
+        recommendedEmpty.setManaged(empty);
+        recommendedEmpty.setText(text.toUpperCase(Locale.ROOT));
     }
 
     private void tools(Messages messages) {
