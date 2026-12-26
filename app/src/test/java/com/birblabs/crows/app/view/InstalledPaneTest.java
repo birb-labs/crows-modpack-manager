@@ -3,19 +3,107 @@ package com.birblabs.crows.app.view;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.birblabs.crows.modpack.Catalog;
+import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.layout.VBox;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class InstalledPaneTest {
+    private final Views views = new Views();
+
+    @TempDir
+    Path dir;
+
+    @BeforeAll
+    static void toolkit() {
+        FxToolkit.require();
+    }
+
+    private Installed mod(String id, String site, boolean enabled, boolean locked) {
+        try {
+            var ids = site.equals("curseforge") ? "project-id = 1\nfile-id = 2\n"
+                    : "mod-id = '%s'\nversion = '1'\n".formatted(id);
+            var file = Files.writeString(dir.resolve(id + ".pw.toml"), ("""
+                    filename = '%s.jar'
+                    name = '%s'
+                    x-prismlauncher-version-number = '1.0'
+                    x-prismlauncher-loaders = ['fabric']
+                    x-prismlauncher-lock-update = %s
+                    [update.%s]
+                    %s""").formatted(id, id.toUpperCase(), locked, site, ids));
+            return new Installed(dir.resolve(id + ".jar" + (enabled ? "" : ".disabled")), enabled, false,
+                    ModRecord.read(file), Optional.of(file));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static ModpacksState.Open open(List<Installed> installed, Map<Path, Insight.Facts> facts,
+            Map<ProjectRef, Catalog.About> about) {
+        var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
+        return new ModpacksState.Open(instance, ContentKind.MOD, false, "", installed, Map.of(), List.of(), false,
+                Map.of(), null, null, List.of(), null, Map.of(), List.of(), facts, about);
+    }
+
+    private InstalledPane shown(ModpacksState.Open open, Set<Column> columns) {
+        var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+        pane.update(Views.MESSAGES, open, columns, false);
+        new Scene(new VBox(pane, pane.tools()), 1000, 600);
+        var root = pane.getScene().getRoot();
+        root.applyCss();
+        root.layout();
+        return pane;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static TableView<ItemRow> table(InstalledPane pane) {
+        return FxToolkit.find(pane, TableView.class, "installed-list");
+    }
+
+    private static List<MenuItem> items(InstalledPane pane, String menu) {
+        var found = new ArrayList<MenuItem>();
+        var queue = new ArrayList<>(FxToolkit.find(pane.tools(), MenuButton.class, menu).getItems());
+        while (!queue.isEmpty()) {
+            var next = queue.removeFirst();
+            found.add(next);
+            if (next instanceof Menu parent) {
+                queue.addAll(parent.getItems());
+            }
+        }
+        return found;
+    }
+
+    private static MenuItem item(InstalledPane pane, String menu, String id) {
+        return items(pane, menu).stream().filter(found -> id.equals(found.getId())).findFirst().orElseThrow();
+    }
+
     @Test
     void anEmptyListSaysWhy() {
         assertEquals("modpacks.loading", InstalledPane.emptyKey(true, 0));
@@ -23,18 +111,76 @@ class InstalledPaneTest {
         assertEquals("modpacks.no_match", InstalledPane.emptyKey(false, 3));
     }
 
-    @TempDir
-    Path dir;
+    @Test
+    void aRowTellsWhatTheSitesAndTheWarningsSay() {
+        var mod = mod("jade", "modrinth", true, false);
+        var facts = new Insight.Facts(List.of(new Insight.Link(new ProjectRef(MODRINTH, "lib"), "Some Library",
+                Optional.empty(), Insight.State.MISSING)), List.of(), List.of(), List.of(), List.of(), true);
+        var known = new Catalog.About("Jade", "https://x/i.png", List.of("Snownee"), false);
+
+        var row = InstalledPane.row(mod, new ProjectRef(CURSEFORGE, "5"), null, known, facts, Map.of(), Views.MESSAGES);
+
+        assertEquals("jade.jar", row.subtitle());
+        assertEquals(MODRINTH, row.source());
+        assertEquals(CURSEFORGE, row.otherSource());
+        assertEquals("1.0", row.version());
+        assertEquals(List.of("fabric"), row.loaders());
+        assertEquals(List.of("Snownee"), row.creators());
+        assertEquals(List.of(Views.MESSAGES.get("warning.missing", "Some Library"),
+                Views.MESSAGES.get("warning.unused")), row.warnings());
+
+        var off = InstalledPane.row(mod("jade", "modrinth", false, false), null, null, known, facts, Map.of(),
+                Views.MESSAGES);
+        assertTrue(off.warnings().isEmpty());
+    }
 
     @Test
-    void badgesNameEverySiteTheModIsOn() throws IOException {
-        var file = Files.writeString(dir.resolve("a.pw.toml"),
-                "filename = 'a.jar'\n[update.curseforge]\nproject-id = 1\nfile-id = 2\n");
-        var recorded = new Installed(dir.resolve("a.jar"), true, false, ModRecord.read(file), Optional.empty());
-        var bare = new Installed(dir.resolve("b.jar"), true, false, Optional.empty(), Optional.empty());
+    void only_the_chosen_columns_show_and_the_menu_changes_them() {
+        FxToolkit.run(() -> {
+            var chosen = new ArrayList<Set<Column>>();
+            var pane = shown(open(List.of(mod("a", "modrinth", true, false)), Map.of(), Map.of()), Column.defaults());
+            pane.onColumns(chosen::add);
 
-        assertEquals(List.of(CURSEFORGE), InstalledPane.badges(recorded, null));
-        assertEquals(List.of(MODRINTH, CURSEFORGE), InstalledPane.badges(recorded, new ProjectRef(MODRINTH, "a")));
-        assertEquals(List.of(), InstalledPane.badges(bare, null));
+            var visible = table(pane).getColumns().stream().filter(TableColumn::isVisible)
+                    .map(TableColumn::getId).toList();
+            assertEquals(List.of("PICTURE", "NAME", "VERSION", "ACTIONS", "ENABLED"), visible);
+            assertTrue(items(pane, "table-columns").stream().noneMatch(found -> "column-ACTIONS".equals(found.getId())));
+
+            ((CheckMenuItem) item(pane, "table-columns", "column-LOADER")).setSelected(true);
+            assertEquals(Set.of(Column.PICTURE, Column.NAME, Column.VERSION, Column.LOADER), chosen.getFirst());
+        });
+    }
+
+    @Test
+    void each_row_acts_on_its_own_file() {
+        FxToolkit.run(() -> {
+            var locked = mod("a", "modrinth", true, true);
+            var free = mod("b", "modrinth", true, false);
+            var pane = shown(open(List.of(locked, free), Map.of(), Map.of()), Column.defaults());
+
+            var closed = FxToolkit.find(pane, Button.class, "unlock-a.jar");
+            assertTrue(closed.getStyleClass().contains("locked"));
+            closed.fire();
+            FxToolkit.find(pane, Button.class, "lock-b.jar").fire();
+            FxToolkit.find(pane, Button.class, "page-b.jar").fire();
+
+            assertEquals("lock " + locked + " false", views.calls.get(0));
+            assertEquals("lock " + free + " true", views.calls.get(1));
+            assertTrue(views.calls.get(2).startsWith("view " + free.record().orElseThrow().ref()));
+        });
+    }
+
+    @Test
+    void the_filter_menu_narrows_the_list() {
+        FxToolkit.run(() -> {
+            var pane = shown(open(List.of(mod("a", "modrinth", true, false), mod("b", "curseforge", true, false)),
+                    Map.of(), Map.of()), Column.defaults());
+
+            ((RadioMenuItem) item(pane, "table-filter", "filter-source-CURSEFORGE")).setSelected(true);
+
+            assertEquals(List.of("B"), table(pane).getItems().stream().map(ItemRow::title).toList());
+            pane.filter("nothing");
+            assertTrue(table(pane).getItems().isEmpty());
+        });
     }
 }

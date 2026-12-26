@@ -1,11 +1,12 @@
 package com.birblabs.crows.app.view;
 
+import static com.birblabs.crows.app.view.RowAction.CHANGE_VERSION;
 import static com.birblabs.crows.app.view.RowAction.LOCK;
+import static com.birblabs.crows.app.view.RowAction.PAGE;
 import static com.birblabs.crows.app.view.RowAction.REMOVE;
 import static com.birblabs.crows.app.view.RowAction.TOGGLE;
 import static com.birblabs.crows.app.view.RowAction.UNLOCK;
 import static com.birblabs.crows.app.view.RowAction.UPDATE;
-import static com.birblabs.crows.app.view.RowAction.VERSION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.birblabs.crows.modpack.Installed;
@@ -35,18 +36,18 @@ class RowActionsTest {
     void modrinthGetsEverythingThatApplies() throws IOException {
         var mod = installed("[update.modrinth]\nmod-id = 'a'\nversion = '1'\n", false);
 
-        assertEquals(List.of(UPDATE, VERSION, LOCK, REMOVE, TOGGLE), RowActions.of(mod, true));
-        assertEquals(List.of(VERSION, LOCK, REMOVE, TOGGLE), RowActions.of(mod, false));
+        assertEquals(List.of(PAGE, CHANGE_VERSION, UPDATE, LOCK, REMOVE, TOGGLE), RowActions.of(mod, true));
+        assertEquals(List.of(PAGE, CHANGE_VERSION, LOCK, REMOVE, TOGGLE), RowActions.of(mod, false));
         mod.record().orElseThrow().setLocked(true);
-        assertEquals(List.of(VERSION, UNLOCK, REMOVE, TOGGLE), RowActions.of(mod, true));
+        assertEquals(List.of(PAGE, CHANGE_VERSION, UNLOCK, REMOVE, TOGGLE), RowActions.of(mod, true));
     }
 
     @Test
     void curseForgeModsGetTheSameActions() throws IOException {
         var mod = installed("[update.curseforge]\nproject-id = 1\nfile-id = 2\n", false);
 
-        assertEquals(List.of(UPDATE, VERSION, LOCK, REMOVE, TOGGLE), RowActions.of(mod, true));
-        assertEquals(List.of(VERSION, LOCK, REMOVE, TOGGLE), RowActions.of(mod, false));
+        assertEquals(List.of(PAGE, CHANGE_VERSION, UPDATE, LOCK, REMOVE, TOGGLE), RowActions.of(mod, true));
+        assertEquals(List.of(PAGE, CHANGE_VERSION, LOCK, REMOVE, TOGGLE), RowActions.of(mod, false));
     }
 
     @Test

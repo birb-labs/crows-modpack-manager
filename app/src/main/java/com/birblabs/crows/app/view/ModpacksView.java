@@ -1,5 +1,6 @@
 package com.birblabs.crows.app.view;
 
+import com.birblabs.crows.app.UiPrefs;
 import com.birblabs.crows.core.Language;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ContentKind;
@@ -80,10 +81,11 @@ public final class ModpacksView extends VBox {
     private ModpacksState state;
     private Path shown;
 
-    public ModpacksView(ModpackActions actions, Consumer<URI> openLink) {
+    public ModpacksView(ModpackActions actions, Consumer<URI> openLink, Consumer<UiPrefs> prefs) {
         this.actions = actions;
-        this.installed = new InstalledPane(actions);
         var images = new RemoteImages(Platform::runLater, this::imagesArrived);
+        this.installed = new InstalledPane(actions, images::get);
+        installed.onColumns(columns -> prefs.accept(view.prefs().withInstalled(columns)));
         this.results = new SearchPane(actions, images);
         this.page = new ModPage(actions, openLink, images);
         this.install = new InstallDialog(actions);
@@ -198,10 +200,10 @@ public final class ModpacksView extends VBox {
         header(open, modpacks.busy());
         choices(open, relabel);
         warning(open);
-        installed.update(messages, open.installed(), open.updates(), open.twins(), modpacks.busy());
+        installed.update(messages, open, view.prefs().installed(), modpacks.busy());
         filter.setPromptText(messages.count("modpacks.filter", open.installed().size()));
         search.setPromptText(messages.get("modpacks.search_hint"));
-        set(options, List.of(choices, open.searching() ? search : filter));
+        set(options, open.searching() ? List.of(choices, search) : List.of(choices, filter, installed.tools()));
         visible(options, open.pending() == null && open.blocked().isEmpty());
         body(open);
         show(instance);
@@ -296,6 +298,7 @@ public final class ModpacksView extends VBox {
 
     private void imagesArrived() {
         results.imagesArrived();
+        installed.imagesArrived();
         if (state != null && state.open() != null && state.open().page() != null) {
             page.imagesArrived();
         }

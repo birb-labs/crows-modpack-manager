@@ -131,4 +131,13 @@ class InsightTest {
         assertEquals(List.of("lib"), facts.get(app.file()).missing().stream().map(link -> link.project().id()).toList());
         assertFalse(facts.containsKey(folder.file()));
     }
+
+    @Test
+    void the_record_tells_its_loaders_game_versions_and_side() {
+        var record = mod("app", true).record().orElseThrow();
+
+        assertEquals(List.of("forge"), record.loaders());
+        assertEquals(List.of("1.20.1"), record.gameVersions());
+        assertEquals("both", record.side());
+    }
 }

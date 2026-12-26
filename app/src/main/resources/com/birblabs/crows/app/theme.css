@@ -108,3 +108,34 @@
 .segmented.icons .toggle-button:selected .icon { -fx-stroke: -c-amber; }
 .segmented.icons .toggle-button:selected .icon.brand { -fx-stroke: transparent; }
 .button.danger .icon { -fx-stroke: #df6277; }
+.table-view { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 1; }
+.table-view .column-header-background, .table-view .column-header-background .filler { -fx-background-color: -c-bar; }
+.table-view .column-header { -fx-background-color: transparent; -fx-border-color: transparent; -fx-size: 30px; }
+.table-view .column-header .label { -fx-text-fill: -c-muted; -fx-font-size: 13px; -fx-alignment: center-left; }
+.table-view .column-header .arrow, .table-view .column-header .sort-order-dot { -fx-background-color: -c-muted; }
+.table-row-cell { -fx-background-color: -c-panel; -fx-border-color: -c-line transparent transparent transparent; -fx-cell-size: 48px; }
+.table-row-cell:empty { -fx-background-color: transparent; -fx-border-color: transparent; }
+.table-row-cell:filled:hover, .table-row-cell.viewing { -fx-background-color: -c-bg; }
+.table-row-cell.viewing { -fx-border-color: -c-line transparent transparent -c-amber; -fx-border-width: 1 0 0 3; }
+.table-view:focused .table-row-cell:filled:selected { -fx-background-color: -c-bg; }
+.table-cell { -fx-alignment: center-left; -fx-border-color: transparent; -fx-padding: 0 6; }
+.button.row-action { -fx-padding: 4 4; -fx-border-color: transparent; }
+.button.row-action:hover, .button.row-action:focused { -fx-border-color: -c-line; }
+.button.row-action .icon { -fx-stroke: -c-muted; }
+.button.row-action:hover .icon { -fx-stroke: -c-text; }
+.button.row-action.locked .icon { -fx-stroke: -c-amber; }
+.button.row-action.update .icon { -fx-stroke: -c-green; }
+.warning .icon { -fx-stroke: -c-amber; }
+.menu-button.tool { -fx-background-color: transparent; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; }
+.menu-button.tool:focused { -fx-border-color: -c-amber-hover; }
+.menu-button.tool.active { -fx-border-color: -c-amber; }
+.menu-button.tool.active .icon { -fx-stroke: -c-amber; }
+.menu-button.tool > .label { -fx-padding: 8 4 8 10; }
+.menu-button.tool > .arrow-button { -fx-padding: 0 6 0 0; }
+.menu-button.tool > .arrow-button > .arrow { -fx-shape: ""; -fx-padding: 0; }
+.context-menu { -fx-background-color: -c-panel; -fx-border-color: -c-line; }
+.context-menu .menu-item .label { -fx-text-fill: -c-text; }
+.context-menu .menu-item:focused { -fx-background-color: -c-teal; }
+.context-menu .menu-item:focused .label { -fx-text-fill: -c-ink; }
+.context-menu .menu-item .radio, .context-menu .menu-item:checked .check-mark { -fx-background-color: -c-amber; }
+.context-menu .menu .arrow { -fx-background-color: -c-muted; }

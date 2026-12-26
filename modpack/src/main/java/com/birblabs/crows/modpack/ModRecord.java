@@ -140,6 +140,24 @@ public final class ModRecord {
         config.set(List.of(LOCK), locked);
     }
 
+    public List<String> loaders() {
+        return texts("x-prismlauncher-loaders");
+    }
+
+    public List<String> gameVersions() {
+        return texts("x-prismlauncher-mc-versions");
+    }
+
+    public String side() {
+        return text("side");
+    }
+
+    private List<String> texts(String key) {
+        return config.get(List.of(key)) instanceof List<?> values
+                ? values.stream().map(String::valueOf).toList()
+                : List.of();
+    }
+
     public List<String> requiredProjects() {
         if (!(config.get(List.of("x-prismlauncher-dependencies")) instanceof List<?> dependencies)) {
             return List.of();

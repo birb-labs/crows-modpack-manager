@@ -16,10 +16,11 @@ final class RowActions {
         }
         var actions = new ArrayList<RowAction>();
         installed.record().filter(record -> record.source() != ModRecord.Source.NONE).ifPresent(record -> {
+            actions.add(RowAction.PAGE);
+            actions.add(RowAction.CHANGE_VERSION);
             if (updateAvailable && !record.locked()) {
                 actions.add(RowAction.UPDATE);
             }
-            actions.add(RowAction.VERSION);
             actions.add(record.locked() ? RowAction.UNLOCK : RowAction.LOCK);
         });
         actions.add(RowAction.REMOVE);
