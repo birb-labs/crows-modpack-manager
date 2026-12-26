@@ -44,6 +44,8 @@ final class FxToolkit {
     }
 
     static void run(Runnable work) {
+        // A test that forgot to ask would otherwise wait forever for a toolkit that never starts.
+        require();
         var task = new FutureTask<Void>(work, null);
         Platform.runLater(task);
         try {
