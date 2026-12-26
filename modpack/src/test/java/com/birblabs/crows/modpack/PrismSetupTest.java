@@ -57,8 +57,8 @@ class PrismSetupTest {
         write("prismlauncher.cfg", "[General]\nAutomaticJavaSwitch=false\nJavaPath=" + global
                 + "\nMaxMemAlloc=4096\nMinMemAlloc=512\nJvmArgs=-Xss1M\n");
 
-        assertEquals(new PrismSetup.Setup(Optional.of(8), 4096, 512, List.of("-Xss1M"), 16384), read("[General]\n"));
-        assertEquals(new PrismSetup.Setup(Optional.of(21), 6000, 1000, List.of("-Xmx2G", "-XX:+UseZGC"), 16384),
+        assertEquals(new PrismSetup.Setup(Optional.of(8), 4096, 512, List.of("-Xss1M"), 16384, false), read("[General]\n"));
+        assertEquals(new PrismSetup.Setup(Optional.of(21), 6000, 1000, List.of("-Xmx2G", "-XX:+UseZGC"), 16384, false),
                 read("[General]\nOverrideJavaLocation=true\nJavaPath=" + own + "\nOverrideMemory=true\n"
                         + "MaxMemAlloc=6000\nMinMemAlloc=1000\nOverrideJavaArgs=true\nJvmArgs=-Xmx2G  -XX:+UseZGC\n"));
     }
@@ -83,10 +83,15 @@ class PrismSetupTest {
 
     @Test
     void missingFilesLeaveEverythingUnknown() {
-        assertEquals(new PrismSetup.Setup(Optional.empty(), 0, 0, List.of(), 16384), read("[General]\n"));
+        assertEquals(new PrismSetup.Setup(Optional.empty(), 0, 0, List.of(), 16384, false), read("[General]\n"));
         write("prismlauncher.cfg", "[General]\nAutomaticJavaSwitch=false\nJavaPath=/nowhere/bin/java\n"
                 + "MaxMemAlloc=lots\n");
-        assertEquals(new PrismSetup.Setup(Optional.empty(), 0, 0, List.of(), 16384), read("[General]\n"));
+        assertEquals(new PrismSetup.Setup(Optional.empty(), 0, 0, List.of(), 16384, false), read("[General]\n"));
+    }
+
+    @Test
+    void theChoiceToIgnoreCompatibilityIsKept() {
+        assertEquals(true, read("[General]\nIgnoreJavaCompatibility=true\n").ignoresJava());
     }
 
     @Test
