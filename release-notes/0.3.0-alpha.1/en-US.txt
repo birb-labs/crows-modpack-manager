@@ -1,0 +1,4 @@
+New Modpacks tab: manage the mods, resource packs and shaders of your Prism instances
+Modrinth search with dependency installation, updates and per-mod locks
+Undo the last change
+Create instances with Fabric, Forge, NeoForge or Quilt

@@ -1,0 +1,4 @@
+Nova aba Modpacks: gerencie os mods, texturas e shaders das suas instâncias do Prism
+Busca no Modrinth com instalação de dependências, atualizações e trava por mod
+Desfazer a última alteração
+Criação de instâncias com Fabric, Forge, NeoForge ou Quilt

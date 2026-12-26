@@ -1,0 +1,4 @@
+Nueva pestaña Modpacks: gestione los mods, texturas y shaders de sus instancias de Prism
+Búsqueda en Modrinth con instalación de dependencias, actualizaciones y bloqueo por mod
+Deshacer el último cambio
+Creación de instancias con Fabric, Forge, NeoForge o Quilt
