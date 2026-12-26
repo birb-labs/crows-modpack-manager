@@ -378,7 +378,7 @@ public final class Checkup {
                 continue;
             }
             try {
-                ConfigFiles.problem(path, ConfigFiles.read(instance, path).text()).ifPresent(problem ->
+                ConfigFiles.problem(path, ConfigFiles.readListed(instance, path).text()).ifPresent(problem ->
                         offer(Level.WARNING, "config", List.of(instance.gameDir().resolve(path)), "", path, path,
                                 problem));
             } catch (ModrinthException e) {

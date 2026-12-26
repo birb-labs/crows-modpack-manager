@@ -71,6 +71,11 @@ public final class ConfigFiles {
         if (!list(instance).contains(path)) {
             throw new ModrinthException("not_found");
         }
+        return readListed(instance, path);
+    }
+
+    // For a caller going through list() itself: asking again for each file walks the whole folder every time.
+    static Text readListed(Instance instance, String path) {
         try {
             var text = StandardCharsets.UTF_8.newDecoder()
                     .decode(ByteBuffer.wrap(Files.readAllBytes(instance.gameDir().resolve(path))))
