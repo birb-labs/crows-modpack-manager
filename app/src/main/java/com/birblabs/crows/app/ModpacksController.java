@@ -3,6 +3,7 @@ package com.birblabs.crows.app;
 import com.birblabs.crows.app.view.ModpackActions;
 import com.birblabs.crows.app.view.ModpacksState;
 import com.birblabs.crows.app.view.Start;
+import com.birblabs.crows.core.AtomicFiles;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Change;
 import com.birblabs.crows.modpack.Changes;
@@ -37,6 +38,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -66,8 +68,10 @@ public final class ModpacksController implements ModpackActions {
 
     private record Planned(Content content, InstallPlan plan, String messageKey) {}
 
-    /** Mods to put into an instance, and the files nobody could name. */
-    private record Wanted(Map<ProjectRef, String> mods, List<String> unknown) {}
+    /** Mods to put into an instance, the files nobody could name, and the message about what went wrong. */
+    private record Wanted(Map<ProjectRef, String> mods, List<String> unrecognised, String problem) {}
+
+    private record Offer(InstallPlan plan, String problem) {}
 
     private final Instances instances;
     private final Planner planner;
@@ -194,7 +198,7 @@ public final class ModpacksController implements ModpackActions {
             Templates.find(minecraft, loader)
                     .ifPresent(template -> starts.add(new Start.Recommended(template.mods().size())));
             summaries.stream()
-                    .filter(summary -> summary.mods() > 0)
+                    .filter(summary -> summary.enabled() > 0)
                     .forEach(summary -> starts.add(new Start.Copy(summary.instance())));
         }
         // The list for another version is another size, but still the recommended one.
@@ -230,54 +234,109 @@ public final class ModpacksController implements ModpackActions {
     private static Wanted listed(Templates.Template template) {
         var mods = new LinkedHashMap<ProjectRef, String>();
         template.mods().forEach(entry -> mods.put(entry.ref(), entry.name()));
-        return new Wanted(mods, List.of());
+        return new Wanted(mods, List.of(), null);
     }
 
-    // The player's own settings come along, so the new version starts the way the old one did.
     private Wanted copied(Instance source, Instance target) {
-        try {
-            for (var name : List.of("options.txt", "servers.dat")) {
-                var file = source.gameDir().resolve(name);
-                if (Files.isRegularFile(file)) {
-                    Files.createDirectories(target.gameDir());
-                    Files.copy(file, target.gameDir().resolve(name));
-                }
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        String problem = carry(source, target) ? null : "error.disk_error";
         var listed = Library.list(source, ContentKind.MOD).stream()
                 .filter(item -> item.enabled() && !item.directory())
                 .toList();
+        ModrinthException unanswered = null;
         try {
             listed = named(listed, planner.identify(listed).records());
         } catch (ModrinthException e) {
-            // Files nobody can name are listed by their own names.
+            unanswered = e;
         }
         var mods = new LinkedHashMap<ProjectRef, String>();
-        var unknown = new ArrayList<String>();
+        var unrecognised = new ArrayList<String>();
         for (var item : listed) {
             var ref = item.record().filter(record -> record.source() != ModRecord.Source.NONE).map(ModRecord::ref);
             if (ref.isPresent()) {
                 mods.put(ref.get(), item.title());
             } else {
-                unknown.add(item.filename());
+                unrecognised.add(item.filename());
             }
         }
-        return new Wanted(mods, unknown);
+        if (unanswered != null) {
+            // With nothing named there is nothing to show, only the reason.
+            if (mods.isEmpty()) {
+                throw unanswered;
+            }
+            problem = "error." + unanswered.code();
+        }
+        return new Wanted(mods, unrecognised, problem);
+    }
+
+    // The player's own settings, so the new version starts the way the old one did; the mods matter more.
+    private static boolean carry(Instance source, Instance target) {
+        var whole = true;
+        for (var name : List.of("options.txt", "servers.dat")) {
+            var file = source.gameDir().resolve(name);
+            if (!Files.isRegularFile(file)) {
+                continue;
+            }
+            try {
+                var folder = Files.createDirectories(target.gameDir());
+                var temporary = Files.createTempFile(folder, name, ".tmp");
+                try {
+                    Files.copy(file, temporary, StandardCopyOption.REPLACE_EXISTING);
+                    AtomicFiles.move(temporary, folder.resolve(name));
+                } finally {
+                    Files.deleteIfExists(temporary);
+                }
+            } catch (IOException e) {
+                e.printStackTrace();
+                whole = false;
+            }
+        }
+        return whole;
     }
 
     // Plans what is wanted for the open instance; nothing is installed before it is confirmed.
     private void offer(Supplier<Wanted> wanted) {
         var target = instance;
         var present = installed;
-        run(() -> {
-            var asked = wanted.get();
-            var made = collection(target, ContentKind.MOD, asked.mods(), present);
-            var unavailable = Stream.concat(asked.unknown().stream(), made.unavailable().stream()).toList();
-            return new InstallPlan(made.items(), made.optional(), made.conflicts(), unavailable, made.duplicates(),
-                    made.elsewhere());
-        }, made -> plan = made);
+        run(() -> assembled(target, present, wanted.get()), made -> {
+            plan = made.plan();
+            if (made.problem() != null) {
+                messageKey = made.problem();
+            }
+        });
+    }
+
+    private Offer assembled(Instance target, List<Installed> present, Wanted asked) {
+        var problem = asked.problem();
+        var unchecked = List.<String>of();
+        InstallPlan made = null;
+        try {
+            made = collection(target, ContentKind.MOD, asked.mods(), present);
+        } catch (ModrinthException e) {
+            // One site that does not answer must not hold back what the other one has.
+            var sites = asked.mods().keySet().stream().map(ProjectRef::source).distinct().toList();
+            for (var site : sites) {
+                var rest = new LinkedHashMap<>(asked.mods());
+                rest.keySet().removeIf(ref -> ref.source() == site);
+                if (made != null || rest.isEmpty()) {
+                    continue;
+                }
+                try {
+                    made = collection(target, ContentKind.MOD, rest, present);
+                    unchecked = asked.mods().entrySet().stream()
+                            .filter(entry -> entry.getKey().source() == site)
+                            .map(Map.Entry::getValue)
+                            .toList();
+                } catch (ModrinthException other) {
+                    // That was not the site at fault.
+                }
+            }
+            if (made == null) {
+                throw e;
+            }
+            problem = "error." + e.code();
+        }
+        return new Offer(new InstallPlan(made.items(), made.optional(), made.conflicts(), made.unavailable(),
+                made.duplicates(), made.elsewhere(), asked.unrecognised(), unchecked), problem);
     }
 
     @Override
@@ -1182,16 +1241,18 @@ public final class ModpacksController implements ModpackActions {
     private List<ModpacksState.Summary> summaries() {
         return instances.list().stream()
                 .peek(this::recover)
-                .map(found -> new ModpacksState.Summary(found, instances.icon(found), mods(found)))
+                .map(this::summary)
                 .toList();
     }
 
-    private static int mods(Instance found) {
+    private ModpacksState.Summary summary(Instance found) {
         try {
-            return Library.list(found, ContentKind.MOD).size();
+            var mods = Library.list(found, ContentKind.MOD);
+            var enabled = mods.stream().filter(item -> item.enabled() && !item.directory()).count();
+            return new ModpacksState.Summary(found, instances.icon(found), mods.size(), (int) enabled);
         } catch (UncheckedIOException e) {
             e.printStackTrace();
-            return -1;
+            return new ModpacksState.Summary(found, instances.icon(found), -1, 0);
         }
     }
 

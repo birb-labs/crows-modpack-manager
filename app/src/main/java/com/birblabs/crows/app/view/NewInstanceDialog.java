@@ -99,7 +99,8 @@ final class NewInstanceDialog extends VBox {
                     case null -> "";
                     case Start.None none -> messages.get("modpacks.start.none");
                     case Start.Recommended list -> messages.get("modpacks.start.recommended", list.mods());
-                    case Start.Copy copy -> messages.get("modpacks.start.copy", copy.source().name());
+                    case Start.Copy copy -> messages.get("modpacks.start.copy", copy.source().name(),
+                            ModpacksView.version(copy.source()));
                 };
             }
 

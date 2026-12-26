@@ -28,7 +28,12 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
     public record Draft(List<String> minecraftVersions, String minecraft, Optional<Loader> loader,
             List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion, List<Start> starts, Start start) {}
 
-    public record Summary(Instance instance, Optional<Path> icon, int mods) {}
+    /** Enabled counts the mods that would come along to another version. */
+    public record Summary(Instance instance, Optional<Path> icon, int mods, int enabled) {
+        public Summary(Instance instance, Optional<Path> icon, int mods) {
+            this(instance, icon, mods, mods);
+        }
+    }
 
     /**
      * The instance being edited; updates and twins are keyed by the installed file. Missing names the sites

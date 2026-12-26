@@ -448,7 +448,7 @@ public final class ModpacksView extends VBox {
         return view;
     }
 
-    private static String version(Instance instance) {
+    static String version(Instance instance) {
         var loader = instance.loader().map(chosen -> " " + switch (chosen) {
             case FABRIC -> "Fabric";
             case FORGE -> "Forge";

@@ -1384,9 +1384,73 @@ class ModpacksControllerTest {
         return open().pending().items().stream().map(item -> item.project().title()).toList();
     }
 
+    private void curseForgeMod(String folder, String name) throws IOException {
+        Files.writeString(mods(folder).resolve(name + ".jar"), name);
+        var index = Files.createDirectories(mods(folder).resolve(".index"));
+        Files.writeString(index.resolve(name + ".pw.toml"), """
+                filename = '%s.jar'
+                name = '%s'
+                [update.curseforge]
+                project-id = 77
+                file-id = 1""".formatted(name, name));
+    }
+
+    @Test
+    void copyingWhileNoSiteCanNameTheFilesSaysWhy() throws IOException {
+        Files.delete(mods("alpha").resolve(".index/a.pw.toml"));
+        server.json("/version_files", 500, "{}");
+        forgeDraft();
+        controller.startWith(new Start.Copy(alpha()));
+
+        controller.create("Next");
+        drain();
+
+        assertEquals("Next", open().instance().name());
+        assertNull(open().pending());
+        assertEquals("error.server_error", controller.state().messageKey());
+    }
+
+    @Test
+    void aSiteThatCannotAnswerDoesNotHoldBackTheOther() throws IOException {
+        curseForgeMod("alpha", "Forged");
+        offers("a");
+        forgeDraft();
+        controller.startWith(new Start.Copy(alpha()));
+
+        controller.create("Next");
+        drain();
+
+        assertEquals(List.of("A"), pendingTitles());
+        assertEquals(List.of("Forged"), open().pending().unchecked());
+        assertTrue(controller.state().messageKey().startsWith("error."), controller.state().messageKey());
+    }
+
+    @Test
+    void settingsThatCannotBeReadDoNotCostTheMods() throws IOException {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+        var source = dir.resolve("instances/alpha/minecraft");
+        var options = Files.writeString(source.resolve("options.txt"), "fov:1");
+        Files.writeString(source.resolve("servers.dat"), "servers");
+        Files.setPosixFilePermissions(options, PosixFilePermissions.fromString("---------"));
+        offers("a");
+        forgeDraft();
+        controller.startWith(new Start.Copy(alpha()));
+
+        controller.create("Next");
+        drain();
+
+        assertEquals(List.of("A"), pendingTitles());
+        assertEquals("error.disk_error", controller.state().messageKey());
+        var game = open().instance().gameDir();
+        assertFalse(Files.exists(game.resolve("options.txt")));
+        assertEquals("servers", Files.readString(game.resolve("servers.dat")));
+    }
+
     @Test
     void theStartOptionsFollowTheChosenVersionAndLoader() throws IOException {
         instance("beta", "Beta");
+        instance("gamma", "Gamma");
+        Files.writeString(mods("gamma").resolve("off.jar.disabled"), "off");
         forgeDraft();
 
         assertEquals(List.of(new Start.None(), new Start.Recommended(13), new Start.Copy(alpha())),
@@ -1446,7 +1510,8 @@ class ModpacksControllerTest {
 
         assertEquals("Next", open().instance().name());
         assertEquals(List.of("A"), pendingTitles());
-        assertEquals(List.of("x.jar"), open().pending().unavailable());
+        assertEquals(List.of("x.jar"), open().pending().unrecognised());
+        assertEquals(List.of(), open().pending().unavailable());
         var game = open().instance().gameDir();
         assertEquals("fov:1", Files.readString(game.resolve("options.txt")));
         assertEquals("servers", Files.readString(game.resolve("servers.dat")));

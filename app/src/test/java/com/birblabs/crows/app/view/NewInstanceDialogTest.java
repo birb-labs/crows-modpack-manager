@@ -56,7 +56,7 @@ class NewInstanceDialogTest {
             assertTrue(box.isVisible());
             assertEquals(List.of(MESSAGES.get("modpacks.start.none"),
                             MESSAGES.get("modpacks.start.recommended", 13),
-                            MESSAGES.get("modpacks.start.copy", "Old")),
+                            MESSAGES.get("modpacks.start.copy", "Old", "1.20.1 Forge")),
                     box.getItems().stream().map(box.getConverter()::toString).toList());
             assertEquals(new Start.None(), box.getValue());
             dialog.update(MESSAGES, Locale.US, draft(new Start.Copy(old), offered), false);
