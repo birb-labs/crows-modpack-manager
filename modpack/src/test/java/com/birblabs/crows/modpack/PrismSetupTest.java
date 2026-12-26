@@ -43,9 +43,10 @@ class PrismSetupTest {
         return new Instance(prism.resolve("instances/a"), "A", "default", "1.20.1", Optional.empty(), "");
     }
 
-    private Path java(String name, String version) {
+    // Prism writes paths with forward slashes on every system; a backslash starts an escape there.
+    private String java(String name, String version) {
         write(name + "/release", "IMPLEMENTOR=\"x\"\nJAVA_VERSION=\"" + version + "\"\n");
-        return write(name + "/bin/java", "");
+        return write(name + "/bin/java", "").toString().replace('\\', '/');
     }
 
     private PrismSetup.Setup read(String config) {
