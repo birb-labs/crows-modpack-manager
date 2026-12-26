@@ -50,6 +50,20 @@ class TagsDialogTest {
     }
 
     @Test
+    void the_fields_for_a_new_tag_stay_put_when_the_list_changes() {
+        FxToolkit.run(() -> {
+            var dialog = shown(UserLibrary.empty());
+            var before = FxToolkit.find(dialog, TextField.class, "tag-new-name").getParent();
+            var children = java.util.List.copyOf(dialog.getChildren());
+
+            dialog.update(Views.MESSAGES, UserLibrary.empty().saveTag(new Tag("", "Perf", 0, "")));
+
+            assertEquals(children, dialog.getChildren());
+            assertEquals(before, FxToolkit.find(dialog, TextField.class, "tag-new-name").getParent());
+        });
+    }
+
+    @Test
     void renaming_keeps_the_color_and_group() {
         FxToolkit.run(() -> {
             var library = UserLibrary.empty().saveTag(new Tag("", "Perf", 3, "Kind"));

@@ -99,6 +99,40 @@ class CollectionsPaneTest {
     }
 
     @Test
+    void openingACollectionKeepsTheFocusInThePane() {
+        FxToolkit.run(() -> {
+            var pane = shown(library());
+            var card = FxToolkit.find(pane, Button.class, "collection-kit");
+            card.requestFocus();
+
+            card.fire();
+
+            assertEquals(FxToolkit.find(pane, Button.class, "collection-back"), pane.getScene().getFocusOwner());
+        });
+    }
+
+    @Test
+    void theEntryThatMakesACollectionIsToldApart() {
+        var entries = CollectionMenu.entries(UserLibrary.empty().createCollection("kit", "New collection"),
+                Views.MESSAGES, id -> {});
+
+        assertEquals(List.of("New collection", "New collection..."),
+                entries.stream().map(entry -> entry.getText()).filter(text -> text != null).toList());
+    }
+
+    @Test
+    void theCardsHaveOneHeight() {
+        FxToolkit.run(() -> {
+            var pane = shown(library());
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+
+            assertEquals(FxToolkit.find(pane, Button.class, "new-collection").getHeight(),
+                    FxToolkit.find(pane, Button.class, "collection-kit").getHeight());
+        });
+    }
+
+    @Test
     void installIsOfferedPerInstance() {
         FxToolkit.run(() -> {
             var pane = shown(library());

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ScrollPane;
@@ -24,6 +25,10 @@ final class TagsDialog extends VBox {
     private final VBox rows = new VBox(8);
     private final TextField name = new TextField();
     private final TextField group = new TextField();
+    private final Label title = Ui.label("", "heading");
+    // Kept between redraws, so what is being typed for a new tag stays where it is.
+    private final HBox header = new HBox(8);
+    private final HBox adding = new HBox(8);
     private Messages messages;
     private List<Tag> shown;
 
@@ -37,6 +42,12 @@ final class TagsDialog extends VBox {
         group.setPrefWidth(130);
         name.setOnAction(event -> add());
         group.setOnAction(event -> add());
+        header.setAlignment(Pos.CENTER_LEFT);
+        adding.setAlignment(Pos.CENTER_LEFT);
+        var scroll = new ScrollPane(rows);
+        scroll.setFitToWidth(true);
+        scroll.setMaxHeight(360);
+        getChildren().setAll(header, scroll, adding);
     }
 
     void update(Messages messages, UserLibrary library) {
@@ -47,8 +58,9 @@ final class TagsDialog extends VBox {
             return;
         }
         shown = library.tags();
-        name.setPromptText(messages.get("tags.new"));
-        group.setPromptText(messages.get("tags.group"));
+        if (relabel) {
+            relabel();
+        }
         rows.getChildren().setAll(shown.stream()
                 .sorted(Comparator.comparing(Tag::group, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(Tag::name, String.CASE_INSENSITIVE_ORDER))
@@ -57,15 +69,16 @@ final class TagsDialog extends VBox {
         if (shown.isEmpty()) {
             rows.getChildren().setAll(Ui.label(messages.get("tags.empty"), "muted"));
         }
-        var scroll = new ScrollPane(rows);
-        scroll.setFitToWidth(true);
-        scroll.setMaxHeight(360);
-        var header = Ui.line(Ui.label(messages.get("tags.title"), "dialog-title"),
+    }
+
+    private void relabel() {
+        title.setText(messages.get("tags.title"));
+        name.setPromptText(messages.get("tags.new"));
+        group.setPromptText(messages.get("tags.group"));
+        header.getChildren().setAll(title, Ui.spacer(),
                 Ui.icon("tags-close", Icon.X, messages.get("modpacks.close"), "ghost", false, close));
-        var add = new HBox(8, name, group, Ui.icon("tag-add", Icon.PLUS, messages.get("tags.add"), "ghost", false,
-                this::add));
-        add.setAlignment(Pos.CENTER_LEFT);
-        getChildren().setAll(header, scroll, add);
+        adding.getChildren().setAll(name, group,
+                Ui.icon("tag-add", Icon.PLUS, messages.get("tags.add"), "ghost", false, this::add));
     }
 
     private void add() {
@@ -73,6 +86,7 @@ final class TagsDialog extends VBox {
         if (!wanted.isEmpty()) {
             actions.saveTag(new Tag("", wanted, shown.size(), group.getText()));
             name.clear();
+            name.requestFocus();
         }
     }
 

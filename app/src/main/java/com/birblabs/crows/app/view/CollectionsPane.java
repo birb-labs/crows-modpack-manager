@@ -29,6 +29,8 @@ import javafx.scene.layout.VBox;
 
 /** The collections, and what is in the one that was opened. */
 final class CollectionsPane extends VBox {
+    private static final double CARD_HEIGHT = 70;
+
     private final OrganizeActions actions;
     private final Function<String, Image> images;
     private final NameBar naming = new NameBar();
@@ -110,6 +112,10 @@ final class CollectionsPane extends VBox {
             actions.describeEntries(id);
         }
         draw();
+        // The button that was pressed is gone; without this the focus would jump to the side menu.
+        if (!id.isEmpty()) {
+            header.getChildren().getFirst().requestFocus();
+        }
     }
 
     private void all() {
@@ -119,6 +125,8 @@ final class CollectionsPane extends VBox {
         add.setId("new-collection");
         add.getStyleClass().add("instance-card");
         add.setPrefWidth(300);
+        add.setMinHeight(CARD_HEIGHT);
+        add.setMaxHeight(CARD_HEIGHT);
         add.setOnAction(event -> naming.ask(messages, messages.get("collections.name"),
                 messages.get("collections.new_name"), actions::createCollection));
         cards.getChildren().add(add);
@@ -138,7 +146,8 @@ final class CollectionsPane extends VBox {
     private Button card(ModCollection collection) {
         var title = new Label(collection.name());
         title.setMnemonicParsing(false);
-        var details = Ui.label(messages.count("collections.count", collection.entries().size()), "muted", "small");
+        var details = new Label(messages.count("collections.count", collection.entries().size()));
+        details.getStyleClass().addAll("muted", "small");
         var text = new VBox(title, details);
         text.setMinWidth(0);
         var card = new Button();
@@ -148,6 +157,8 @@ final class CollectionsPane extends VBox {
         card.setGraphic(text);
         card.setPrefWidth(300);
         card.setMaxWidth(300);
+        card.setMinHeight(CARD_HEIGHT);
+        card.setMaxHeight(CARD_HEIGHT);
         card.setOnAction(event -> show(collection.id()));
         return card;
     }

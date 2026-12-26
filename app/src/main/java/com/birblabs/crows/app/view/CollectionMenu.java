@@ -21,7 +21,7 @@ final class CollectionMenu {
         if (!entries.isEmpty()) {
             entries.add(new SeparatorMenuItem());
         }
-        entries.add(entry("menu-collect-new", messages.get("collections.new"), "", chosen));
+        entries.add(entry("menu-collect-new", messages.get("collections.add_new"), "", chosen));
         return entries;
     }
 
