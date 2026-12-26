@@ -82,6 +82,9 @@
 .color-picker-pane .label.heading { -fx-font-size: 16px; }
 .color-picker-pane .button { -fx-font-size: 12px; -fx-padding: 6 8; }
 .color-picker-pane .text-field { -fx-font-size: 12px; -fx-padding: 4 6; }
+.folder-dialog .icon-choice { -fx-background-color: transparent; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 6; }
+.folder-dialog .icon-choice:selected { -fx-background-color: -c-amber; -fx-border-color: -c-amber; }
+.folder-dialog .icon-choice:selected .icon { -fx-stroke: -c-ink; }
 .color-mode { -fx-background-color: transparent; -fx-padding: 2; -fx-background-radius: 20; }
 .color-mode:selected { -fx-background-color: -c-amber; }
 .color-dial { -fx-fill: -c-bg; -fx-stroke: -c-line; }
@@ -172,6 +175,7 @@
 .tag-chip { -fx-background-radius: 8; -fx-padding: 1 8; -fx-font-size: 12px; -fx-text-fill: white; }
 .swatch { -fx-background-radius: 8; }
 .tags-dialog { -fx-max-width: 620; }
+.folder-dialog { -fx-max-width: 600; }
 .tag-chip.tag-0, .swatch.tag-0 { -fx-background-color: #c0392b; }
 .tag-chip.tag-1, .swatch.tag-1 { -fx-background-color: #b45f06; }
 .tag-chip.tag-2, .swatch.tag-2 { -fx-background-color: #8a7300; }

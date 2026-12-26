@@ -2,6 +2,7 @@ package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.ModCollection;
 import com.birblabs.crows.modpack.ProjectRef;
@@ -16,6 +17,9 @@ public interface OrganizeActions {
     void moveToNewFolder(List<Installed> items, String name);
 
     void renameFolder(String id, String name);
+
+    /** The name, look and rule of a folder, changed in one go. */
+    void styleFolder(String id, String name, String icon, String color, Shelf.Rule rule);
 
     void deleteFolder(String id);
 

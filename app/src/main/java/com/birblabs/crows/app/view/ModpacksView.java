@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import com.birblabs.crows.modpack.Tag;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -83,6 +84,8 @@ public final class ModpacksView extends VBox {
     private final HistoryPane past;
     private final TagsDialog tags;
     private boolean managingTags;
+    private final FolderDialog folderDialog;
+    private boolean editingFolder;
     private final HBox split = new HBox(14);
     private final InstallDialog install;
     private final BlockedDialog blocked;
@@ -117,7 +120,12 @@ public final class ModpacksView extends VBox {
         };
         installed.onFirstTag(tagColumn);
         installed.onTags(manageTags);
+        installed.onFolderSettings(this::editFolder);
         var chooser = new ColorWindow(colors);
+        this.folderDialog = new FolderDialog(actions, () -> {
+            editingFolder = false;
+            update(view, state);
+        }, chooser);
         this.tags = new TagsDialog(actions, () -> {
             managingTags = false;
             update(view, state);
@@ -272,6 +280,7 @@ public final class ModpacksView extends VBox {
         if (!root.equals(shown)) {
             shown = root;
             managingTags = false;
+            editingFolder = false;
             filter.clear();
             searched = "";
             search.clear();
@@ -290,11 +299,12 @@ public final class ModpacksView extends VBox {
         set(options, open.searching()
                 ? List.of(choices, search, results.tools())
                 : List.of(choices, filter, installed.tools()));
-        visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null && !managingTags
+        visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null && !managingTags && !editingFolder
                 && open.past() == null && open.editor() == null);
         body(open);
         show(instance);
-        keepFocus(!open.blocked().isEmpty() ? blocked : open.pending() != null ? install
+        keepFocus(editingFolder ? folderDialog.field() : !open.blocked().isEmpty() ? blocked
+                : open.pending() != null ? install
                 : open.chooser() != null ? versions : open.past() != null ? history
                 : open.editor() != null ? settings
                 : open.searching() ? search : filter);
@@ -405,6 +415,10 @@ public final class ModpacksView extends VBox {
             set(content, List.of(config));
             return;
         }
+        if (editingFolder) {
+            set(content, List.of(folderDialog));
+            return;
+        }
         if (managingTags) {
             tags.update(messages, state.library());
             set(content, List.of(tags));
@@ -430,6 +444,16 @@ public final class ModpacksView extends VBox {
             set(split, List.of(list));
         }
         set(content, List.of(split));
+    }
+
+    private void editFolder(String id) {
+        state.open().shelf().folders().stream().filter(folder -> folder.id().equals(id)).findFirst()
+                .ifPresent(folder -> {
+                    var tagNames = state.library().tags().stream().map(Tag::name).toList();
+                    folderDialog.show(messages, folder, installed.categories(), tagNames);
+                    editingFolder = true;
+                    update(view, state);
+                });
     }
 
     private void search() {

@@ -500,4 +500,23 @@ class InstalledPaneTest {
             assertEquals(2, table(pane).getItems().size());
         });
     }
+
+    @Test
+    void a_folder_opens_its_settings_and_a_dynamic_one_takes_no_drops() {
+        FxToolkit.run(() -> {
+            var shelf = new Shelf(List.of(new Shelf.Folder("p", "Perf", ""), new Shelf.Folder("d", "Auto", "", "", "",
+                    new Shelf.Rule(List.of("Magic"), List.of(), false))), Map.of(), Set.of());
+            var pane = grouped(Grouping.FOLDER, shelved(List.of(mod("a", "modrinth", true, false)), shelf, Map.of()));
+            var asked = new java.util.ArrayList<String>();
+            pane.onFolderSettings(asked::add);
+
+            assertTrue(pane.accepts(heading(pane, "folder:p")));
+            assertFalse(pane.accepts(heading(pane, "folder:d")));
+            var menu = pane.menu(List.of(), heading(pane, "folder:d"));
+            menu.getItems().stream().filter(entry -> "menu-folder-settings".equals(entry.getId())).findFirst()
+                    .orElseThrow().fire();
+
+            assertEquals(List.of("d"), asked);
+        });
+    }
 }

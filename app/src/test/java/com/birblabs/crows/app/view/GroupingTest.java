@@ -91,4 +91,27 @@ class GroupingTest {
 
         assertEquals("b\na", text(arrange(Grouping.NONE, rows, Shelf.EMPTY, Map.of(), Set.of(), false)));
     }
+
+    @Test
+    void aDynamicFolderGathersWhatMatchesAndKeepsWhatWasPutThere() {
+        var shelf = new Shelf(List.of(
+                new Shelf.Folder("m", "Magic", "", "", "", new Shelf.Rule(List.of("Magic"), List.of(), false)),
+                new Shelf.Folder("f", "Mine", "", "", "", new Shelf.Rule(List.of(), List.of("Fav"), false))),
+                Map.of(), Set.of());
+        var fav = new ItemRow("b", "b", "b.jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "", List.of(),
+                List.of(), true, false, false, List.of(), List.of("Magic"),
+                List.of(new com.birblabs.crows.modpack.Tag("t", "Fav", 0, "")), "");
+        var rows = List.of(row("a", List.of(), List.of("Magic")), fav, row("c", List.of(), List.of()),
+                row("d", List.of(), List.of()));
+
+        assertEquals("""
+                [Magic 3]
+                  a
+                  b
+                  d
+                [Mine 1]
+                  b
+                [No folder 1]
+                  c""", text(arrange(Grouping.FOLDER, rows, shelf, Map.of("d", "m"), Set.of(), false)));
+    }
 }

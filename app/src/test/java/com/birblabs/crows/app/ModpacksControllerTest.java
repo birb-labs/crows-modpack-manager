@@ -1904,4 +1904,25 @@ class ModpacksControllerTest {
         assertFalse(controller.note(open().instance(), installed("A"), Optional.empty(), "lost"));
         assertNotNull(controller.state().messageKey());
     }
+
+    @Test
+    void aFolderIsRenamedAndStyledTogether() {
+        openAlpha();
+        controller.createFolder("", "Perf");
+        controller.createFolder("", "Other");
+        var rule = new com.birblabs.crows.modpack.Shelf.Rule(List.of("Magic"), List.of(), false);
+
+        controller.styleFolder(folder("Perf"), "Magic", "WAND", "#112233", rule);
+        drain();
+
+        var styled = open().shelf().folders().stream().filter(one -> one.name().equals("Magic")).findFirst()
+                .orElseThrow();
+        assertEquals("WAND", styled.icon());
+        assertEquals("#112233", styled.color());
+        assertEquals(rule, styled.rule());
+
+        controller.styleFolder(styled.id(), "other", "", "", com.birblabs.crows.modpack.Shelf.Rule.NONE);
+        drain();
+        assertEquals("error.folder_name", controller.state().messageKey());
+    }
 }

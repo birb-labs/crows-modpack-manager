@@ -62,9 +62,17 @@ public enum Grouping {
 
     private List<Group> folders(List<ItemRow> rows, Shelf shelf, Map<String, String> folderByRow, Messages messages) {
         var members = new LinkedHashMap<String, List<String>>();
-        rows.forEach(row -> members
-                .computeIfAbsent(folderByRow.getOrDefault(row.key(), ""), ignored -> new ArrayList<>())
-                .add(row.key()));
+        for (var row : rows) {
+            var put = folderByRow.getOrDefault(row.key(), "");
+            var tags = row.tags().stream().map(Tag::name).toList();
+            var gathered = shelf.folders().stream()
+                    .filter(folder -> folder.id().equals(put) || folder.rule().matches(row.categories(), tags))
+                    .map(Shelf.Folder::id)
+                    .toList();
+            (gathered.isEmpty() ? List.of("") : gathered).forEach(folder -> members
+                    .computeIfAbsent(folder, ignored -> new ArrayList<>())
+                    .add(row.key()));
+        }
         var groups = new ArrayList<>(tree(shelf, "", members));
         var loose = members.getOrDefault("", List.of());
         if (!shelf.folders().isEmpty() || !loose.isEmpty()) {

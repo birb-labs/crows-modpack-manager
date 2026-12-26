@@ -7,16 +7,74 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** The folders of one kind of content in one instance. They only organise the list: no file moves. */
 public record Shelf(List<Folder> folders, Map<String, String> members, Set<String> closed,
         Map<String, String> notes) {
-    /** An empty parent means the top. */
-    public record Folder(String id, String name, String parent) {}
+    /** An empty parent means the top; an empty icon or color means the usual one. */
+    public record Folder(String id, String name, String parent, String icon, String color, Rule rule) {
+        public Folder {
+            icon = icon == null ? "" : icon;
+            color = color != null && color.matches("#[0-9a-fA-F]{6}") ? color.toUpperCase(Locale.ROOT) : "";
+            rule = rule == null ? Rule.NONE : rule;
+        }
+
+        public Folder(String id, String name, String parent) {
+            this(id, name, parent, "", "", Rule.NONE);
+        }
+
+        /** Whether it gathers items by itself. */
+        public boolean dynamic() {
+            return !rule.isEmpty();
+        }
+
+        private Folder named(String changed) {
+            return new Folder(id, changed, parent, icon, color, rule);
+        }
+
+        private Folder under(String changed) {
+            return new Folder(id, name, changed, icon, color, rule);
+        }
+    }
+
+    /** Category and tag names that put an item in a folder: any one of them, or all. */
+    public record Rule(List<String> categories, List<String> tags, boolean all) {
+        public static final Rule NONE = new Rule(List.of(), List.of(), false);
+
+        public Rule {
+            categories = present(categories);
+            tags = present(tags);
+            all = all && !(categories.isEmpty() && tags.isEmpty());
+        }
+
+        private static List<String> present(List<String> names) {
+            return names == null ? List.of() : names.stream().filter(Objects::nonNull).toList();
+        }
+
+        public boolean isEmpty() {
+            return categories.isEmpty() && tags.isEmpty();
+        }
+
+        public boolean matches(Collection<String> itemCategories, Collection<String> itemTags) {
+            if (isEmpty()) {
+                return false;
+            }
+            var found = Stream.concat(
+                    categories.stream().map(name -> has(itemCategories, name)),
+                    tags.stream().map(name -> has(itemTags, name)));
+            return all ? found.allMatch(Boolean::booleanValue) : found.anyMatch(Boolean::booleanValue);
+        }
+
+        private static boolean has(Collection<String> names, String wanted) {
+            return names.stream().anyMatch(wanted::equalsIgnoreCase);
+        }
+    }
 
     public static final Shelf EMPTY = new Shelf(List.of(), Map.of(), Set.of());
     public static final int NOTE_LIMIT = 2000;
@@ -82,7 +140,12 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
 
     public Shelf rename(String id, String name) {
         var folder = folder(id);
-        return replaced(new Folder(id, free(id, folder.parent(), name), folder.parent()));
+        return replaced(folder.named(free(id, folder.parent(), name)));
+    }
+
+    public Shelf style(String id, String icon, String color, Rule rule) {
+        var folder = folder(id);
+        return replaced(new Folder(id, folder.name(), folder.parent(), icon, color, rule));
     }
 
     public Shelf move(String id, String parent) {
@@ -92,7 +155,7 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
                 throw new ModrinthException("folder_cycle");
             }
         }
-        return replaced(new Folder(id, free(id, parent, folder.name()), parent));
+        return replaced(folder.named(free(id, parent, folder.name())).under(parent));
     }
 
     /** What was inside goes one level up. */
@@ -100,7 +163,7 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
         var parent = folder(id).parent();
         var changed = folders.stream()
                 .filter(folder -> !folder.id().equals(id))
-                .map(folder -> folder.parent().equals(id) ? new Folder(folder.id(), folder.name(), parent) : folder)
+                .map(folder -> folder.parent().equals(id) ? folder.under(parent) : folder)
                 .toList();
         var moved = new LinkedHashMap<>(members);
         if (parent.isEmpty()) {
@@ -197,7 +260,7 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
                 at = byId.get(at.parent());
             }
             if (at.parent() == null || !at.parent().isEmpty()) {
-                byId.put(at.id(), new Folder(at.id(), at.name(), ""));
+                byId.put(at.id(), at.under(""));
             }
         }
         return List.copyOf(byId.values());

@@ -1,5 +1,7 @@
 package com.birblabs.crows.modpack;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -151,5 +153,51 @@ class ShelfTest {
         var shelf = new Shelf(List.of(), Map.of(), Set.of(), Map.of("file:a.jar", "x".repeat(3000)));
 
         assertEquals(Shelf.NOTE_LIMIT, shelf.noteOf(List.of("file:a.jar")).length());
+    }
+
+    @Test
+    void theLookAndRuleOfAFolderSurviveWhatHappensToIt() {
+        var shelf = Shelf.EMPTY.create("", "A");
+        shelf = shelf.create("", "B");
+        var a = id(shelf, "A");
+        var rule = new Shelf.Rule(List.of("Magic"), List.of(), false);
+        shelf = shelf.style(a, "WAND", "#aa00ff", rule);
+
+        var changed = shelf.rename(a, "C").move(a, id(shelf, "B")).delete(id(shelf, "B"));
+
+        var folder = changed.folders().getFirst();
+        assertEquals("C", folder.name());
+        assertEquals("WAND", folder.icon());
+        assertEquals("#AA00FF", folder.color());
+        assertEquals(rule, folder.rule());
+    }
+
+    @Test
+    void aRuleTakesAnyOrAllAndNothingWhenItIsEmpty() {
+        var any = new Shelf.Rule(List.of("Magic"), List.of("Favourite"), false);
+        var all = new Shelf.Rule(List.of("Magic"), List.of("Favourite"), true);
+
+        assertTrue(any.matches(List.of("magic"), List.of()));
+        assertTrue(any.matches(List.of(), List.of("favourite")));
+        assertFalse(any.matches(List.of("Food"), List.of("Later")));
+        assertTrue(all.matches(List.of("Magic", "Food"), List.of("Favourite")));
+        assertFalse(all.matches(List.of("Magic"), List.of()));
+        assertFalse(Shelf.Rule.NONE.matches(List.of("Magic"), List.of("Favourite")));
+        assertFalse(new Shelf.Rule(null, null, true).matches(List.of("Magic"), List.of()));
+    }
+
+    @Test
+    void foldersWrittenBeforeTheyHadALookStillLoad() {
+        var shelf = new com.google.gson.Gson().fromJson("""
+                {"folders":[{"id":"a","name":"A","parent":""},{"id":"b","name":"B","parent":"","color":"red",
+                "rule":{"categories":[null,"Food"]}}],"members":{},"closed":[]}""", Shelf.class);
+
+        var first = shelf.folders().getFirst();
+        assertEquals("", first.icon());
+        assertEquals("", first.color());
+        assertEquals(Shelf.Rule.NONE, first.rule());
+        var second = shelf.folders().getLast();
+        assertEquals("", second.color());
+        assertEquals(List.of("Food"), second.rule().categories());
     }
 }

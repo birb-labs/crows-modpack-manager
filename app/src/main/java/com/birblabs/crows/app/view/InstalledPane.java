@@ -59,6 +59,8 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     private final Button recommendedEmpty = new Button();
     private Grouping grouping = Grouping.NONE;
     private Consumer<Grouping> onGrouping = chosen -> {};
+    private Consumer<String> onFolderSettings = id -> {};
+    private List<String> categories = List.of();
     private Object scope;
     private Object groupShape;
     private Object selectionShape;
@@ -112,6 +114,15 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         onTags = listener;
     }
 
+    /** The category names of what is on screen. */
+    List<String> categories() {
+        return categories;
+    }
+
+    void onFolderSettings(Consumer<String> listener) {
+        onFolderSettings = listener;
+    }
+
     void onGrouping(Consumer<Grouping> listener) {
         onGrouping = listener;
     }
@@ -149,6 +160,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             files.put(row.key(), item);
             rows.add(row);
         }
+        categories = rows.stream().flatMap(row -> row.categories().stream()).distinct().toList();
         var panel = open.panel();
         var shown = List.of(open.instance().root(), open.kind());
         if (!shown.equals(scope)) {
@@ -340,6 +352,8 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         move.getItems().add(entry("menu-folder-move-", messages.get("folder.top"),
                 () -> actions.moveFolder(folder.id(), "")));
         return new ContextMenu(
+                entry("menu-folder-settings", messages.get("folder.settings"),
+                        () -> onFolderSettings.accept(folder.id())),
                 entry("menu-new-sub", messages.get("folder.new_sub"),
                         () -> ask("folder.name", "", name -> actions.createFolder(folder.id(), name))),
                 entry("menu-rename", messages.get("folder.rename"),
@@ -350,7 +364,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
 
     @Override
     public boolean accepts(Line.Header header) {
-        return grouping == Grouping.FOLDER && !busy;
+        return grouping == Grouping.FOLDER && !busy && !folder(header).map(Shelf.Folder::dynamic).orElse(false);
     }
 
     @Override
