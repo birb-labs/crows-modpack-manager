@@ -36,6 +36,24 @@ class ItemRowTest {
         assertEquals(0, Versions.compare("2.0", "2.0"));
     }
 
+    // A sort fails outright when the order it is given goes round in a circle.
+    @Test
+    void the_order_of_versions_never_goes_round_in_a_circle() {
+        var versions = List.of("1.0", "1.0.1", "1.0-beta", "1.20", "1.20.1", "1.20-pre1", "1.20-rc1", "23w31a",
+                "1.20.1-fabric", "1.20.1-2", "b1.7.3", "Snapshot", "26.1-snapshot-1", "26.1", "3D Shareware v1.34", "");
+        for (var a : versions) {
+            for (var b : versions) {
+                assertEquals(Integer.signum(Versions.compare(a, b)), -Integer.signum(Versions.compare(b, a)),
+                        a + " " + b);
+                for (var c : versions) {
+                    if (Versions.compare(a, b) <= 0 && Versions.compare(b, c) <= 0) {
+                        assertTrue(Versions.compare(a, c) <= 0, a + " <= " + b + " <= " + c);
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void every_column_but_the_picture_can_be_sorted() {
         assertEquals(List.of("Jade", "JEI"), sorted(Column.NAME));
