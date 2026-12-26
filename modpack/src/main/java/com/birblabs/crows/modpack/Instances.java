@@ -48,7 +48,8 @@ public final class Instances {
             return List.of();
         }
         try (Stream<Path> entries = Files.list(folder)) {
-            return entries.filter(root -> Files.isRegularFile(root.resolve("instance.cfg")) && !isOwn(root))
+            return entries.filter(root -> Files.isRegularFile(root.resolve("instance.cfg")) && !isOwn(root)
+                            && !root.getFileName().toString().startsWith(NewInstance.PENDING))
                     .map(Instances::read)
                     .sorted(Comparator.comparing(Instance::name, String.CASE_INSENSITIVE_ORDER))
                     .toList();

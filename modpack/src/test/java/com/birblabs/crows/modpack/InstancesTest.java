@@ -57,6 +57,13 @@ class InstancesTest {
     }
 
     @Test
+    void leavesOutAFolderThatWasNeverFinished() throws IOException {
+        instance(".new-0f0e", "Half", FORGE_PACK);
+
+        assertEquals(List.of(), instances().list());
+    }
+
+    @Test
     void aBrokenInstanceDoesNotHideTheOthers() throws IOException {
         instance("broken", "Broken", "{not json");
         instance("odd", "Odd", "{\"components\":7}");

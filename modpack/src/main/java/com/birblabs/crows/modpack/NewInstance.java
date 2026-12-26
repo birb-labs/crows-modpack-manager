@@ -14,6 +14,8 @@ import java.util.UUID;
 
 /** Writes the two files Prism needs; it downloads the game on the first launch. */
 public final class NewInstance {
+    static final String PENDING = ".new-";
+
     private NewInstance() {
     }
 
@@ -42,7 +44,7 @@ public final class NewInstance {
         Path temporary = null;
         try {
             Files.createDirectories(instancesFolder);
-            temporary = Files.createDirectory(instancesFolder.resolve(".new-" + UUID.randomUUID()));
+            temporary = Files.createDirectory(instancesFolder.resolve(PENDING + UUID.randomUUID()));
             Files.writeString(temporary.resolve("instance.cfg"), PrismIni.write(config));
             Files.writeString(temporary.resolve("mmc-pack.json"), pack);
             var folder = free(instancesFolder, folderName(name));
