@@ -155,7 +155,11 @@ public final class Changes {
             switch (change) {
                 case Change.Remove(var installed) -> unchanged(folder, installed);
                 case Change.Toggle(var installed, var enabled) -> unchanged(folder, installed);
-                case Change.Put(var item) -> {
+                case Change.Put(var item, var local) -> {
+                    if (item.action() != InstallPlan.Action.ENABLE && local.isEmpty()
+                            && item.version().file().url().isEmpty()) {
+                        throw new ModrinthException("blocked");
+                    }
                     if (item.current().isPresent()) {
                         unchanged(folder, item.current().get());
                     } else if (holds(folder, item.project().ref())) {
@@ -210,17 +214,18 @@ public final class Changes {
                     keepIdentified(target, folder, installed, staging);
                 }
             }
-            case Change.Put(var item) -> {
+            case Change.Put(var item, var local) -> {
                 if (item.action() == InstallPlan.Action.ENABLE) {
                     rename(target, item.current().orElseThrow(), true, staging);
                 } else {
-                    put(target, folder, item, staging);
+                    put(target, folder, item, local, staging);
                 }
             }
         }
     }
 
-    private void put(Map<Path, Path> target, Path folder, InstallPlan.Item item, Path staging) throws IOException {
+    private void put(Map<Path, Path> target, Path folder, InstallPlan.Item item, Optional<Path> local, Path staging)
+            throws IOException {
         var name = SafeName.check(item.version().file().filename());
         var slug = SafeName.check(item.project().slug());
         var record = ModRecord.of(item.project(), item.version(), name);
@@ -230,7 +235,11 @@ public final class Changes {
             remove(target, item.current().get());
         }
         var download = staging.resolve(UUID.randomUUID().toString());
-        client.download(item.version().file(), download);
+        if (local.isPresent()) {
+            copy(local.get(), item.version().file(), download);
+        } else {
+            client.download(item.version().file(), download);
+        }
 
         // Whatever already holds this name is replaced, so two records never claim one file.
         var index = folder.resolve(".index");
@@ -243,6 +252,14 @@ public final class Changes {
         var toml = staging.resolve(UUID.randomUUID().toString());
         Files.writeString(toml, record.toToml());
         target.put(freeRecord(index, slug, target), toml);
+    }
+
+    // The copy is checked, so a file that changed after it was picked is not installed.
+    private static void copy(Path local, FileRef file, Path target) throws IOException {
+        Files.copy(local, target);
+        if (!Sums.of(target, file.hashFormat()).equalsIgnoreCase(file.hash())) {
+            throw new ModrinthException("bad_download");
+        }
     }
 
     // A record recognised by its sum is written down the first time the file is changed.

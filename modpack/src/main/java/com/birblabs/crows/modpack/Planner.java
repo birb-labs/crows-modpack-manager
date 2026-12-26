@@ -106,7 +106,8 @@ public final class Planner {
         if (asked > 0 && failures.size() == asked) {
             throw failures.getFirst();
         }
-        return new Updates(unlocked.stream().map(item -> items.get(item.file())).filter(Objects::nonNull).toList(),
+        return new Updates(
+                obtainable(unlocked.stream().map(item -> items.get(item.file())).filter(Objects::nonNull).toList()),
                 failures.stream().map(ModrinthException::code).findFirst());
     }
 
@@ -269,12 +270,46 @@ public final class Planner {
                 .map(entry -> new InstallPlan.Item(entry.getValue().action(), projects.get(entry.getKey()).orElseThrow(),
                         entry.getValue().version(), entry.getValue().current()))
                 .toList();
-        return new InstallPlan(items,
+        return new InstallPlan(obtainable(items),
                 optional.stream().filter(projects::has).map(projects::title).toList(),
                 List.copyOf(conflicts),
                 unavailable.stream().map(projects::title).toList(),
                 duplicates(items, present.installed),
                 List.copyOf(elsewhere));
+    }
+
+    // What only CurseForge's site gives may be the very same file on Modrinth.
+    private List<InstallPlan.Item> obtainable(List<InstallPlan.Item> items) {
+        var sums = items.stream().filter(Planner::blocked).map(item -> item.version().file().hash()).distinct().toList();
+        if (sums.isEmpty() || !(catalogs.get(ModRecord.Source.MODRINTH) instanceof ModrinthClient modrinth)) {
+            return items;
+        }
+        Map<String, String> urls;
+        try {
+            urls = modrinth.urlsBySha1(sums);
+        } catch (ModrinthException e) {
+            return items;
+        }
+        return items.stream()
+                .map(item -> blocked(item) && urls.containsKey(item.version().file().hash())
+                        ? from(item, urls.get(item.version().file().hash()))
+                        : item)
+                .toList();
+    }
+
+    private static boolean blocked(InstallPlan.Item item) {
+        var file = item.version().file();
+        return item.action() != InstallPlan.Action.ENABLE && file.url().isEmpty() && file.hashFormat().equals("sha1")
+                && !file.hash().isEmpty();
+    }
+
+    private static InstallPlan.Item from(InstallPlan.Item item, String url) {
+        var version = item.version();
+        var file = version.file();
+        return new InstallPlan.Item(item.action(), item.project(), new ProjectVersion(version.source(), version.id(),
+                version.projectId(), version.name(), version.number(), version.type(), version.published(),
+                version.changelog(), version.loaders(), version.gameVersions(), version.dependencies(),
+                new FileRef(url, file.filename(), file.hashFormat(), file.hash(), file.size())), item.current());
     }
 
     // Two sites may ask for one library, each by its own id.

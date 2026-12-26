@@ -70,7 +70,7 @@ public final class ModrinthClient implements Catalog {
 
     private record User(String username) {}
 
-    private record Hashes(String sha512) {}
+    private record Hashes(String sha1, String sha512) {}
 
     private record RawFile(String url, String filename, boolean primary, long size, Hashes hashes) {}
 
@@ -245,6 +245,24 @@ public final class ModrinthClient implements Catalog {
         return versionsByHash("/version_files", body);
     }
 
+    /** The address of the file with exactly each sum, for those Modrinth also has. */
+    public Map<String, String> urlsBySha1(List<String> sha1) {
+        if (sha1.isEmpty()) {
+            return Map.of();
+        }
+        var body = new LinkedHashMap<String, Object>();
+        body.put("hashes", sha1);
+        body.put("algorithm", "sha1");
+        Map<String, RawVersion> answer = byHash("/version_files", body);
+        var urls = new LinkedHashMap<String, String>();
+        answer.forEach((hash, version) -> list(required(version).files()).stream()
+                .filter(file -> file.url() != null && file.hashes() != null
+                        && hash.equalsIgnoreCase(file.hashes().sha1()))
+                .findFirst()
+                .ifPresent(file -> urls.put(hash, file.url())));
+        return urls;
+    }
+
     public Map<String, ProjectVersion> latest(List<String> sha512, List<String> loaders, String minecraft,
             List<String> types) {
         if (sha512.isEmpty()) {
@@ -307,12 +325,16 @@ public final class ModrinthClient implements Catalog {
     }
 
     private Map<String, ProjectVersion> versionsByHash(String path, Object body) {
-        var request = request(path).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body))).build();
-        Map<String, RawVersion> answer = web.json(request, new TypeToken<Map<String, RawVersion>>() {}.getType());
+        Map<String, RawVersion> answer = byHash(path, body);
         var versions = new LinkedHashMap<String, ProjectVersion>();
         answer.forEach((hash, raw) -> versions.put(hash, version(raw)));
         return versions;
+    }
+
+    private Map<String, RawVersion> byHash(String path, Object body) {
+        var request = request(path).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body))).build();
+        return web.json(request, new TypeToken<Map<String, RawVersion>>() {}.getType());
     }
 
     private <T> T get(String path, Type type) {

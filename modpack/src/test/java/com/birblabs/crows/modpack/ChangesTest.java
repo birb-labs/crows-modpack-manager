@@ -525,6 +525,60 @@ class ChangesTest {
         assertEquals(List.of(), List.copyOf(snapshot().keySet()));
     }
 
+    private InstallPlan.Item blockedOnCurseForge(String filename) throws IOException {
+        var item = fromCurseForge(filename, null);
+        var version = item.version();
+        var file = version.file();
+        return new InstallPlan.Item(item.action(), item.project(), new ProjectVersion(version.source(), version.id(),
+                version.projectId(), version.name(), version.number(), version.type(), version.published(),
+                version.changelog(), version.loaders(), version.gameVersions(), version.dependencies(),
+                new FileRef("", file.filename(), file.hashFormat(), file.hash(), file.size())), item.current());
+    }
+
+    private Path downloaded(String name, String content) throws IOException {
+        var folder = Files.createDirectories(dir.resolve("downloads"));
+        return Files.writeString(folder.resolve(name), content);
+    }
+
+    @Test
+    void installsFromALocalFileAndKeepsIt() throws IOException {
+        var local = downloaded("cf (1).jar", "content of cf.jar");
+
+        apply(put(InstallPlan.Action.INSTALL, "a", "a.jar", null),
+                new Change.Put(blockedOnCurseForge("cf.jar"), Optional.of(local)));
+
+        assertTrue(Files.exists(local));
+        assertEquals(ModRecord.Source.CURSEFORGE, installed("cf-mod").record().orElseThrow().source());
+        assertEquals("content of cf.jar", Files.readString(mods().resolve("cf.jar")));
+
+        changes.undo(instance);
+
+        assertEquals(List.of(), List.copyOf(snapshot().keySet()));
+    }
+
+    @Test
+    void refusesALocalFileThatIsNotTheOne() throws IOException {
+        var item = blockedOnCurseForge("cf.jar");
+        var local = downloaded("cf.jar", "something else");
+
+        var error = assertThrows(ModrinthException.class,
+                () -> apply(new Change.Put(item, Optional.of(local))));
+
+        assertEquals("bad_download", error.code());
+        assertEquals(List.of(), List.copyOf(snapshot().keySet()));
+    }
+
+    @Test
+    void changesNothingWhileAFileIsStillMissing() throws IOException {
+        var item = blockedOnCurseForge("cf.jar");
+
+        var error = assertThrows(ModrinthException.class,
+                () -> apply(put(InstallPlan.Action.INSTALL, "a", "a.jar", null), new Change.Put(item)));
+
+        assertEquals("blocked", error.code());
+        assertEquals(List.of(), List.copyOf(snapshot().keySet()));
+    }
+
     @Test
     void refusesAModThatCameMeanwhileFromCurseForge() throws IOException {
         var item = fromCurseForge("cf.jar", null);

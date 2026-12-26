@@ -459,6 +459,42 @@ class PlannerTest {
                 Optional.of(Integer.toString(file)), library());
     }
 
+    private void blockedOnCurseForge() {
+        forge.json("/api/curseforge/mods/100/files/1", 200, "{\"data\":" + cfFile(1, 100, "2026-01-01T00:00:00Z")
+                .replace("\"https://edge.forgecdn.net/f1.jar\"", "null") + "}");
+        forgeMods(cfMod(100, "a", 1));
+    }
+
+    @Test
+    void takesABlockedFileFromModrinthWhenItIsTheSameOne() {
+        blockedOnCurseForge();
+        server.json("POST", "/version_files", 200, """
+                {"ab":{"id":"x1","project_id":"x","version_type":"release","date_published":"2026-01-01T00:00:00Z",
+                 "files":[{"url":"https://cdn.modrinth.com/other.jar","filename":"other.jar","primary":true,"size":1,
+                           "hashes":{"sha1":"cd","sha512":"ef"}},
+                          {"url":"https://cdn.modrinth.com/same.jar","filename":"same.jar","primary":false,"size":1,
+                           "hashes":{"sha1":"AB","sha512":"ab"}}]}}""");
+
+        var item = installFromCurseForge(100, 1).items().getFirst();
+
+        assertEquals("https://cdn.modrinth.com/same.jar", item.version().file().url());
+        assertEquals("f1.jar", item.version().file().filename());
+        assertEquals(ModRecord.Source.CURSEFORGE, item.project().source());
+        assertTrue(server.last().text().contains("\"algorithm\":\"sha1\""));
+    }
+
+    @Test
+    void leavesItBlockedOtherwise() {
+        blockedOnCurseForge();
+        server.json("POST", "/version_files", 200, "{}");
+
+        assertEquals("", installFromCurseForge(100, 1).items().getFirst().version().file().url());
+
+        server.json("POST", "/version_files", 503, "{}");
+
+        assertEquals("", installFromCurseForge(100, 1).items().getFirst().version().file().url());
+    }
+
     @Test
     void takesCurseForgeDependenciesFromCurseForge() {
         forgeVersion(100, 1, 200);
