@@ -108,6 +108,7 @@
 .button.danger .icon { -fx-stroke: #df6277; }
 .table-view { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 1; }
 .table-view .column-header-background, .table-view .column-header-background .filler { -fx-background-color: -c-bar; }
+.table-view .column-resize-line { -fx-background-color: #ffb100; }
 .table-view .column-header { -fx-background-color: transparent; -fx-border-color: transparent; -fx-size: 30px; }
 .table-view .column-header .label { -fx-text-fill: -c-muted; -fx-font-size: 13px; -fx-alignment: center-left; }
 .table-view .column-header .arrow, .table-view .column-header .sort-order-dot { -fx-background-color: -c-muted; }

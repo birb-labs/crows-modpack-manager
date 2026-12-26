@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -185,7 +186,8 @@ final class VersionDialog extends VBox {
                 .or(() -> list.getItems().stream().findFirst())
                 .ifPresent(version -> {
                     list.getSelectionModel().select(version);
-                    list.scrollTo(version);
+                    // Rows have no height before the first layout.
+                    Platform.runLater(() -> list.scrollTo(version));
                 });
     }
 
