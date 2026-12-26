@@ -44,7 +44,7 @@ final class InstalledPane extends VBox {
         this.messages = messages;
         this.updates = updates;
         this.busy = busy;
-        list.setPlaceholder(Ui.label(messages.get(busy ? "modpacks.loading" : "modpacks.empty"), "muted"));
+        list.setPlaceholder(Ui.label(messages.get(emptyKey(busy, installed.size())), "muted"));
         if (!items.equals(installed)) {
             items.setAll(installed);
         }
@@ -61,6 +61,14 @@ final class InstalledPane extends VBox {
                 return;
             }
         }
+    }
+
+    // The placeholder shows with nothing on screen: either there is nothing, or the filter hides it all.
+    static String emptyKey(boolean busy, int total) {
+        if (busy) {
+            return "modpacks.loading";
+        }
+        return total == 0 ? "modpacks.empty" : "modpacks.no_match";
     }
 
     void filter(String text) {
