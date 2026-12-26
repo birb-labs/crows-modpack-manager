@@ -75,15 +75,19 @@ public final class ConfigFiles {
             var text = StandardCharsets.UTF_8.newDecoder()
                     .decode(ByteBuffer.wrap(Files.readAllBytes(instance.gameDir().resolve(path))))
                     .toString();
-            if (text.indexOf('\0') >= 0) {
-                throw new ModrinthException("not_text");
-            }
             var bom = text.startsWith(MARK);
             if (bom) {
                 text = text.substring(1);
             }
             var crlf = text.contains("\r\n");
-            return new Text(crlf ? text.replace("\r\n", "\n") : text, crlf, bom);
+            if (crlf) {
+                text = text.replace("\r\n", "\n");
+            }
+            // What a text field would drop on its own would be gone from the file once saved.
+            if (text.chars().anyMatch(c -> c == 0x7F || c < ' ' && c != '\n' && c != '\t')) {
+                throw new ModrinthException("not_text");
+            }
+            return new Text(text, crlf, bom);
         } catch (CharacterCodingException e) {
             throw new ModrinthException("not_text", e);
         } catch (IOException e) {

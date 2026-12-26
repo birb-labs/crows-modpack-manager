@@ -16,7 +16,8 @@ class ItemRowTest {
     private static ItemRow row(String title, String version, ModRecord.Source source, boolean enabled, boolean locked,
             boolean update, List<String> warnings) {
         return new ItemRow(title, title, title.toLowerCase() + "-file.jar", "", source, NONE, version,
-                List.of("forge"), List.of("mezz"), enabled, locked, update, warnings, List.of(), List.of());
+                List.of("forge"), List.of("mezz"), enabled, locked, update, warnings, List.of(), List.of(),
+                "");
     }
 
     private static final ItemRow JEI = row("JEI", "15.2.0", CURSEFORGE, true, false, false, List.of());

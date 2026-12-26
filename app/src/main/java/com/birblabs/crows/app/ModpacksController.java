@@ -1334,20 +1334,27 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
-    public void note(Installed target, String text) {
-        if (instance == null) {
-            return;
-        }
-        // The field may be left after the list has moved on to another kind, so the file says which it was.
+    public void note(Instance owner, Installed target, Optional<ProjectRef> twin, String text) {
+        // The field may be left after the screen has moved on, so the file says which kind it was.
         var content = Stream.of(ContentKind.values())
-                .filter(candidate -> instance.folder(candidate).equals(target.file().getParent()))
+                .filter(candidate -> owner.folder(candidate).equals(target.file().getParent()))
                 .findFirst();
         if (content.isEmpty()) {
             return;
         }
-        var twin = Optional.ofNullable(twins.get(target.file()));
-        organize(content.get(), shelf ->
-                shelf.note(ItemKeys.read(target, twin), ItemKeys.written(target, twin), text));
+        UnaryOperator<Shelf> noted = shelf ->
+                shelf.note(ItemKeys.read(target, twin), ItemKeys.written(target, twin), text);
+        if (instance != null && owner.root().equals(instance.root())) {
+            organize(content.get(), noted);
+            return;
+        }
+        try {
+            organization(owner).update(current ->
+                    current.with(content.get(), noted.apply(current.shelf(content.get()))));
+        } catch (ModrinthException e) {
+            messageKey = "error." + e.code();
+            onChange.run();
+        }
     }
 
     @Override

@@ -83,7 +83,8 @@
 .list-view { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 1; }
 .list-view .list-cell { -fx-background-color: -c-panel; -fx-padding: 8 14; -fx-border-color: -c-line transparent transparent transparent; -fx-text-fill: -c-text; }
 .list-view .list-cell:empty { -fx-border-color: transparent; }
-#history-points .list-cell:filled:selected { -fx-background-color: -c-bg; -fx-border-color: -c-line transparent transparent -c-amber; -fx-border-width: 1 0 0 3; }
+#history-points .list-cell:filled:selected, #config-files .list-cell:filled:selected { -fx-background-color: -c-bg; -fx-border-color: -c-line transparent transparent -c-amber; -fx-border-width: 1 0 0 3; }
+#config-text { -fx-font-family: "monospace"; }
 .scroll-bar { -fx-background-color: transparent; }
 .scroll-bar .thumb { -fx-background-color: -c-line; -fx-background-radius: 4; }
 .scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-background-color: transparent; -fx-padding: 0; }

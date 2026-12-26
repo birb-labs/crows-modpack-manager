@@ -9,7 +9,12 @@ import java.util.stream.Collectors;
 record ItemRow(String key, String title, String subtitle, String iconUrl, ModRecord.Source source,
         ModRecord.Source otherSource, String version, List<String> loaders, List<String> creators, boolean enabled,
         boolean locked, boolean update, List<String> warnings,
-        List<String> categories, List<Tag> tags) {
+        List<String> categories, List<Tag> tags, String note) {
+    ItemRow withNote(String text) {
+        return new ItemRow(key, title, subtitle, iconUrl, source, otherSource, version, loaders, creators, enabled,
+                locked, update, warnings, categories, tags, text);
+    }
+
     static Comparator<ItemRow> by(Column column) {
         Comparator<ItemRow> name = Comparator.comparing(ItemRow::title, String.CASE_INSENSITIVE_ORDER);
         Comparator<ItemRow> order = switch (column) {

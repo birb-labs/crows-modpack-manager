@@ -17,7 +17,7 @@ class GroupingTest {
 
     private static ItemRow row(String key, List<String> creators, List<String> categories) {
         return new ItemRow(key, key, key + ".jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "", List.of(),
-                creators, true, false, false, List.of(), categories, List.of());
+                creators, true, false, false, List.of(), categories, List.of(), "");
     }
 
     private static String text(List<Line> lines) {

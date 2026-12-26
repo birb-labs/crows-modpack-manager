@@ -22,7 +22,7 @@ class ItemTableTest {
 
     private static ItemRow row(String key, String creator) {
         return new ItemRow(key, key, key + ".jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "", List.of(),
-                List.of(creator), true, false, false, List.of(), List.of(), List.of());
+                List.of(creator), true, false, false, List.of(), List.of(), List.of(), "");
     }
 
     private static ItemTable table(List<Group> groups, Set<String> closed) {
@@ -150,6 +150,22 @@ class ItemTableTest {
 
             assertEquals(List.of(lines(table).lastIndexOf("a")),
                     view(table).getSelectionModel().getSelectedIndices());
+        });
+    }
+
+    @Test
+    void anItemWithANoteIsMarked() {
+        FxToolkit.run(() -> {
+            var noted = new ItemRow("n", "n", "n.jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "",
+                    List.of(), List.of(), true, false, false, List.of(), List.of(), List.of(), "keep this");
+            var table = new ItemTable("t", true, url -> null);
+            table.update(Views.MESSAGES, List.of(noted), Column.defaults(), "", row -> List.of());
+            var scene = new Scene(table, 900, 600);
+            scene.getRoot().applyCss();
+            table.layout();
+
+            var mark = FxToolkit.find(table, javafx.scene.layout.StackPane.class, "note-n");
+            assertEquals("keep this", mark.getAccessibleText());
         });
     }
 }

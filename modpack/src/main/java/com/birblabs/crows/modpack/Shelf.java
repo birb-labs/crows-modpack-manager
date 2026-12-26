@@ -19,7 +19,7 @@ public record Shelf(List<Folder> folders, Map<String, String> members, Set<Strin
     public record Folder(String id, String name, String parent) {}
 
     public static final Shelf EMPTY = new Shelf(List.of(), Map.of(), Set.of());
-    private static final int NOTE_LIMIT = 2000;
+    public static final int NOTE_LIMIT = 2000;
 
     public Shelf {
         folders = repaired(folders);

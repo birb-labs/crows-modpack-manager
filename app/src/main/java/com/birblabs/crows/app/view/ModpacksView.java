@@ -63,6 +63,8 @@ public final class ModpacksView extends VBox {
     private final Label tag = Ui.label("", "tag");
     private final Label loading = Ui.label("", "muted");
     private final Button history = new Button();
+    private final Button settings = new Button();
+    private final ConfigPane config;
     private final Button undo = new Button();
     private final Button updates = new Button();
     private final HBox choices = new HBox(10);
@@ -122,6 +124,7 @@ public final class ModpacksView extends VBox {
         page.onTags(manageTags);
         this.versions = new VersionDialog(actions);
         this.past = new HistoryPane(actions);
+        this.config = new ConfigPane(actions);
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
         this.creation = new NewInstanceDialog(actions);
@@ -172,6 +175,17 @@ public final class ModpacksView extends VBox {
                 actions.closeHistory();
             }
         });
+        settings.setId("modpacks-settings");
+        settings.getStyleClass().addAll("ghost", "icon-button");
+        settings.setGraphic(Icon.SLIDERS.node(18));
+        settings.setMinWidth(Region.USE_PREF_SIZE);
+        settings.setOnAction(event -> {
+            if (state.open().editor() == null) {
+                actions.settings();
+            } else {
+                actions.closeSettings();
+            }
+        });
         undo.setId("modpacks-undo");
         undo.getStyleClass().addAll("ghost", "icon-button");
         undo.setGraphic(Icon.UNDO.node(18));
@@ -197,10 +211,11 @@ public final class ModpacksView extends VBox {
         VBox.setVgrow(results, Priority.ALWAYS);
         VBox.setVgrow(split, Priority.ALWAYS);
         VBox.setVgrow(past, Priority.ALWAYS);
+        VBox.setVgrow(config, Priority.ALWAYS);
         split.setFillHeight(true);
         page.setMinWidth(320);
         page.setPrefWidth(340);
-        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, history, undo, updates), options, warning,
+        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, history, settings, undo, updates), options, warning,
                 content);
 
         VBox.setVgrow(home, Priority.ALWAYS);
@@ -266,11 +281,12 @@ public final class ModpacksView extends VBox {
                 ? List.of(choices, search, results.tools())
                 : List.of(choices, filter, installed.tools()));
         visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null && !managingTags
-                && open.past() == null);
+                && open.past() == null && open.editor() == null);
         body(open);
         show(instance);
         keepFocus(!open.blocked().isEmpty() ? blocked : open.pending() != null ? install
                 : open.chooser() != null ? versions : open.past() != null ? history
+                : open.editor() != null ? settings
                 : open.searching() ? search : filter);
     }
 
@@ -302,6 +318,8 @@ public final class ModpacksView extends VBox {
         loading.setText(busy ? messages.get("modpacks.loading") : "");
         name(history, messages.get("history.button"));
         history.setDisable(busy);
+        name(settings, messages.get("config.button"));
+        settings.setDisable(busy);
         visible(undo, open.undoable() != null);
         if (open.undoable() != null) {
             name(undo, messages.get("modpacks.undo", open.undoable()));
@@ -370,6 +388,12 @@ public final class ModpacksView extends VBox {
             set(content, List.of(past));
             return;
         }
+        if (open.editor() != null) {
+            config.update(messages, open.instance().root(), open.editor(), busy,
+                    "error.config_changed".equals(state.messageKey()));
+            set(content, List.of(config));
+            return;
+        }
         if (managingTags) {
             tags.update(messages, state.library());
             set(content, List.of(tags));
@@ -391,6 +415,7 @@ public final class ModpacksView extends VBox {
             page.update(messages, language.locale(), open, busy, dark);
             set(split, List.of(list, page));
         } else {
+            page.leave();
             set(split, List.of(list));
         }
         set(content, List.of(split));

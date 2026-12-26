@@ -1767,12 +1767,26 @@ class ModpacksControllerTest {
     void aNoteIsKeptWithTheInstance() {
         openAlpha();
 
-        controller.note(installed("A"), "needed by the map");
+        controller.note(open().instance(), installed("A"), Optional.empty(), "needed by the map");
         controller.close();
         drain();
         controller.open(controller.state().instances().getFirst().instance());
         drain();
 
         assertEquals("needed by the map", open().shelf().noteOf(List.of("modrinth:a")));
+    }
+
+    @Test
+    void aNoteSavedAfterTheInstanceWasClosedIsStillKept() throws Exception {
+        openAlpha();
+        var owner = open().instance();
+        var target = installed("A");
+
+        controller.close();
+        controller.note(owner, target, Optional.empty(), "late");
+        controller.open(controller.state().instances().getFirst().instance());
+        drain();
+
+        assertEquals("late", open().shelf().noteOf(List.of("modrinth:a")));
     }
 }

@@ -5,9 +5,12 @@ import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.Instance;
+import com.birblabs.crows.modpack.ItemKeys;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.io.IOException;
 import java.net.URI;
@@ -20,18 +23,24 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -55,7 +64,17 @@ final class ModPage extends VBox {
     private final HBox parts = new HBox();
     private final VBox body = new VBox();
     private final VBox details = new VBox(12);
-    private final ScrollPane detailsPart = new ScrollPane(details);
+    private final Label noteTitle = Ui.label("", "muted", "small");
+    private final TextArea note = new TextArea();
+    private final VBox noteBox = new VBox(4, noteTitle, note);
+    private final ScrollPane detailsPart = new ScrollPane(new VBox(12, noteBox, details));
+    private Installed noted;
+    private Instance notedIn;
+    private Optional<ProjectRef> notedTwin = Optional.empty();
+    private final Set<Scene> watched = Collections.newSetFromMap(new WeakHashMap<>());
+    private boolean pressing;
+    private boolean leaving;
+    private String stored = "";
     private final FlowPane gallery = new FlowPane(10, 10);
     private final ScrollPane galleryPart = new ScrollPane(gallery);
     private WebView web;
@@ -93,6 +112,21 @@ final class ModPage extends VBox {
         VBox.setVgrow(body, Priority.ALWAYS);
         tags.setAlignment(Pos.CENTER_LEFT);
         getChildren().addAll(heading, tags, links, parts, body);
+        note.setId("page-note");
+        note.setWrapText(true);
+        note.setPrefRowCount(3);
+        note.setMinHeight(USE_PREF_SIZE);
+        note.setTextFormatter(new TextFormatter<String>(change ->
+                change.getControlNewText().length() <= Shelf.NOTE_LIMIT ? change : null));
+        note.focusedProperty().addListener((observable, before, focused) -> {
+            if (focused) {
+                watch(note.getScene());
+            } else if (pressing) {
+                leaving = true;
+            } else {
+                leave();
+            }
+        });
     }
 
     void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, boolean dark) {
@@ -131,6 +165,67 @@ final class ModPage extends VBox {
         details();
         gallery();
         show(repaint);
+        note();
+    }
+
+    // Saving redraws the screen: between a press and its release that would swallow the click.
+    private void watch(Scene scene) {
+        if (scene == null || !watched.add(scene)) {
+            return;
+        }
+        scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> pressing = true);
+        scene.addEventFilter(MouseEvent.MOUSE_RELEASED, event -> {
+            pressing = false;
+            if (leaving) {
+                leaving = false;
+                Platform.runLater(this::leave);
+            }
+        });
+    }
+
+    /** Saves what was typed about the item shown, if it changed. */
+    void leave() {
+        var typed = note.getText().strip();
+        if (noted != null && !typed.equals(stored)) {
+            stored = typed;
+            actions.note(notedIn, noted, notedTwin, typed);
+        }
+    }
+
+    private void note() {
+        noteBox.setVisible(item != null);
+        noteBox.setManaged(item != null);
+        noteTitle.setText(messages.get("details.note"));
+        note.setPromptText(messages.get("details.note_hint"));
+        note.setAccessibleText(messages.get("details.note"));
+        var twin = item == null ? Optional.<ProjectRef>empty()
+                : Optional.ofNullable(open.twins().get(item.file()));
+        var saved = item == null ? "" : open.shelf().noteOf(ItemKeys.read(item, twin));
+        if (item != null && noted != null && item.file().equals(noted.file())) {
+            noted = item;
+            notedTwin = twin;
+            if (!saved.equals(stored)) {
+                if (note.getText().strip().equals(stored)) {
+                    note.setText(saved);
+                }
+                stored = saved;
+            }
+            return;
+        }
+        var left = noted;
+        var leftIn = notedIn;
+        var leftTwin = notedTwin;
+        var typed = note.getText().strip();
+        var changed = left != null && !typed.equals(stored);
+        noted = item;
+        notedIn = open.instance();
+        notedTwin = twin;
+        stored = saved;
+        note.setText(saved);
+        // Last, because saving redraws the screen, this panel included.
+        if (changed) {
+            actions.note(leftIn, left, leftTwin, typed);
+        }
     }
 
     void library(UserLibrary kept) {

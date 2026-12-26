@@ -82,7 +82,7 @@ public interface ModpackActions extends OrganizeActions {
     /** Base is the text the change was made on, so a file changed meanwhile is not overwritten. */
     void saveSetting(String path, String base, String text);
 
-    void note(Installed target, String text);
+    void note(Instance owner, Installed target, Optional<ProjectRef> twin, String text);
 
     void history();
 

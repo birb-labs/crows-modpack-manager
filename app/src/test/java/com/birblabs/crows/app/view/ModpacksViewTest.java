@@ -133,4 +133,26 @@ class ModpacksViewTest {
         });
         assertEquals(List.of("history", "closeHistory"), views.calls);
     }
+
+    @Test
+    void theHeaderOpensTheSettingsWhichTakeTheContent() {
+        var views = new Views();
+        FxToolkit.run(() -> {
+            var view = new ModpacksView(views.record(ModpackActions.class), uri -> {}, prefs -> {});
+            var editor = new ModpacksState.Editor(List.of("options.txt"), null, null);
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())), shown(Opens.of().build()));
+            FxToolkit.find(view, Button.class, "modpacks-settings").fire();
+
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())),
+                    shown(Opens.of().editor(editor).build()));
+            FxToolkit.find(view, ConfigPane.class, null);
+            FxToolkit.find(view, Button.class, "modpacks-settings").fire();
+        });
+        assertEquals(List.of("settings", "closeSettings"), views.calls);
+    }
+
+    private static ModpacksState shown(ModpacksState.Open open) {
+        return new ModpacksState(List.of(), open, null, false, null, null,
+                com.birblabs.crows.modpack.UserLibrary.empty(), null, java.util.Map.of());
+    }
 }

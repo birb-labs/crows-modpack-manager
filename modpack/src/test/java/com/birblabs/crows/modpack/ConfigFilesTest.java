@@ -81,6 +81,18 @@ class ConfigFilesTest {
         assertEquals("not_found", code("config/gone.json"));
     }
 
+    // The editor drops what it cannot show, and saving would take it out of the file.
+    @Test
+    void refusesCharactersTheEditorWouldDrop() throws IOException {
+        file("config/old.cfg", "a\rb");
+        file("config/page.cfg", "a\fb");
+        file("config/tabs.cfg", "a\tb\r\n");
+
+        assertEquals("not_text", code("config/old.cfg"));
+        assertEquals("not_text", code("config/page.cfg"));
+        assertEquals("a\tb\n", ConfigFiles.read(instance, "config/tabs.cfg").text());
+    }
+
     @Test
     void findsSyntaxErrorsInJsonAndToml() {
         assertTrue(ConfigFiles.problem("config/a.json", "{\"a\": ").isPresent());

@@ -4,13 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.ItemKeys;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.Shelf;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,8 +21,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import javafx.event.Event;
+import javafx.event.EventType;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -127,5 +138,119 @@ class ModPageTest {
 
             assertSame(menu, FxToolkit.find(page, javafx.scene.control.MenuButton.class, "page-tags"));
         });
+    }
+
+    private static final ModpacksState.Panel DETAILS = new ModpacksState.Panel(null, true, 1);
+
+    private ModpacksState.Open showing(Installed shown, Installed other, Shelf shelf) {
+        return Opens.of().installed(shown, other).shelf(shelf)
+                .panel(new ModpacksState.Panel(shown.file(), true, 1)).build();
+    }
+
+    private static TextArea note(ModPage page) {
+        return FxToolkit.find(page, TextArea.class, "page-note");
+    }
+
+    private Installed jar(String name) throws IOException {
+        var jar = Files.writeString(dir.resolve(name), name);
+        return new Installed(jar, true, false, Optional.empty(), Optional.empty());
+    }
+
+    @Test
+    void aNoteGoesToTheItemItWasTypedFor() throws IOException {
+        var first = jar("first.jar");
+        var second = jar("second.jar");
+        var shelf = Shelf.EMPTY.note(List.of(), ItemKeys.written(second, Optional.empty()), "kept");
+        FxToolkit.run(() -> {
+            var page = page(showing(first, second, shelf));
+            note(page).setText("typed");
+
+            page.update(Views.MESSAGES, Locale.US, showing(second, first, shelf), false, true);
+
+            assertEquals(List.of(noted(first, "typed")), views.calls);
+            assertEquals("kept", note(page).getText());
+        });
+    }
+
+    @Test
+    void aRedrawKeepsWhatIsBeingTyped() throws IOException {
+        var first = jar("first.jar");
+        var second = jar("second.jar");
+        FxToolkit.run(() -> {
+            var page = page(showing(first, second, Shelf.EMPTY));
+            var area = note(page);
+            area.setText("typed");
+            area.positionCaret(2);
+
+            page.update(Views.MESSAGES, Locale.US, showing(first, second, Shelf.EMPTY), true, true);
+
+            assertSame(area, note(page));
+            assertEquals("typed", area.getText());
+            assertEquals(2, area.getCaretPosition());
+            assertEquals(List.of(), views.calls);
+        });
+    }
+
+    @Test
+    void aNoteIsSavedWhenTheFieldIsLeftAndWhenThePanelGoes() throws IOException {
+        var first = jar("first.jar");
+        var second = jar("second.jar");
+        FxToolkit.run(() -> {
+            var page = page(showing(first, second, Shelf.EMPTY));
+            var elsewhere = new Button();
+            var stage = new Stage();
+            stage.setScene(new Scene(new VBox(page, elsewhere), 500, 500));
+            stage.show();
+            note(page).requestFocus();
+            note(page).setText("one");
+
+            elsewhere.requestFocus();
+            note(page).setText("two");
+            page.leave();
+            page.leave();
+
+            stage.hide();
+            assertEquals(List.of(noted(first, "one"), noted(first, "two")), views.calls);
+        });
+    }
+
+    @Test
+    void thereIsNoNoteForAProjectThatIsNotInstalled() {
+        var open = Opens.of().page(project()).panel(DETAILS).build();
+        FxToolkit.run(() -> assertFalse(note(page(open)).getParent().isVisible()));
+    }
+
+    private static String noted(Installed item, String text) {
+        return "note " + Opens.of().build().instance() + " " + item + " Optional.empty " + text;
+    }
+
+    private static MouseEvent mouse(EventType<MouseEvent> type) {
+        return new MouseEvent(type, 5, 5, 5, 5, MouseButton.PRIMARY, 1, false, false, false, false,
+                type == MouseEvent.MOUSE_PRESSED, false, false, true, false, true, null);
+    }
+
+    @Test
+    void savingWaitsForTheClickThatTookTheFocus() throws IOException {
+        var first = jar("first.jar");
+        var second = jar("second.jar");
+        var stage = new Stage[1];
+        FxToolkit.run(() -> {
+            var page = page(showing(first, second, Shelf.EMPTY));
+            var elsewhere = new Button();
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new VBox(page, elsewhere), 500, 500));
+            stage[0].show();
+            note(page).requestFocus();
+            note(page).setText("one");
+
+            Event.fireEvent(elsewhere, mouse(MouseEvent.MOUSE_PRESSED));
+            elsewhere.requestFocus();
+            // Saving redraws the screen, which would take the button away from under the pointer.
+            assertEquals(List.of(), views.calls);
+            Event.fireEvent(elsewhere, mouse(MouseEvent.MOUSE_RELEASED));
+        });
+        FxToolkit.run(() -> stage[0].hide());
+
+        assertEquals(List.of(noted(first, "one")), views.calls);
     }
 }

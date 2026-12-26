@@ -583,6 +583,17 @@ final class ItemTable extends VBox {
             Tooltip.install(mark, Ui.tip(String.join("\n", row.warnings())));
             heading.getChildren().add(mark);
         }
+        if (!row.note().isEmpty()) {
+            var mark = new StackPane(Icon.NOTE.node(14));
+            mark.setId("note-" + row.key());
+            mark.setMinWidth(USE_PREF_SIZE);
+            mark.setAccessibleText(row.note());
+            var tip = Ui.tip(row.note());
+            tip.setWrapText(true);
+            tip.setMaxWidth(360);
+            Tooltip.install(mark, tip);
+            heading.getChildren().add(mark);
+        }
         var under = plain(row.subtitle());
         under.getStyleClass().addAll("muted", "small");
         var text = new VBox(heading, under);

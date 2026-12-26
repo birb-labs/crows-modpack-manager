@@ -143,7 +143,9 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         for (var item : open.installed()) {
             var row = row(item, open.twins().get(item.file()), open.updates().get(item.file()),
                     item.record().map(record -> open.about().get(record.ref())).orElse(null),
-                    open.facts().get(item.file()), titles, messages, tagging().of(item));
+                    open.facts().get(item.file()), titles, messages, tagging().of(item))
+                    .withNote(open.shelf().noteOf(
+                            ItemKeys.read(item, Optional.ofNullable(open.twins().get(item.file())))));
             files.put(row.key(), item);
             rows.add(row);
         }
@@ -390,7 +392,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
                 record.map(ModRecord::versionNumber).orElse(""),
                 record.map(ModRecord::loaders).orElse(List.of()), known == null ? List.of() : known.creators(),
                 item.enabled(), record.filter(ModRecord::locked).isPresent(), update != null, List.copyOf(warnings),
-                known == null ? List.of() : Categories.names(known.categories()), tags);
+                known == null ? List.of() : Categories.names(known.categories()), tags, "");
     }
 
     @Override

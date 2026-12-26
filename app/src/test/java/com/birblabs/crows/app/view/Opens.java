@@ -17,6 +17,8 @@ final class Opens {
     private ModpacksState.Panel panel;
     private ModpacksState.Chooser chooser;
     private ModpacksState.Past past;
+    private ModpacksState.Editor editor;
+    private com.birblabs.crows.modpack.Shelf shelf = com.birblabs.crows.modpack.Shelf.EMPTY;
     private ContentKind kind = ContentKind.MOD;
 
     static Opens of() {
@@ -53,6 +55,16 @@ final class Opens {
         return this;
     }
 
+    Opens editor(ModpacksState.Editor value) {
+        editor = value;
+        return this;
+    }
+
+    Opens shelf(com.birblabs.crows.modpack.Shelf value) {
+        shelf = value;
+        return this;
+    }
+
     Opens kind(ContentKind value) {
         kind = value;
         return this;
@@ -62,6 +74,6 @@ final class Opens {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.of(Loader.FORGE), "47.4.10");
         return new ModpacksState.Open(instance, kind, false, "", installed, Map.of(), List.of(), false,
                 Map.of(), page, null, List.of(), null, Map.of(), List.of(), facts, Map.of(), Map.of(), panel, chooser,
-                com.birblabs.crows.modpack.Shelf.EMPTY, past, null);
+                shelf, past, editor);
     }
 }
