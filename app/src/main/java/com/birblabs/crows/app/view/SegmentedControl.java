@@ -30,4 +30,18 @@ final class SegmentedControl<T extends Enum<T>> extends HBox {
             getChildren().add(button);
         }
     }
+
+    static <T extends Enum<T>> SegmentedControl<T> icons(String id, List<T> values, T selected, Function<T, String> name,
+            Function<T, Icon> icon, Consumer<T> onSelect) {
+        var control = new SegmentedControl<>(id, values, selected, value -> "", onSelect);
+        control.getStyleClass().add("icons");
+        for (var i = 0; i < values.size(); i++) {
+            var button = (ToggleButton) control.getChildren().get(i);
+            var text = name.apply(values.get(i));
+            button.setGraphic(icon.apply(values.get(i)).node(16));
+            button.setAccessibleText(text);
+            button.setTooltip(Ui.tip(text));
+        }
+        return control;
+    }
 }

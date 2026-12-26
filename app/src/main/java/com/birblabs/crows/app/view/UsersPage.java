@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -23,22 +24,62 @@ final class UsersPage extends VBox {
     private final ViewState state;
     private final AccountActions actions;
 
+    private enum Section {
+        ACCOUNT_SETTINGS, PEOPLE
+    }
+
     UsersPage(ViewState state, AccountActions actions) {
         this.state = state;
         this.actions = actions;
         getChildren().add(Ui.label(state.upper("nav.users"), "heading"));
-        if (state.account().users() != null) {
-            state.account().users().users().forEach(user -> getChildren().add(row(user)));
-        }
+        getChildren().add(new Tabs<>("users-tab", List.of(Section.values()), state.drafts(),
+                section -> state.messages().get(section == Section.PEOPLE ? "users.tab.people" : "users.tab.account"),
+                section -> section == Section.PEOPLE ? people() : registration()));
     }
 
-    static VBox newUser(ViewState state, AccountActions actions) {
+    static List<AdminUser> ordered(List<AdminUser> users, String selfId) {
+        return users.stream()
+                .sorted(Comparator.comparing((AdminUser user) -> !user.id().equals(selfId))
+                        .thenComparing(AdminUser::role)
+                        .thenComparing(AdminUser::username, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private VBox registration() {
+        var box = new VBox();
+        var users = state.account().users();
+        if (users != null) {
+            var open = new ToggleSwitch("registration", state.messages().get("users.open"), users.registrationOpen(),
+                    actions::setRegistration);
+            open.setDisable(state.account().busy());
+            box.getChildren().add(Ui.line(
+                    Ui.titled(state.messages().get("users.open"), state.messages().get("users.open.hint")), Ui.wrap(open)));
+        }
+        return box;
+    }
+
+    private HBox people() {
+        var list = new VBox();
+        var users = state.account().users();
+        if (users != null) {
+            var self = ((Session.SignedIn) state.account().session()).account().id();
+            ordered(users.users(), self).forEach(user -> list.getChildren().add(row(user)));
+        }
+        var added = newUser();
+        for (var column : List.of(list, added)) {
+            column.setPrefWidth(1);
+            HBox.setHgrow(column, Priority.ALWAYS);
+        }
+        return new HBox(20, list, added);
+    }
+
+    private VBox newUser() {
         var busy = state.account().busy();
         var username = Ui.field("users.username", state.drafts(), state.messages().get("security.username"));
         var email = Ui.field("users.email", state.drafts(), state.messages().get("security.email"));
         email.setOnAction(event -> actions.createUser());
         var role = Role.valueOf(state.drafts().get("users.role", Role.MEMBER.key()).toUpperCase(Locale.ROOT));
-        var box = new VBox(Ui.label(state.upper("users.new"), "heading"), username, email,
+        var box = new VBox(8, Ui.label(state.upper("users.new"), "heading"), username, email,
                 roles(state, "new-role", role, chosen -> state.drafts().set("users.role", chosen.key())),
                 Ui.button("create-user", state.upper("users.create"), "primary", busy, actions::createUser));
         var link = state.account().createdLink();
@@ -48,17 +89,9 @@ final class UsersPage extends VBox {
             field.setEditable(false);
             HBox.setHgrow(field, Priority.ALWAYS);
             var notice = Ui.notice(state.messages().get(link.contains("/invite#") ? "users.link.invite" : "users.link.reset"));
-            notice.getChildren().add(new HBox(8, field,
-                    Ui.button("copy-link", state.upper("security.copy"), "ghost", false, () -> Ui.copy(link))));
+            notice.getChildren().add(new HBox(8, field, Ui.icon("copy-link", Icon.COPY,
+                    state.messages().get("security.copy"), "ghost", false, () -> Ui.copy(link))));
             box.getChildren().add(notice);
-        }
-        var users = state.account().users();
-        if (users != null) {
-            var open = new ToggleSwitch("registration", state.messages().get("users.open"), users.registrationOpen(),
-                    actions::setRegistration);
-            open.setDisable(busy);
-            box.getChildren().add(Ui.line(
-                    Ui.titled(state.messages().get("users.open"), state.messages().get("users.open.hint")), Ui.wrap(open)));
         }
         return box;
     }
@@ -75,16 +108,19 @@ final class UsersPage extends VBox {
         var buttons = new FlowPane(8, 8);
         var panel = "role-" + user.id();
         if (user.pending()) {
-            buttons.getChildren().add(button("link-" + user.id(), "users.newLink", () -> actions.userLink(user.id())));
+            buttons.getChildren().add(button("link-" + user.id(), Icon.LINK, "users.newLink",
+                    () -> actions.userLink(user.id())));
         } else {
             buttons.getChildren().addAll(
-                    button("open-" + panel, "users.role", () -> actions.openPanel(panel)),
-                    button("link-" + user.id(), "users.reset", () -> actions.userLink(user.id())),
-                    confirmed("mfa-" + user.id(), "users.mfa", "ghost", () -> actions.resetMfa(user.id())),
-                    button("disable-" + user.id(), user.disabled() ? "users.enable" : "users.disable",
+                    button("open-" + panel, Icon.ROLE, "users.role", () -> actions.openPanel(panel)),
+                    button("link-" + user.id(), Icon.LINK, "users.reset", () -> actions.userLink(user.id())),
+                    confirmed("mfa-" + user.id(), Icon.KEY, "users.mfa", () -> actions.resetMfa(user.id())),
+                    button("disable-" + user.id(), user.disabled() ? Icon.CHECK : Icon.BAN,
+                            user.disabled() ? "users.enable" : "users.disable",
                             () -> actions.setDisabled(user.id(), !user.disabled())));
         }
-        buttons.getChildren().add(confirmed("delete-" + user.id(), "users.delete", "danger", () -> actions.deleteUser(user.id())));
+        buttons.getChildren().add(confirmed("delete-" + user.id(), Icon.TRASH, "users.delete",
+                () -> actions.deleteUser(user.id())));
         row.getChildren().add(buttons);
         if (panel.equals(state.account().openPanel())) {
             row.getChildren().add(roles(state, panel, user.role(), role -> actions.setRole(user.id(), role)));
@@ -116,11 +152,12 @@ final class UsersPage extends VBox {
         return control;
     }
 
-    private Button button(String id, String key, Runnable action) {
-        return Ui.button(id, state.upper(key), "ghost", state.account().busy(), action);
+    private Button button(String id, Icon icon, String key, Runnable action) {
+        return Ui.icon(id, icon, state.messages().get(key), "ghost", state.account().busy(), action);
     }
 
-    private Button confirmed(String id, String key, String style, Runnable action) {
-        return Ui.confirmed(id, state.upper(key), state.upper("users.confirm"), style, state.account().busy(), action);
+    private Button confirmed(String id, Icon icon, String key, Runnable action) {
+        return Ui.confirmedIcon(id, icon, state.messages().get(key), state.upper("users.confirm"),
+                state.account().busy(), action);
     }
 }

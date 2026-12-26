@@ -12,8 +12,8 @@ final class PersonView extends VBox {
         var viewing = state.account().viewing();
         var person = viewing.person();
         var profile = viewing.profile();
-        var close = Ui.button("close-person", state.upper("security.close"), "ghost", state.account().busy(),
-                () -> actions.viewPerson(person.id()));
+        var close = Ui.icon("close-person", Icon.X, state.messages().get("security.close"), "ghost",
+                state.account().busy(), () -> actions.viewPerson(person.id()));
         var identity = new HBox(12, Ui.avatar(person.username(), state.account().photos().get(person.id()), 72),
                 Ui.titled(person.username(), state.messages().get("role." + person.role().key())), Ui.spacer(), close);
         identity.setAlignment(Pos.CENTER_LEFT);

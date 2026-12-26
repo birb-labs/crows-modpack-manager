@@ -23,32 +23,21 @@ final class FriendsPage extends VBox {
         }
         for (var person : friends.friends()) {
             getChildren().add(row(state, person, role(state, person), view(state, actions, person),
-                    button(state, "remove-" + person.id(), "friends.remove", "ghost", () -> actions.removeFriend(person.id()))));
+                    Ui.confirmedIcon("remove-" + person.id(), Icon.USER_MINUS, state.messages().get("friends.remove"),
+                            state.upper("users.confirm"), blocked(state), () -> actions.removeFriend(person.id()))));
         }
     }
 
-    static VBox requests(ViewState state, AccountActions actions) {
-        var box = new VBox(Ui.label(state.upper("friends.requests"), "heading"));
+    static VBox side(ViewState state, AccountActions actions) {
+        var box = new VBox(Ui.label(state.upper("friends.add"), "heading"));
         var friends = state.account().friends() == null
                 ? new Friends(List.of(), List.of(), List.of())
                 : state.account().friends();
-        if (friends.incoming().isEmpty() && friends.outgoing().isEmpty()) {
-            box.getChildren().add(Ui.label(state.messages().get("friends.requests.empty"), "muted"));
-        }
-        for (var person : friends.incoming()) {
-            box.getChildren().add(row(state, person, state.messages().get("friends.wants"),
-                    button(state, "accept-" + person.id(), "friends.accept", "primary", () -> actions.addFriend(person.id())),
-                    button(state, "decline-" + person.id(), "friends.decline", "ghost", () -> actions.removeFriend(person.id()))));
-        }
-        for (var person : friends.outgoing()) {
-            box.getChildren().add(row(state, person, state.messages().get("friends.sent"),
-                    button(state, "cancel-" + person.id(), "friends.cancel", "ghost", () -> actions.removeFriend(person.id()))));
-        }
-        box.getChildren().add(Ui.label(state.upper("friends.add"), "heading", "notes"));
         var query = Ui.field("friends.search", state.drafts(), state.messages().get("friends.search.prompt"));
         query.setOnAction(event -> actions.search());
         HBox.setHgrow(query, Priority.ALWAYS);
-        box.getChildren().add(new HBox(8, query, button(state, "search", "friends.search", "ghost", actions::search)));
+        box.getChildren().add(new HBox(8, query,
+                button(state, "search", Icon.SEARCH, "friends.search", "ghost", actions::search)));
         var results = state.account().results();
         if (results != null && results.isEmpty()) {
             box.getChildren().add(Ui.label(state.messages().get("friends.none"), "muted"));
@@ -56,6 +45,23 @@ final class FriendsPage extends VBox {
         for (var person : results == null ? List.<Person>of() : results) {
             box.getChildren().add(row(state, person, role(state, person), view(state, actions, person),
                     add(state, actions, friends, person)));
+        }
+
+        box.getChildren().add(Ui.label(state.upper("friends.requests"), "heading", "notes"));
+        if (friends.incoming().isEmpty() && friends.outgoing().isEmpty()) {
+            box.getChildren().add(Ui.label(state.messages().get("friends.requests.empty"), "muted"));
+        }
+        for (var person : friends.incoming()) {
+            box.getChildren().add(row(state, person, state.messages().get("friends.wants"),
+                    button(state, "accept-" + person.id(), Icon.CHECK, "friends.accept", "primary",
+                            () -> actions.addFriend(person.id())),
+                    button(state, "decline-" + person.id(), Icon.X, "friends.decline", "ghost",
+                            () -> actions.removeFriend(person.id()))));
+        }
+        for (var person : friends.outgoing()) {
+            box.getChildren().add(row(state, person, state.messages().get("friends.sent"),
+                    button(state, "cancel-" + person.id(), Icon.X, "friends.cancel", "ghost",
+                            () -> actions.removeFriend(person.id()))));
         }
         return box;
     }
@@ -67,8 +73,9 @@ final class FriendsPage extends VBox {
         if (has(friends.outgoing(), person)) {
             return Ui.label(state.messages().get("friends.sent"), "muted", "small");
         }
-        return button(state, "add-" + person.id(), has(friends.incoming(), person) ? "friends.accept" : "friends.send",
-                "primary", () -> actions.addFriend(person.id()));
+        var asked = has(friends.incoming(), person);
+        return button(state, "add-" + person.id(), asked ? Icon.CHECK : Icon.USER_PLUS,
+                asked ? "friends.accept" : "friends.send", "primary", () -> actions.addFriend(person.id()));
     }
 
     private static boolean has(List<Person> people, Person person) {
@@ -76,7 +83,8 @@ final class FriendsPage extends VBox {
     }
 
     private static Button view(ViewState state, AccountActions actions, Person person) {
-        return button(state, "view-" + person.id(), "friends.view", "ghost", () -> actions.viewPerson(person.id()));
+        return button(state, "view-" + person.id(), Icon.EYE, "friends.view", "ghost",
+                () -> actions.viewPerson(person.id()));
     }
 
     private static String role(ViewState state, Person person) {
@@ -93,8 +101,12 @@ final class FriendsPage extends VBox {
         return row;
     }
 
-    private static Button button(ViewState state, String id, String key, String style, Runnable action) {
+    private static boolean blocked(ViewState state) {
         var signedIn = (Session.SignedIn) state.account().session();
-        return Ui.button(id, state.upper(key), style, state.account().busy() || signedIn.offline(), action);
+        return state.account().busy() || signedIn.offline();
+    }
+
+    private static Button button(ViewState state, String id, Icon icon, String key, String style, Runnable action) {
+        return Ui.icon(id, icon, state.messages().get(key), style, blocked(state), action);
     }
 }

@@ -83,13 +83,13 @@ public final class MainView extends BorderPane {
             case FRIENDS -> {
                 content.setMaxWidth(1100);
                 var side = state.account().viewing() == null
-                        ? FriendsPage.requests(state, account)
+                        ? FriendsPage.side(state, account)
                         : new PersonView(state, account);
                 yield columns(card(new FriendsPage(state, account)), card(side));
             }
             case USERS -> {
                 content.setMaxWidth(1100);
-                yield columns(card(new UsersPage(state, account)), card(UsersPage.newUser(state, account)));
+                yield card(new UsersPage(state, account));
             }
         };
     }

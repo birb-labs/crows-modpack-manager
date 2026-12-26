@@ -104,3 +104,6 @@
 .button.primary .icon, .toggle-button:selected .icon { -fx-stroke: -c-ink; }
 .button.icon-button { -fx-padding: 6 8; }
 .button.icon-button.confirming { -fx-background-color: #df6277; -fx-border-color: #df6277; -fx-text-fill: -c-ink; -fx-font-size: 13px; }
+.segmented.icons .toggle-button:selected { -fx-background-color: -c-line; }
+.segmented.icons .toggle-button:selected .icon { -fx-stroke: -c-amber; }
+.segmented.icons .toggle-button:selected .icon.brand { -fx-stroke: transparent; }
