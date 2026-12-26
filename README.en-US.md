@@ -104,6 +104,13 @@ do here shows up there, and the other way around. The program's own instance is 
   `options.txt` in a text editor. Every save goes into **Undo** and the history. The program checks
   JSON and TOML syntax and, when a file changed outside it, tells you before replacing it. What is not
   saved yet stays there while the program is open.
+- **Check:** the pulse button at the top of an instance shows, without launching the game, what would
+  keep it from starting or running well: mods that are missing, turned off, incompatible, repeated,
+  broken or made for another loader, the Minecraft, loader or Java version, arguments Java refuses,
+  memory, files changed since the download, settings with syntax errors, keys bound to more than one
+  action and reserved licenses. Findings are split into problems, warnings and notes, with buttons to
+  show, turn off, turn on, search for the missing mod or open the file. It reads what the files declare
+  themselves and does not replace trying the game.
 - **Notes:** in the details tab of an item you can write up to 2000 characters, such as why it is in
   the pack. The list marks the items that have a note. A note belongs to one instance and going back in
   the history does not change it.

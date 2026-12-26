@@ -1,0 +1,4 @@
+Comprobación de la instancia: sepa antes de abrir qué impide que el juego inicie
+Mods ausentes, incompatibles, repetidos, dañados o de otra versión o loader
+Java, argumentos, memoria, archivos de configuración y teclas repetidas
+Corrija allí mismo: desactive, active, busque el mod o abra el archivo

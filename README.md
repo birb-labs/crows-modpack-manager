@@ -106,6 +106,13 @@ lista.
   `options.txt` num editor de texto. Cada salvamento entra no **Desfazer** e no histórico. O programa
   confere a sintaxe de JSON e TOML e avisa quando o arquivo mudou fora dele antes de substituir. O que
   ainda não foi salvo continua lá enquanto o programa estiver aberto.
+- **Verificação:** o botão de pulso no topo da instância mostra, sem abrir o jogo, o que impediria ele
+  de iniciar ou de rodar bem: mods faltando, desativados, incompatíveis, repetidos, quebrados ou feitos
+  para outro loader, versão do Minecraft, do loader ou do Java, argumentos que o Java recusa, memória,
+  arquivos alterados desde o download, configurações com erro de sintaxe, teclas com mais de uma ação e
+  licenças reservadas. Os itens vêm separados em problemas, avisos e notas, com botões para mostrar,
+  desativar, ativar, procurar o mod que falta ou abrir o arquivo. A análise se baseia no que os próprios
+  arquivos declaram e não substitui um teste no jogo.
 - **Notas:** na aba de detalhes de um item dá para anotar até 2000 caracteres, por exemplo o motivo de
   ele estar no modpack. A lista marca quem tem nota. A nota vale por instância e voltar no histórico
   não a altera.

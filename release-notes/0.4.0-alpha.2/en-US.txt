@@ -1,0 +1,4 @@
+Instance check: find out before launching what keeps the game from starting
+Missing, incompatible, repeated, broken mods and mods for another version or loader
+Java, arguments, memory, settings files and keys bound twice
+Fix it right there: turn mods off or on, search for one or open the file

@@ -1,0 +1,4 @@
+Verificação da instância: descubra antes de abrir o que impede o jogo de iniciar
+Mods faltando, incompatíveis, repetidos, quebrados ou de outra versão ou loader
+Java, argumentos, memória, arquivos de configuração e teclas em conflito
+Corrija ali mesmo: desative, ative, procure o mod ou abra o arquivo

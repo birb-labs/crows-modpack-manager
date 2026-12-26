@@ -107,6 +107,13 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
   `options.txt` en un editor de texto. Cada guardado entra en **Deshacer** y en el historial. El
   programa revisa la sintaxis de JSON y TOML y avisa cuando el archivo cambió fuera de él antes de
   reemplazarlo. Lo que aún no se guardó sigue ahí mientras el programa esté abierto.
+- **Comprobación:** el botón de pulso en la parte superior de la instancia muestra, sin abrir el juego,
+  lo que impediría que inicie o funcione bien: mods ausentes, desactivados, incompatibles, repetidos,
+  dañados o hechos para otro loader, la versión de Minecraft, del loader o de Java, argumentos que Java
+  rechaza, la memoria, archivos modificados desde la descarga, configuraciones con errores de sintaxis,
+  teclas con más de una acción y licencias reservadas. Los resultados se separan en problemas, avisos y
+  notas, con botones para mostrar, desactivar, activar, buscar el mod que falta o abrir el archivo. El
+  análisis se basa en lo que declaran los propios archivos y no sustituye probar el juego.
 - **Notas:** en la pestaña de detalles de un elemento se pueden anotar hasta 2000 caracteres, por
   ejemplo por qué está en el modpack. La lista marca los elementos con nota. La nota es de cada
   instancia y volver en el historial no la cambia.
