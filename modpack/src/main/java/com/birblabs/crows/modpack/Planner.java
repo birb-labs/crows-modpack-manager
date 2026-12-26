@@ -304,7 +304,7 @@ public final class Planner {
                 .toList();
     }
 
-    private static String plain(String title) {
+    static String plain(String title) {
         return title.toLowerCase(Locale.ROOT).codePoints().filter(Character::isLetterOrDigit)
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
     }
