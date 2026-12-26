@@ -1,7 +1,9 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class DescriptionHtmlTest {
@@ -27,9 +29,47 @@ class DescriptionHtmlTest {
     }
 
     @Test
-    void dropsNothingElseIntoTheHead() {
-        var page = DescriptionHtml.render("</head><meta http-equiv=\"refresh\" content=\"0;url=https://x\">", true);
+    void removesWhatCouldTakeTheReaderElsewhere() {
+        var body = body("""
+                </head><meta http-equiv="refresh" content="0;url=https://x/">
+                <base href="https://x/">
+                <form action="https://x/"><input type="submit" formaction="https://x/"></form>
+                <iframe src="https://x/"></iframe>
+                <script>location = "https://x/"</script>
+                <style>@import url(https://x/a.css);</style>
+                <a href="javascript:alert(1)">run</a>
+                <img src="file:///etc/passwd" onerror="alert(1)">
+                <p style="background:url(https://x/)">text</p>
 
-        assertTrue(page.indexOf("refresh") > page.indexOf("<body>"), page);
+                [also](javascript:alert(2))
+                """);
+
+        for (var gone : List.of("<meta", "<base", "<form", "<input", "<iframe", "<script", "<style", "javascript:",
+                "file:", "onerror", "style=", "@import")) {
+            assertFalse(body.contains(gone), gone + " in " + body);
+        }
+        assertTrue(body.contains("<p>text</p>"), body);
+    }
+
+    @Test
+    void keepsTheLayoutDescriptionsUse() {
+        var body = body("""
+                <p align="center"><a href="https://x/p"><img src="https://x/a.png" alt="a" width="300"></a></p>
+                <details><summary>More</summary>hidden</details>
+
+                ---
+
+                Press <kbd>F3</kbd>
+                """);
+
+        for (var kept : List.of("<p align=\"center\">", "<a href=\"https://x/p\">", "width=\"300\"", "alt=\"a\"",
+                "<details><summary>More</summary>hidden</details>", "<hr", "<kbd>F3</kbd>")) {
+            assertTrue(body.contains(kept), kept + " missing in " + body);
+        }
+    }
+
+    private static String body(String markdown) {
+        var page = DescriptionHtml.render(markdown, true);
+        return page.substring(page.indexOf("<body>"));
     }
 }

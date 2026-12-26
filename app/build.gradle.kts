@@ -23,6 +23,7 @@ dependencies {
     implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
     implementation("org.commonmark:commonmark:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
+    implementation("org.jsoup:jsoup:1.24.1")
     testImplementation(testFixtures(project(":account")))
     testImplementation("com.google.code.gson:gson:2.15.0")
 }

@@ -26,6 +26,9 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -52,6 +55,7 @@ final class ModPage extends VBox {
     private WebView web;
     private boolean webFailed;
     private String html = "";
+    private boolean activated;
     private Part part = Part.DESCRIPTION;
 
     private Messages messages;
@@ -214,6 +218,7 @@ final class ModPage extends VBox {
         }
         if (repaint || !next.equals(html)) {
             html = next;
+            activated = false;
             web.getEngine().loadContent(html);
         }
         return web;
@@ -226,10 +231,12 @@ final class ModPage extends VBox {
         var engine = view.getEngine();
         engine.setJavaScriptEnabled(false);
         engine.setUserDataDirectory(DataDirs.current().root().resolve("webview").toFile());
+        view.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> activated = true);
+        view.addEventFilter(KeyEvent.KEY_PRESSED, event -> activated |= event.getCode() == KeyCode.ENTER);
         // Following a link would replace the description; it opens in the browser instead.
         engine.locationProperty().addListener((observable, before, location) -> {
             if (location != null && !location.isEmpty() && !location.equals("about:blank")) {
-                open(location);
+                follow(location);
                 Platform.runLater(() -> {
                     engine.getLoadWorker().cancel();
                     engine.loadContent(html);
@@ -240,12 +247,20 @@ final class ModPage extends VBox {
             var popup = new WebEngine();
             popup.setJavaScriptEnabled(false);
             popup.locationProperty().addListener((observable, before, location) -> {
-                open(location);
+                follow(location);
                 Platform.runLater(() -> popup.getLoadWorker().cancel());
             });
             return popup;
         });
         return view;
+    }
+
+    // The page may try to move on by itself: only the reader can send the browser somewhere.
+    private void follow(String url) {
+        if (activated) {
+            activated = false;
+            open(url);
+        }
     }
 
     private void gallery() {
