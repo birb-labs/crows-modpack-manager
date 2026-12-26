@@ -78,6 +78,7 @@
 .cards { -fx-background-color: -c-bg; }
 .button.instance-card { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 14 16; -fx-alignment: center-left; -fx-text-fill: -c-text; }
 .button.instance-card:hover, .button.instance-card:focused { -fx-border-color: -c-amber; }
+.button.instance-card.selected { -fx-background-color: -c-bg; -fx-border-color: -c-amber; }
 .button.compact { -fx-padding: 4 9; -fx-font-size: 13px; }
 .list-view { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 1; }
 .list-view .list-cell { -fx-background-color: -c-panel; -fx-padding: 8 14; -fx-border-color: -c-line transparent transparent transparent; -fx-text-fill: -c-text; }

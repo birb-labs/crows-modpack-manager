@@ -114,4 +114,23 @@ class ModpacksViewTest {
             }
         });
     }
+
+    @Test
+    void theHeaderOpensTheHistoryWhichTakesTheContent() {
+        var views = new Views();
+        FxToolkit.run(() -> {
+            var view = new ModpacksView(views.record(ModpackActions.class), uri -> {}, prefs -> {});
+            var past = new ModpacksState.Past(List.of(), null, false, null, null);
+            var closed = new ModpacksState(List.of(), Opens.of().build(), null, false, null, null,
+                    com.birblabs.crows.modpack.UserLibrary.empty(), null, java.util.Map.of());
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())), closed);
+            FxToolkit.find(view, Button.class, "modpacks-history").fire();
+
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())), new ModpacksState(List.of(),
+                    Opens.of().past(past).build(), null, false, null, null, com.birblabs.crows.modpack.UserLibrary.empty(), null, java.util.Map.of()));
+            FxToolkit.find(view, HistoryPane.class, null);
+            FxToolkit.find(view, Button.class, "modpacks-history").fire();
+        });
+        assertEquals(List.of("history", "closeHistory"), views.calls);
+    }
 }

@@ -62,6 +62,7 @@ public final class ModpacksView extends VBox {
     private final Label name = Ui.label("", "heading");
     private final Label tag = Ui.label("", "tag");
     private final Label loading = Ui.label("", "muted");
+    private final Button history = new Button();
     private final Button undo = new Button();
     private final Button updates = new Button();
     private final HBox choices = new HBox(10);
@@ -77,6 +78,7 @@ public final class ModpacksView extends VBox {
     private final SearchPane results;
     private final ModPage page;
     private final VersionDialog versions;
+    private final HistoryPane past;
     private final TagsDialog tags;
     private boolean managingTags;
     private final HBox split = new HBox(14);
@@ -119,6 +121,7 @@ public final class ModpacksView extends VBox {
         page.onFirstTag(tagColumn);
         page.onTags(manageTags);
         this.versions = new VersionDialog(actions);
+        this.past = new HistoryPane(actions);
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
         this.creation = new NewInstanceDialog(actions);
@@ -158,6 +161,17 @@ public final class ModpacksView extends VBox {
         tag.setMinWidth(Region.USE_PREF_SIZE);
         tag.setWrapText(false);
         loading.setWrapText(false);
+        history.setId("modpacks-history");
+        history.getStyleClass().addAll("ghost", "icon-button");
+        history.setGraphic(Icon.CLOCK.node(18));
+        history.setMinWidth(Region.USE_PREF_SIZE);
+        history.setOnAction(event -> {
+            if (state.open().past() == null) {
+                actions.history();
+            } else {
+                actions.closeHistory();
+            }
+        });
         undo.setId("modpacks-undo");
         undo.getStyleClass().addAll("ghost", "icon-button");
         undo.setGraphic(Icon.UNDO.node(18));
@@ -182,10 +196,11 @@ public final class ModpacksView extends VBox {
         VBox.setVgrow(installed, Priority.ALWAYS);
         VBox.setVgrow(results, Priority.ALWAYS);
         VBox.setVgrow(split, Priority.ALWAYS);
+        VBox.setVgrow(past, Priority.ALWAYS);
         split.setFillHeight(true);
         page.setMinWidth(320);
         page.setPrefWidth(340);
-        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, undo, updates), options, warning,
+        instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, history, undo, updates), options, warning,
                 content);
 
         VBox.setVgrow(home, Priority.ALWAYS);
@@ -250,11 +265,13 @@ public final class ModpacksView extends VBox {
         set(options, open.searching()
                 ? List.of(choices, search, results.tools())
                 : List.of(choices, filter, installed.tools()));
-        visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null && !managingTags);
+        visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null && !managingTags
+                && open.past() == null);
         body(open);
         show(instance);
         keepFocus(!open.blocked().isEmpty() ? blocked : open.pending() != null ? install
-                : open.chooser() != null ? versions : open.searching() ? search : filter);
+                : open.chooser() != null ? versions : open.past() != null ? history
+                : open.searching() ? search : filter);
     }
 
     private void home(boolean relabel) {
@@ -283,6 +300,8 @@ public final class ModpacksView extends VBox {
         name.setText(open.instance().name());
         tag.setText(version(open.instance()));
         loading.setText(busy ? messages.get("modpacks.loading") : "");
+        name(history, messages.get("history.button"));
+        history.setDisable(busy);
         visible(undo, open.undoable() != null);
         if (open.undoable() != null) {
             name(undo, messages.get("modpacks.undo", open.undoable()));
@@ -346,6 +365,11 @@ public final class ModpacksView extends VBox {
             return;
         }
         versions.forget();
+        if (open.past() != null) {
+            past.update(messages, language.locale(), open.instance().name(), open.past(), busy);
+            set(content, List.of(past));
+            return;
+        }
         if (managingTags) {
             tags.update(messages, state.library());
             set(content, List.of(tags));
