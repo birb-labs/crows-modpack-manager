@@ -2,6 +2,7 @@ package com.birblabs.crows.app;
 
 import com.birblabs.crows.app.view.ModpackActions;
 import com.birblabs.crows.app.view.ModpacksState;
+import com.birblabs.crows.app.view.Start;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Change;
 import com.birblabs.crows.modpack.Changes;
@@ -30,8 +31,11 @@ import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.SearchQuery;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Tag;
+import com.birblabs.crows.modpack.Templates;
 import com.birblabs.crows.modpack.UserLibrary;
+import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,6 +65,9 @@ public final class ModpacksController implements ModpackActions {
     private record Created(Instance instance, List<ModpacksState.Summary> summaries) {}
 
     private record Planned(Content content, InstallPlan plan, String messageKey) {}
+
+    /** Mods to put into an instance, and the files nobody could name. */
+    private record Wanted(Map<ProjectRef, String> mods, List<String> unknown) {}
 
     private final Instances instances;
     private final Planner planner;
@@ -150,8 +157,8 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void newInstance() {
-        run(meta::minecraft, versions -> draft = new ModpacksState.Draft(versions,
-                versions.isEmpty() ? "" : versions.getFirst(), Optional.empty(), List.of(), ""));
+        run(meta::minecraft, versions -> draft = drafted(versions,
+                versions.isEmpty() ? "" : versions.getFirst(), Optional.empty(), List.of(), "", new Start.None()));
     }
 
     @Override
@@ -162,22 +169,115 @@ public final class ModpacksController implements ModpackActions {
         var chosen = Optional.ofNullable(loader);
         if (minecraft.equals(draft.minecraft()) && chosen.equals(draft.loader()) && loaderVersion != null) {
             draft = new ModpacksState.Draft(draft.minecraftVersions(), minecraft, chosen, draft.loaderVersions(),
-                    loaderVersion);
+                    loaderVersion, draft.starts(), draft.start());
             onChange.run();
             return;
         }
-        draft = new ModpacksState.Draft(draft.minecraftVersions(), minecraft, chosen, List.of(), "");
-        var wanted = draft;
+        draft = drafted(draft.minecraftVersions(), minecraft, chosen, List.of(), "", draft.start());
         if (loader == null) {
             onChange.run();
             return;
         }
         run(() -> meta.versions(loader, minecraft), versions -> {
-            if (draft == wanted) {
-                draft = new ModpacksState.Draft(wanted.minecraftVersions(), minecraft, chosen, versions,
-                        versions.isEmpty() ? "" : versions.getFirst().version());
+            if (draft != null && draft.minecraft().equals(minecraft) && draft.loader().equals(chosen)) {
+                draft = new ModpacksState.Draft(draft.minecraftVersions(), minecraft, chosen, versions,
+                        versions.isEmpty() ? "" : versions.getFirst().version(), draft.starts(), draft.start());
             }
         });
+    }
+
+    private ModpacksState.Draft drafted(List<String> versions, String minecraft, Optional<Loader> loader,
+            List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion, Start previous) {
+        var starts = new ArrayList<Start>();
+        starts.add(new Start.None());
+        if (loader.isPresent()) {
+            Templates.find(minecraft, loader)
+                    .ifPresent(template -> starts.add(new Start.Recommended(template.mods().size())));
+            summaries.stream()
+                    .filter(summary -> summary.mods() > 0)
+                    .forEach(summary -> starts.add(new Start.Copy(summary.instance())));
+        }
+        // The list for another version is another size, but still the recommended one.
+        var start = starts.stream()
+                .filter(offered -> previous instanceof Start.Recommended
+                        ? offered instanceof Start.Recommended
+                        : offered.equals(previous))
+                .findFirst()
+                .orElse(starts.getFirst());
+        return new ModpacksState.Draft(versions, minecraft, loader, loaderVersions, loaderVersion,
+                List.copyOf(starts), start);
+    }
+
+    @Override
+    public void startWith(Start start) {
+        if (draft == null || !draft.starts().contains(start)) {
+            return;
+        }
+        draft = new ModpacksState.Draft(draft.minecraftVersions(), draft.minecraft(), draft.loader(),
+                draft.loaderVersions(), draft.loaderVersion(), draft.starts(), start);
+        onChange.run();
+    }
+
+    @Override
+    public void addRecommended() {
+        if (instance == null || kind != ContentKind.MOD || pending > 0 || plan != null) {
+            return;
+        }
+        Templates.find(instance.minecraft(), instance.loader())
+                .ifPresent(template -> offer(() -> listed(template)));
+    }
+
+    private static Wanted listed(Templates.Template template) {
+        var mods = new LinkedHashMap<ProjectRef, String>();
+        template.mods().forEach(entry -> mods.put(entry.ref(), entry.name()));
+        return new Wanted(mods, List.of());
+    }
+
+    // The player's own settings come along, so the new version starts the way the old one did.
+    private Wanted copied(Instance source, Instance target) {
+        try {
+            for (var name : List.of("options.txt", "servers.dat")) {
+                var file = source.gameDir().resolve(name);
+                if (Files.isRegularFile(file)) {
+                    Files.createDirectories(target.gameDir());
+                    Files.copy(file, target.gameDir().resolve(name));
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var listed = Library.list(source, ContentKind.MOD).stream()
+                .filter(item -> item.enabled() && !item.directory())
+                .toList();
+        try {
+            listed = named(listed, planner.identify(listed).records());
+        } catch (ModrinthException e) {
+            // Files nobody can name are listed by their own names.
+        }
+        var mods = new LinkedHashMap<ProjectRef, String>();
+        var unknown = new ArrayList<String>();
+        for (var item : listed) {
+            var ref = item.record().filter(record -> record.source() != ModRecord.Source.NONE).map(ModRecord::ref);
+            if (ref.isPresent()) {
+                mods.put(ref.get(), item.title());
+            } else {
+                unknown.add(item.filename());
+            }
+        }
+        return new Wanted(mods, unknown);
+    }
+
+    // Plans what is wanted for the open instance; nothing is installed before it is confirmed.
+    private void offer(Supplier<Wanted> wanted) {
+        var target = instance;
+        var present = installed;
+        run(() -> {
+            var asked = wanted.get();
+            var made = collection(target, ContentKind.MOD, asked.mods(), present);
+            var unavailable = Stream.concat(asked.unknown().stream(), made.unavailable().stream()).toList();
+            return new InstallPlan(made.items(), made.optional(), made.conflicts(), unavailable, made.duplicates(),
+                    made.elsewhere());
+        }, made -> plan = made);
     }
 
     @Override
@@ -186,6 +286,7 @@ public final class ModpacksController implements ModpackActions {
         if (wanted == null || pending > 0 || wanted.loader().isPresent() && wanted.loaderVersion().isEmpty()) {
             return;
         }
+        var start = wanted.start();
         run(() -> {
             var created = NewInstance.create(instances.folder(), name, wanted.minecraft(), wanted.loader(),
                     wanted.loaderVersion());
@@ -193,7 +294,15 @@ public final class ModpacksController implements ModpackActions {
         }, done -> {
             draft = null;
             summaries = done.summaries();
-            open(done.instance());
+            var made = done.instance();
+            open(made);
+            switch (start) {
+                case Start.Recommended chosen -> Templates.find(made.minecraft(), made.loader())
+                        .ifPresent(template -> offer(() -> listed(template)));
+                case Start.Copy copy -> offer(() -> copied(copy.source(), made));
+                case Start.None none -> {
+                }
+            }
         });
     }
 
@@ -962,7 +1071,15 @@ public final class ModpacksController implements ModpackActions {
 
     private Planned planned(Instance target, ContentKind content, Map<ProjectRef, String> wanted) {
         var found = content(target, content);
-        var present = found.installed();
+        try {
+            return new Planned(found, collection(target, content, wanted, found.installed()), null);
+        } catch (ModrinthException e) {
+            return new Planned(found, null, "error." + e.code());
+        }
+    }
+
+    private InstallPlan collection(Instance target, ContentKind content, Map<ProjectRef, String> wanted,
+            List<Installed> present) {
         Collection<ProjectRef> elsewhere = List.of();
         try {
             var identified = planner.identify(present);
@@ -971,11 +1088,7 @@ public final class ModpacksController implements ModpackActions {
         } catch (ModrinthException e) {
             // Files nobody can name are left to the names they have.
         }
-        try {
-            return new Planned(found, planner.collection(target, content, wanted, present, elsewhere), null);
-        } catch (ModrinthException e) {
-            return new Planned(found, null, "error." + e.code());
-        }
+        return planner.collection(target, content, wanted, present, elsewhere);
     }
 
     private boolean remember(UnaryOperator<UserLibrary> change) {

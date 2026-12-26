@@ -15,7 +15,12 @@ public interface ModpackActions extends OrganizeActions {
 
     void choose(String minecraft, Loader loader, String loaderVersion);
 
+    void startWith(Start start);
+
     void create(String name);
+
+    /** For the open instance, when its version has a list. */
+    void addRecommended();
 
     void open(Instance instance);
 

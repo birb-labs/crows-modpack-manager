@@ -26,7 +26,7 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
         Map<ProjectRef, Catalog.About> about) {
     /** The instance being created. */
     public record Draft(List<String> minecraftVersions, String minecraft, Optional<Loader> loader,
-            List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion) {}
+            List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion, List<Start> starts, Start start) {}
 
     public record Summary(Instance instance, Optional<Path> icon, int mods) {}
 

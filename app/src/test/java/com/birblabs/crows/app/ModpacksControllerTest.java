@@ -8,12 +8,14 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.birblabs.crows.account.FakeServer;
 import com.birblabs.crows.app.view.ModpacksState;
+import com.birblabs.crows.app.view.Start;
 import com.birblabs.crows.modpack.Changes;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.ModCollection;
 import com.birblabs.crows.modpack.CurseForgeClient;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.ItemKeys;
 import com.birblabs.crows.modpack.Tag;
@@ -1352,5 +1354,129 @@ class ModpacksControllerTest {
         assertEquals(2, controller.state().library().collections().size());
         assertEquals(1, open().shelf().folders().size());
         assertEquals("B", open().pending().items().getFirst().project().title());
+    }
+
+    private void forgeDraft() {
+        server.json("/net.minecraft/index.json", 200, """
+                {"versions":[{"version":"1.20.1","type":"release","releaseTime":"2023-06-12T00:00:00+00:00"}]}""");
+        server.json("/net.minecraftforge/index.json", 200, """
+                {"versions":[{"version":"47.4.10","recommended":true,"releaseTime":"2025-01-01T00:00:00+00:00",
+                              "requires":[{"uid":"net.minecraft","equals":"1.20.1"}]}]}""");
+        controller.refresh();
+        drain();
+        controller.newInstance();
+        drain();
+        controller.choose("1.20.1", Loader.FORGE, null);
+        drain();
+    }
+
+    private void offers(String id) {
+        catalogue(id);
+        server.json("/project/" + id + "/version", 200,
+                "[" + version(id, id + "-2", "2026-01-01T00:00:00Z") + "]");
+    }
+
+    private Instance alpha() {
+        return controller.state().instances().getFirst().instance();
+    }
+
+    private List<String> pendingTitles() {
+        return open().pending().items().stream().map(item -> item.project().title()).toList();
+    }
+
+    @Test
+    void theStartOptionsFollowTheChosenVersionAndLoader() throws IOException {
+        instance("beta", "Beta");
+        forgeDraft();
+
+        assertEquals(List.of(new Start.None(), new Start.Recommended(13), new Start.Copy(alpha())),
+                controller.state().draft().starts());
+
+        controller.startWith(new Start.Recommended(13));
+        assertEquals(new Start.Recommended(13), controller.state().draft().start());
+
+        controller.choose("1.20.1", null, null);
+        drain();
+
+        assertEquals(List.of(new Start.None()), controller.state().draft().starts());
+        assertEquals(new Start.None(), controller.state().draft().start());
+    }
+
+    @Test
+    void choosingAStartWhileTheLoaderVersionsLoadKeepsBoth() {
+        forgeDraft();
+        controller.choose("1.20.1", null, null);
+        controller.choose("1.20.1", Loader.FORGE, null);
+
+        controller.startWith(new Start.Recommended(13));
+        drain();
+
+        assertEquals("47.4.10", controller.state().draft().loaderVersion());
+        assertEquals(new Start.Recommended(13), controller.state().draft().start());
+    }
+
+    @Test
+    void aNewInstanceCanStartWithTheRecommendedMods() {
+        offers("sk9rgfiA");
+        forgeDraft();
+        controller.startWith(new Start.Recommended(13));
+
+        controller.create("Next");
+        drain();
+
+        assertEquals("Next", open().instance().name());
+        assertEquals(List.of("SK9RGFIA"), pendingTitles());
+        assertTrue(open().pending().unavailable().contains("Just Enough Items"));
+        assertEquals(List.of(), titles());
+    }
+
+    @Test
+    void aCopiedInstanceAsksWhatToInstall() throws IOException {
+        Files.writeString(mods("alpha").resolve("x.jar"), "x");
+        Files.writeString(mods("alpha").resolve("off.jar.disabled"), "off");
+        var source = dir.resolve("instances/alpha/minecraft");
+        Files.writeString(source.resolve("options.txt"), "fov:1");
+        Files.writeString(source.resolve("servers.dat"), "servers");
+        offers("a");
+        forgeDraft();
+        controller.startWith(new Start.Copy(alpha()));
+
+        controller.create("Next");
+        drain();
+
+        assertEquals("Next", open().instance().name());
+        assertEquals(List.of("A"), pendingTitles());
+        assertEquals(List.of("x.jar"), open().pending().unavailable());
+        var game = open().instance().gameDir();
+        assertEquals("fov:1", Files.readString(game.resolve("options.txt")));
+        assertEquals("servers", Files.readString(game.resolve("servers.dat")));
+        assertFalse(Files.exists(game.resolve("mods/a-2.jar")));
+    }
+
+    @Test
+    void aPlanThatFailsLeavesTheNewInstanceOpenAndSaysWhy() {
+        server.json("/projects", 500, "{}");
+        forgeDraft();
+        controller.startWith(new Start.Copy(alpha()));
+
+        controller.create("Next");
+        drain();
+
+        assertEquals("Next", open().instance().name());
+        assertNull(open().pending());
+        assertTrue(controller.state().messageKey().startsWith("error."), controller.state().messageKey());
+        assertFalse(Files.exists(open().instance().gameDir().resolve("options.txt")));
+    }
+
+    @Test
+    void theRecommendedModsAreOfferedForTheOpenInstance() {
+        offers("sk9rgfiA");
+        openAlpha();
+
+        controller.addRecommended();
+        drain();
+
+        assertEquals(List.of("SK9RGFIA"), pendingTitles());
+        assertEquals(List.of("A"), titles());
     }
 }
