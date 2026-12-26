@@ -1,10 +1,12 @@
 package com.birblabs.crows.modpack;
 
+import com.birblabs.crows.core.AtomicFiles;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,7 +25,16 @@ record Journal(String label, List<Entry> entries) {
         }
     }
 
+    static boolean exists(Path folder) {
+        return Files.exists(folder.resolve(FILE));
+    }
+
+    static void delete(Path folder) throws IOException {
+        Files.delete(folder.resolve(FILE));
+    }
+
     void write(Path folder) throws IOException {
-        Files.writeString(folder.resolve(FILE), new Gson().toJson(this));
+        var temporary = Files.writeString(folder.resolve(FILE + ".part"), new Gson().toJson(this));
+        AtomicFiles.move(temporary, folder.resolve(FILE), StandardCopyOption.REPLACE_EXISTING);
     }
 }

@@ -363,4 +363,35 @@ class ModpacksControllerTest {
         drain();
         assertEquals("error.server_error", controller.state().messageKey());
     }
+
+    // The layout the change engine leaves behind when the program dies between removing a file and finishing.
+    private void unfinishedRemoval() throws IOException, NoSuchAlgorithmException {
+        var root = dir.resolve("instances/alpha").toAbsolutePath().normalize().toString();
+        var slot = dir.resolve("undo").resolve(HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(root.getBytes(StandardCharsets.UTF_8))));
+        var pending = Files.createDirectories(slot.resolve("new"));
+        Files.move(mods("alpha").resolve("a-1.jar"), pending.resolve("0"));
+        Files.writeString(pending.resolve("journal.json"),
+                "{\"label\":\"x\",\"entries\":[{\"path\":\"mods/a-1.jar\",\"backup\":\"0\"}]}");
+    }
+
+    @Test
+    void putsBackAnUnfinishedChangeWhenTheProgramStarts() throws Exception {
+        unfinishedRemoval();
+
+        controller.recover();
+
+        assertTrue(Files.exists(mods("alpha").resolve("a-1.jar")));
+    }
+
+    @Test
+    void putsBackAnUnfinishedChangeBeforeListing() throws Exception {
+        unfinishedRemoval();
+
+        controller.refresh();
+        drain();
+
+        assertEquals(1, controller.state().instances().getFirst().mods());
+        assertTrue(Files.exists(mods("alpha").resolve("a-1.jar")));
+    }
 }

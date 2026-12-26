@@ -1,10 +1,12 @@
 package com.birblabs.crows.modpack;
 
+import com.birblabs.crows.core.AtomicFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
@@ -33,6 +35,22 @@ final class Trees {
         for (var path : walk(root).reversed()) {
             Files.delete(path);
         }
+    }
+
+    // A folder leaves in one rename, so a kill never leaves half of it in place.
+    static void remove(Path path, Path aside) throws IOException {
+        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            AtomicFiles.move(path, aside);
+            delete(aside);
+        } else {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    static void place(Path from, Path to, Path part) throws IOException {
+        delete(part);
+        copy(from, part);
+        AtomicFiles.move(part, to, StandardCopyOption.ATOMIC_MOVE);
     }
 
     static String digest(Path root) throws IOException {

@@ -359,8 +359,29 @@ public final class ModpacksController implements ModpackActions {
         }, this::loaded);
     }
 
+    /** Takes back changes that a crash or a kill left halfway, without waiting for the tab to be opened. */
+    public void recover() {
+        background.execute(() -> {
+            try {
+                instances.list().forEach(this::recover);
+            } catch (RuntimeException e) {
+                e.printStackTrace();
+            }
+        });
+    }
+
+    private void recover(Instance found) {
+        try {
+            changes.recover(found);
+        } catch (RuntimeException e) {
+            // One instance that cannot be repaired now must not hide the others; the copies stay on disk.
+            e.printStackTrace();
+        }
+    }
+
     private List<ModpacksState.Summary> summaries() {
         return instances.list().stream()
+                .peek(this::recover)
                 .map(found -> new ModpacksState.Summary(found, instances.icon(found),
                         Library.list(found, ContentKind.MOD).size()))
                 .toList();
@@ -409,6 +430,7 @@ public final class ModpacksController implements ModpackActions {
     }
 
     private Content content(Instance target, ContentKind content) {
+        recover(target);
         return new Content(Library.list(target, content), changes.undoable(target).orElse(null));
     }
 

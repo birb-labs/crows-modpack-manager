@@ -338,4 +338,69 @@ class ChangesTest {
         assertTrue(installed("b").record().orElseThrow().locked());
         assertEquals(Optional.empty(), changes.undoable(instance));
     }
+
+    private void crashAfter(int steps) throws IOException, InterruptedException {
+        var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        var child = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
+                CrashingChange.class.getName(), dir.toString(), Integer.toString(steps)).inheritIO().start();
+        assertEquals(9, child.waitFor(), "the child did not reach step " + steps);
+    }
+
+    private Map<String, String> threeMods() throws IOException {
+        for (var name : List.of("a", "b", "c")) {
+            file("mods/" + name + ".jar", name);
+            record(name, name + ".jar", "modrinth");
+        }
+        return snapshot();
+    }
+
+    private boolean hasCopies(String content) throws IOException {
+        try (var paths = Files.walk(dir.resolve("undo"))) {
+            return paths.filter(Files::isRegularFile).anyMatch(path -> {
+                try {
+                    return Files.readString(path).equals(content);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        }
+    }
+
+    @Test
+    void aChangeKilledHalfwayIsRolledBack() throws Exception {
+        var before = threeMods();
+        for (var steps = 1; steps <= 6; steps++) {
+            crashAfter(steps);
+            assertFalse(before.equals(snapshot()), "nothing had changed at step " + steps);
+
+            changes.recover(instance);
+
+            assertEquals(before, snapshot(), "step " + steps);
+        }
+    }
+
+    @Test
+    void theNextChangeDoesNotThrowAwayAnUnfinishedOne() throws Exception {
+        threeMods();
+        crashAfter(3);
+
+        apply(new Change.Toggle(installed("c"), false));
+
+        assertEquals("a", snapshot().get("mods/a.jar"));
+        assertEquals("b", snapshot().get("mods/b.jar"));
+        assertEquals("c", snapshot().get("mods/c.jar.disabled"));
+    }
+
+    @Test
+    void recoveryLeavesWhatChangedSinceTheCrashAndKeepsTheCopy() throws Exception {
+        threeMods();
+        crashAfter(6);
+        file("mods/a.jar.disabled", "edited by someone else");
+
+        changes.recover(instance);
+
+        assertEquals("edited by someone else", snapshot().get("mods/a.jar.disabled"));
+        assertEquals("b", snapshot().get("mods/b.jar"));
+        assertTrue(hasCopies("a"), "the copy of the file that was not restored is kept");
+    }
 }

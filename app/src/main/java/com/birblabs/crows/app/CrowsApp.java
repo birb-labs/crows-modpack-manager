@@ -108,6 +108,7 @@ public final class CrowsApp extends Application implements ViewActions {
 
         scene = new Scene(new Region(), 1000, 680);
         modpacks = modpacks();
+        modpacks.recover();
         modpacksView = new ModpacksView(modpacks, CrowsApp::browse);
         account = new AccountController(new AccountService(new AccountStore(dirs.root()), ApiClient::new), accounts,
                 Platform::runLater, CrowsApp::browse, drafts, this::render);
@@ -230,8 +231,10 @@ public final class CrowsApp extends Application implements ViewActions {
                 own.isBlank() ? dirs.root() : Path.of(own));
         var agent = "birb-labs/crows-modpack-manager/" + running;
         var client = new ModrinthClient(ModrinthClient.DEFAULT, agent);
-        return new ModpacksController(instances, new Planner(client),
-                new Changes(dirs.root().resolve("undo"), client, RunningInstances::running), client,
+        var changes = new Changes(dirs.root().resolve("undo"), client, RunningInstances::running);
+        // Closing the window or a polite kill waits for a change that is replacing files.
+        Runtime.getRuntime().addShutdownHook(new Thread(changes::awaitIdle));
+        return new ModpacksController(instances, new Planner(client), changes, client,
                 new MetaClient(MetaClient.DEFAULT, agent), modpacksWorker, Platform::runLater, this::renderModpacks);
     }
 

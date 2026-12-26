@@ -3,12 +3,15 @@ package com.birblabs.crows.modpack;
 import com.birblabs.crows.core.AtomicFiles;
 import com.birblabs.crows.core.Os;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -27,10 +30,18 @@ import java.util.function.Predicate;
  */
 public final class Changes {
     private static final String RECORD = ".pw.toml";
+    private static final String PENDING = "new";
+
+    private interface Work {
+        void run(Path slot) throws IOException;
+    }
+
+    private final Object swapping = new Object();
 
     private final Path undoRoot;
     private final ModrinthClient client;
     private final Predicate<Instance> running;
+    Runnable step = () -> {};
 
     public Changes(Path undoRoot, ModrinthClient client, Predicate<Instance> running) {
         this.undoRoot = undoRoot;
@@ -40,26 +51,35 @@ public final class Changes {
 
     public void apply(Instance instance, ContentKind kind, List<Change> changes, String label) {
         refuseWhileRunning(instance);
-        var slot = slot(instance);
-        var staging = slot.resolve("staging");
-        var pending = slot.resolve("new");
+        recover(instance);
+        var staging = slot(instance).resolve("staging");
         try {
             Trees.delete(staging);
-            Trees.delete(pending);
             Files.createDirectories(staging);
             var target = new LinkedHashMap<Path, Path>();
             for (var change : changes) {
                 plan(target, instance.folder(kind), change, staging);
             }
             refuseWhileRunning(instance);
-            swap(instance.gameDir(), target, pending, label);
-            Trees.delete(slot.resolve("last"));
-            AtomicFiles.move(pending, slot.resolve("last"));
-        } catch (IOException e) {
+            exclusively(instance, slot -> swap(instance.gameDir(), target, label, slot, true));
+        } catch (IOException | UncheckedIOException e) {
             throw failure(e);
         } finally {
             discard(staging);
-            discard(pending);
+        }
+    }
+
+    /** Takes back a change that a crash or a kill left halfway. */
+    public void recover(Instance instance) {
+        if (Files.isDirectory(slot(instance).resolve(PENDING)) && !running.test(instance)) {
+            exclusively(instance, slot -> rollback(instance.gameDir(), slot.resolve(PENDING)));
+        }
+    }
+
+    /** Returns once no file of any instance is being replaced. */
+    public void awaitIdle() {
+        synchronized (swapping) {
+            // Holding the monitor is the whole point.
         }
     }
 
@@ -69,31 +89,23 @@ public final class Changes {
 
     public void undo(Instance instance) {
         refuseWhileRunning(instance);
-        var slot = slot(instance);
-        var last = slot.resolve("last");
-        var journal = Journal.read(last);
-        if (journal.isEmpty()) {
-            return;
-        }
-        var pending = slot.resolve("new");
-        try {
+        recover(instance);
+        exclusively(instance, slot -> {
+            var last = slot.resolve("last");
+            var journal = Journal.read(last);
+            if (journal.isEmpty()) {
+                return;
+            }
             var target = new LinkedHashMap<Path, Path>();
             for (var entry : journal.get().entries()) {
                 var path = instance.gameDir().resolve(entry.path());
-                var now = Trees.exists(path) ? Trees.digest(path) : null;
-                if (!Objects.equals(now, entry.after())) {
+                if (!Objects.equals(digest(path), entry.after())) {
                     throw new ModrinthException("undo_conflict");
                 }
                 target.put(path, entry.backup() == null ? null : last.resolve(entry.backup()));
             }
-            Trees.delete(pending);
-            swap(instance.gameDir(), target, pending, journal.get().label());
-            Trees.delete(last);
-        } catch (IOException e) {
-            throw failure(e);
-        } finally {
-            discard(pending);
-        }
+            swap(instance.gameDir(), target, journal.get().label(), slot, false);
+        });
     }
 
     public void lock(Instance instance, ContentKind kind, Installed target, boolean locked) {
@@ -202,66 +214,149 @@ public final class Changes {
         return file;
     }
 
-    private static void swap(Path gameDir, Map<Path, Path> target, Path backups, String label) throws IOException {
-        Files.createDirectories(backups);
-        var saved = new LinkedHashMap<Path, Path>();
-        for (var path : target.keySet()) {
-            Path backup = null;
+    // The journal is on disk before the first file is touched, so a kill at any point can be taken back.
+    private void swap(Path gameDir, Map<Path, Path> target, String label, Path slot, boolean undoable)
+            throws IOException {
+        var pending = slot.resolve(PENDING);
+        rollback(gameDir, pending);
+        Files.createDirectories(pending);
+        var entries = new ArrayList<Journal.Entry>();
+        var saved = 0;
+        for (var change : target.entrySet()) {
+            var path = change.getKey();
+            String backup = null;
             if (Trees.exists(path)) {
-                backup = backups.resolve(Integer.toString(saved.size()));
-                Trees.copy(path, backup);
+                backup = Integer.toString(saved++);
+                Trees.copy(path, pending.resolve(backup));
             }
-            saved.put(path, backup);
+            entries.add(new Journal.Entry(gameDir.relativize(path).toString().replace('\\', '/'), backup,
+                    change.getValue() == null ? null : Trees.digest(change.getValue())));
         }
+        new Journal(label, entries).write(pending);
+        var done = false;
         try {
             // Removals come first: on Windows two names that differ only in case are one file.
+            var number = 0;
             for (var path : target.keySet()) {
-                Trees.delete(path);
+                Trees.remove(path, aside(path, number++));
+                step.run();
             }
-            for (var entry : target.entrySet()) {
-                if (entry.getValue() != null) {
-                    createParent(entry.getKey());
-                    Trees.copy(entry.getValue(), entry.getKey());
+            number = 0;
+            for (var change : target.entrySet()) {
+                var path = change.getKey();
+                if (change.getValue() != null) {
+                    createParent(path);
+                    Trees.place(change.getValue(), path, part(path, number));
+                    step.run();
                 }
+                number++;
             }
-            var entries = new ArrayList<Journal.Entry>();
-            for (var entry : saved.entrySet()) {
-                var path = entry.getKey();
-                entries.add(new Journal.Entry(
-                        gameDir.relativize(path).toString().replace('\\', '/'),
-                        entry.getValue() == null ? null : entry.getValue().getFileName().toString(),
-                        Trees.exists(path) ? Trees.digest(path) : null));
+            var last = slot.resolve("last");
+            if (undoable) {
+                Trees.delete(last);
+                AtomicFiles.move(pending, last);
+            } else {
+                Journal.delete(pending);
+                discard(last);
+                discard(pending);
             }
-            new Journal(label, entries).write(backups);
-        } catch (IOException e) {
-            restore(saved, backups, e);
-            throw e;
+            done = true;
+        } finally {
+            if (!done) {
+                rollback(gameDir, pending);
+            }
         }
     }
 
-    private static void restore(Map<Path, Path> saved, Path backups, IOException cause) {
+    // Puts back what an unfinished change had touched. What someone else changed meanwhile is left alone.
+    private static void rollback(Path gameDir, Path pending) throws IOException {
+        if (!Trees.exists(pending)) {
+            return;
+        }
+        var journal = Journal.read(pending);
+        if (journal.isEmpty()) {
+            if (Journal.exists(pending)) {
+                setAside(pending);
+            } else {
+                // Without a journal nothing was touched yet.
+                Trees.delete(pending);
+            }
+            return;
+        }
+        var entries = journal.get().entries();
         var complete = true;
-        for (var entry : saved.entrySet()) {
-            var path = entry.getKey();
-            var backup = entry.getValue();
+        for (var number = 0; number < entries.size(); number++) {
+            var entry = entries.get(number);
+            var path = gameDir.resolve(entry.path());
             try {
-                if (backup == null) {
-                    Trees.delete(path);
-                } else if (!Trees.exists(path) || !Trees.digest(path).equals(Trees.digest(backup))) {
-                    Trees.delete(path);
-                    Trees.copy(backup, path);
+                Trees.delete(part(path, number));
+                Trees.delete(aside(path, number));
+                var now = digest(path);
+                if (now != null && now.equals(entry.after()) && !now.equals(before(pending, entry))) {
+                    Trees.remove(path, aside(path, number));
                 }
-            } catch (IOException e) {
-                cause.addSuppressed(e);
+            } catch (IOException | UncheckedIOException e) {
                 complete = false;
             }
         }
-        if (!complete) {
-            // The copies are all that is left of these files, so they are not thrown away.
+        for (var number = 0; number < entries.size(); number++) {
+            var entry = entries.get(number);
+            var path = gameDir.resolve(entry.path());
             try {
-                AtomicFiles.move(backups, backups.resolveSibling("failed-" + UUID.randomUUID()));
-            } catch (IOException e) {
-                cause.addSuppressed(e);
+                var now = digest(path);
+                if (Objects.equals(now, before(pending, entry))) {
+                    continue;
+                }
+                if (now == null) {
+                    createParent(path);
+                    Trees.place(pending.resolve(entry.backup()), path, part(path, number));
+                } else {
+                    complete = false;
+                }
+            } catch (IOException | UncheckedIOException e) {
+                complete = false;
+            }
+        }
+        if (complete) {
+            Trees.delete(pending);
+        } else {
+            setAside(pending);
+        }
+    }
+
+    // The copies are all that is left of these files, so they are not thrown away.
+    private static void setAside(Path pending) throws IOException {
+        AtomicFiles.move(pending, pending.resolveSibling("failed-" + UUID.randomUUID()));
+    }
+
+    private static String before(Path pending, Journal.Entry entry) throws IOException {
+        return entry.backup() == null ? null : Trees.digest(pending.resolve(entry.backup()));
+    }
+
+    private static String digest(Path path) throws IOException {
+        return Trees.exists(path) ? Trees.digest(path) : null;
+    }
+
+    private static Path part(Path path, int number) {
+        return path.resolveSibling(".crows-" + number + ".part");
+    }
+
+    private static Path aside(Path path, int number) {
+        return path.resolveSibling(".crows-" + number + ".old");
+    }
+
+    // One writer at a time, also across two copies of the program: a recovery must not undo a change in progress.
+    private void exclusively(Instance instance, Work work) {
+        var slot = slot(instance);
+        synchronized (swapping) {
+            try {
+                Files.createDirectories(slot);
+                try (var channel = FileChannel.open(slot.resolve("lock"), StandardOpenOption.CREATE,
+                        StandardOpenOption.WRITE); var held = channel.lock()) {
+                    work.run(slot);
+                }
+            } catch (IOException | UncheckedIOException e) {
+                throw failure(e);
             }
         }
     }
@@ -299,9 +394,10 @@ public final class Changes {
     }
 
     // Windows refuses to touch a file the running game holds open.
-    private static ModrinthException failure(IOException e) {
+    private static ModrinthException failure(Exception e) {
+        var cause = e instanceof UncheckedIOException unchecked ? unchecked.getCause() : e;
         var held = Os.current() == Os.WINDOWS
-                && (e instanceof AccessDeniedException || e.getClass() == FileSystemException.class);
+                && (cause instanceof AccessDeniedException || cause.getClass() == FileSystemException.class);
         return new ModrinthException(held ? "instance_running" : "disk_error", e);
     }
 }
