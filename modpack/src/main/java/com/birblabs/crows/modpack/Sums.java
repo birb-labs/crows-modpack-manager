@@ -68,6 +68,16 @@ public final class Sums {
         return sum;
     }
 
+    public long cachedFingerprint(Path file) throws IOException {
+        var key = "print|" + file + "|" + Files.size(file) + "|" + Files.getLastModifiedTime(file).toMillis();
+        var sum = known.get(key);
+        if (sum == null) {
+            sum = Long.toString(fingerprint(file));
+            known.put(key, sum);
+        }
+        return Long.parseLong(sum);
+    }
+
     private static int little(byte[] data, int from, int count) {
         var value = 0;
         for (var i = 0; i < count; i++) {

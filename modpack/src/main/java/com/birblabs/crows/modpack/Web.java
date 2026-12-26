@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.IntFunction;
 
 /** Requests with a deadline that turn every failure into a code the screen can explain. */
 final class Web {
@@ -32,9 +33,13 @@ final class Web {
     }
 
     <T> T json(HttpRequest request, Type type) {
+        return json(request, type, Web::refused);
+    }
+
+    <T> T json(HttpRequest request, Type type, IntFunction<ModrinthException> refusal) {
         var response = await(request, HttpResponse.BodyHandlers.ofByteArray(), CALL);
         if (response.statusCode() / 100 != 2) {
-            throw refused(response.statusCode());
+            throw refusal.apply(response.statusCode());
         }
         try {
             T value = GSON.fromJson(new String(response.body(), StandardCharsets.UTF_8), type);

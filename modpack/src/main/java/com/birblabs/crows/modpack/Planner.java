@@ -3,8 +3,6 @@ package com.birblabs.crows.modpack;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Collections;
@@ -59,33 +57,16 @@ public final class Planner {
 
     public List<InstallPlan.Item> updates(Instance instance, ContentKind kind, List<Installed> installed) {
         requireLoader(instance, kind);
-        var candidates = hashed(installed.stream()
-                .filter(item -> !item.directory() && item.record()
-                        .filter(record -> record.source() == ModRecord.Source.MODRINTH && !record.locked())
-                        .isPresent())
-                .toList());
-        var current = client.byHashes(List.copyOf(candidates.keySet()));
-        // What Modrinth says about the installed version decides the channel; records often lack it.
-        var byTypes = current.keySet().stream()
-                .filter(candidates::containsKey)
-                .collect(Collectors.groupingBy(
-                        hash -> current.get(hash).type().equals("release")
-                                ? List.of("release")
-                                : List.of("release", "beta", "alpha"),
-                        LinkedHashMap::new, Collectors.toList()));
-        var latest = new LinkedHashMap<String, ProjectVersion>();
-        byTypes.forEach((types, hashes) -> latest.putAll(client.latest(hashes,
-                ModrinthClient.loaderIds(kind, instance.loader()), instance.minecraft(), types)));
-        var newer = candidates.keySet().stream()
-                .filter(hash -> latest.containsKey(hash) && current.containsKey(hash)
-                        && isNewer(latest.get(hash), current.get(hash)))
+        var unlocked = installed.stream()
+                .filter(item -> item.record().filter(record -> !record.locked()).isPresent())
                 .toList();
-        var projects = projects(newer.stream().map(hash -> latest.get(hash).projectId()).toList());
-        return newer.stream()
-                .filter(hash -> projects.containsKey(latest.get(hash).projectId()))
-                .map(hash -> new InstallPlan.Item(InstallPlan.Action.REPLACE,
-                        projects.get(latest.get(hash).projectId()), latest.get(hash),
-                        Optional.of(candidates.get(hash))))
+        var newer = client.newer(unlocked, kind, instance.loader(), instance.minecraft());
+        var projects = projects(newer.values().stream().map(ProjectVersion::projectId).toList());
+        return unlocked.stream()
+                .filter(item -> newer.containsKey(item.file())
+                        && projects.containsKey(newer.get(item.file()).projectId()))
+                .map(item -> new InstallPlan.Item(InstallPlan.Action.REPLACE,
+                        projects.get(newer.get(item.file()).projectId()), newer.get(item.file()), Optional.of(item)))
                 .toList();
     }
 
@@ -255,25 +236,13 @@ public final class Planner {
         }
         return versions.stream()
                 .min(Comparator.comparing((ProjectVersion version) -> !version.type().equals("release"))
-                        .thenComparing(Planner::published, Collections.reverseOrder()));
+                        .thenComparing(ProjectVersion::publishedAt, Collections.reverseOrder()));
     }
 
     private static boolean fits(Instance instance, ContentKind kind, ProjectVersion version) {
         var loaders = ModrinthClient.loaderIds(kind, instance.loader());
         return version.gameVersions().contains(instance.minecraft())
                 && (kind != ContentKind.MOD || version.loaders().stream().anyMatch(loaders::contains));
-    }
-
-    private static boolean isNewer(ProjectVersion latest, ProjectVersion current) {
-        return !latest.id().equals(current.id()) && published(latest).isAfter(published(current));
-    }
-
-    private static Instant published(ProjectVersion version) {
-        try {
-            return Instant.parse(version.published());
-        } catch (DateTimeParseException e) {
-            throw new ModrinthException("server_error", e);
-        }
     }
 
     private static Map<String, Installed> byProject(List<Installed> installed) {

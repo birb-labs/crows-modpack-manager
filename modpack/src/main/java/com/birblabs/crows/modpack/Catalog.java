@@ -1,0 +1,37 @@
+package com.birblabs.crows.modpack;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/** One site mods come from. */
+public interface Catalog {
+    ModRecord.Source source();
+
+    /** One page of 20 results, starting at the offset of the query. */
+    List<Project> search(SearchQuery query);
+
+    /** With its full description and pictures. */
+    Project project(String id);
+
+    List<Project> projects(List<String> ids);
+
+    List<Project> bySlug(List<String> slugs, ContentKind kind);
+
+    List<ProjectVersion> versions(String projectId, ContentKind kind, Optional<Loader> loader, String minecraft);
+
+    /** The project may be null where the site finds a version by its own id. */
+    ProjectVersion version(String projectId, String versionId);
+
+    List<ProjectVersion> versionsById(List<String> versionIds);
+
+    String changelog(String projectId, String versionId);
+
+    /** The versions of the files the site knows by their content. */
+    Map<Path, ProjectVersion> recognise(List<Path> files);
+
+    /** For installed files recorded on this site, the newer version each could move to. */
+    Map<Path, ProjectVersion> newer(List<Installed> installed, ContentKind kind, Optional<Loader> loader,
+            String minecraft);
+}

@@ -28,9 +28,10 @@ import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-public final class ModrinthClient {
+public final class ModrinthClient implements Catalog {
     public static final URI DEFAULT = URI.create("https://api.modrinth.com/v2");
 
     private static final Gson GSON = new Gson();
@@ -40,6 +41,7 @@ public final class ModrinthClient {
 
     private final Web web;
     private final String base;
+    private final Sums sums = new Sums();
 
     public ModrinthClient(URI base, String userAgent) {
         this.base = base.toString().replaceAll("/+$", "");
@@ -81,6 +83,83 @@ public final class ModrinthClient {
             @SerializedName("game_versions") List<String> gameVersions, List<RawDependency> dependencies,
             List<RawFile> files) {}
 
+    @Override
+    public ModRecord.Source source() {
+        return ModRecord.Source.MODRINTH;
+    }
+
+    @Override
+    public List<Project> bySlug(List<String> slugs, ContentKind kind) {
+        return projects(slugs);
+    }
+
+    @Override
+    public List<ProjectVersion> versions(String projectId, ContentKind kind, Optional<Loader> loader,
+            String minecraft) {
+        return versions(projectId, loaderIds(kind, loader), Optional.of(minecraft));
+    }
+
+    @Override
+    public ProjectVersion version(String projectId, String versionId) {
+        return version(versionId);
+    }
+
+    @Override
+    public String changelog(String projectId, String versionId) {
+        return version(versionId).changelog();
+    }
+
+    @Override
+    public Map<Path, ProjectVersion> recognise(List<Path> files) {
+        var hashes = new LinkedHashMap<Path, String>();
+        files.forEach(file -> hashes.put(file, sum(file)));
+        var known = byHashes(hashes.values().stream().distinct().toList());
+        var versions = new LinkedHashMap<Path, ProjectVersion>();
+        hashes.forEach((file, hash) -> {
+            if (known.containsKey(hash)) {
+                versions.put(file, known.get(hash));
+            }
+        });
+        return versions;
+    }
+
+    @Override
+    public Map<Path, ProjectVersion> newer(List<Installed> installed, ContentKind kind, Optional<Loader> loader,
+            String minecraft) {
+        var candidates = new LinkedHashMap<String, Installed>();
+        installed.stream()
+                .filter(item -> !item.directory() && item.record()
+                        .filter(record -> record.source() == ModRecord.Source.MODRINTH).isPresent())
+                .forEach(item -> candidates.put(sum(item.file()), item));
+        var current = byHashes(List.copyOf(candidates.keySet()));
+        // What Modrinth says about the installed version decides the channel; records often lack it.
+        var byTypes = current.keySet().stream()
+                .filter(candidates::containsKey)
+                .collect(Collectors.groupingBy(
+                        hash -> current.get(hash).type().equals("release")
+                                ? List.of("release")
+                                : List.of("release", "beta", "alpha"),
+                        LinkedHashMap::new, Collectors.toList()));
+        var latest = new LinkedHashMap<String, ProjectVersion>();
+        byTypes.forEach((types, hashes) -> latest.putAll(latest(hashes, loaderIds(kind, loader), minecraft, types)));
+        var newer = new LinkedHashMap<Path, ProjectVersion>();
+        candidates.forEach((hash, item) -> {
+            if (latest.containsKey(hash) && current.containsKey(hash) && latest.get(hash).newerThan(current.get(hash))) {
+                newer.put(item.file(), latest.get(hash));
+            }
+        });
+        return newer;
+    }
+
+    private String sum(Path file) {
+        try {
+            return sums.cached(file, "sha512");
+        } catch (IOException e) {
+            throw new ModrinthException("disk_error", e);
+        }
+    }
+
+    @Override
     public List<Project> search(SearchQuery query) {
         var facets = new ArrayList<List<String>>();
         facets.add(List.of("project_type:" + query.kind().projectType()));
@@ -98,6 +177,7 @@ public final class ModrinthClient {
                 .toList();
     }
 
+    @Override
     public Project project(String id) {
         Detail detail = get("/project/" + encode(id), Detail.class);
         var author = "";
@@ -113,6 +193,7 @@ public final class ModrinthClient {
         return project(detail, author);
     }
 
+    @Override
     public List<Project> projects(List<String> ids) {
         var projects = new ArrayList<Project>();
         for (var start = 0; start < ids.size(); start += BATCH) {
@@ -142,6 +223,7 @@ public final class ModrinthClient {
         return version(this.<RawVersion>get("/version/" + encode(id), RawVersion.class));
     }
 
+    @Override
     public List<ProjectVersion> versionsById(List<String> ids) {
         var versions = new ArrayList<ProjectVersion>();
         for (var start = 0; start < ids.size(); start += BATCH) {

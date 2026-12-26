@@ -1,0 +1,389 @@
+package com.birblabs.crows.modpack;
+
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+import java.io.IOException;
+import java.lang.reflect.Type;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/** CurseForge, read through the program's server, which holds the key. */
+public final class CurseForgeClient implements Catalog {
+    private static final Gson GSON = new Gson();
+    private static final int PAGE = 20;
+    private static final int FILES = 50;
+    private static final int BATCH = 500;
+    private static final String SEARCH = "/search";
+
+    private final Web web;
+    private final Supplier<URI> server;
+    private final Supplier<String> token;
+    private final Sums sums = new Sums();
+
+    public CurseForgeClient(Supplier<URI> server, Supplier<String> token, String userAgent) {
+        this.server = server;
+        this.token = token;
+        this.web = new Web(userAgent);
+    }
+
+    private record Envelope<T>(T data) {}
+
+    private record Links(String websiteUrl, String wikiUrl, String issuesUrl, String sourceUrl) {}
+
+    private record Named(String name) {}
+
+    private record Logo(String thumbnailUrl) {}
+
+    private record Picture(String url) {}
+
+    private record Index(String gameVersion, long fileId, Integer modLoader) {}
+
+    private record Mod(long id, String name, String slug, String summary, double downloadCount, Links links,
+            List<Named> authors, List<Named> categories, Logo logo, List<Picture> screenshots, String dateModified,
+            List<Index> latestFilesIndexes) {}
+
+    private record Hash(String value, int algo) {}
+
+    private record Relation(long modId, int relationType) {}
+
+    private record RawFile(long id, long modId, String displayName, String fileName, int releaseType, String fileDate,
+            long fileLength, String downloadUrl, List<Hash> hashes, List<String> gameVersions,
+            List<Relation> dependencies, long fileFingerprint) {}
+
+    private record Match(RawFile file) {}
+
+    private record Matches(List<Match> exactMatches) {}
+
+    @Override
+    public ModRecord.Source source() {
+        return ModRecord.Source.CURSEFORGE;
+    }
+
+    @Override
+    public List<Project> search(SearchQuery query) {
+        var path = new StringBuilder(SEARCH).append("?classId=").append(classId(query.kind()))
+                .append("&searchFilter=").append(encode(query.text()))
+                .append("&gameVersion=").append(encode(query.minecraft()));
+        if (query.kind() == ContentKind.MOD && query.loader().isPresent()) {
+            var loaders = ModrinthClient.loaderIds(query.kind(), query.loader()).stream()
+                    .map(CurseForgeClient::loaderName)
+                    .toList();
+            path.append("&modLoaderTypes=").append(encode(GSON.toJson(loaders)));
+        }
+        path.append("&index=").append(query.offset()).append("&pageSize=").append(PAGE)
+                .append("&sortField=2&sortOrder=desc");
+        return found(path.toString());
+    }
+
+    @Override
+    public Project project(String id) {
+        Mod mod = get("/mods/" + encode(id), new TypeToken<Envelope<Mod>>() {});
+        String body = get("/mods/" + encode(id) + "/description", new TypeToken<Envelope<String>>() {});
+        return project(mod, body);
+    }
+
+    @Override
+    public List<Project> projects(List<String> ids) {
+        return mods(ids).stream().map(mod -> project(mod, "")).toList();
+    }
+
+    @Override
+    public List<Project> bySlug(List<String> slugs, ContentKind kind) {
+        return slugs.stream()
+                .flatMap(slug -> found(SEARCH + "?classId=" + classId(kind) + "&slug=" + encode(slug)).stream())
+                .toList();
+    }
+
+    @Override
+    public List<ProjectVersion> versions(String projectId, ContentKind kind, Optional<Loader> loader,
+            String minecraft) {
+        var loaders = kind == ContentKind.MOD ? ModrinthClient.loaderIds(kind, loader) : List.<String>of();
+        var path = "/mods/" + encode(projectId) + "/files?gameVersion=" + encode(minecraft) + "&pageSize=" + FILES
+                // Several loaders cannot be asked for here, so those are sorted out afterwards.
+                + (loaders.size() == 1 ? "&modLoaderType=" + loaderNumber(loaders.getFirst()) : "");
+        List<RawFile> files = get(path, new TypeToken<Envelope<List<RawFile>>>() {});
+        return files.stream()
+                .map(CurseForgeClient::version)
+                .filter(version -> loaders.size() < 2 || version.loaders().stream().anyMatch(loaders::contains))
+                .toList();
+    }
+
+    @Override
+    public ProjectVersion version(String projectId, String versionId) {
+        return version(this.<RawFile>get("/mods/" + encode(projectId) + "/files/" + encode(versionId),
+                new TypeToken<Envelope<RawFile>>() {}));
+    }
+
+    @Override
+    public List<ProjectVersion> versionsById(List<String> versionIds) {
+        return this.<List<RawFile>, Long>batched("/files", "fileIds", numbers(versionIds),
+                new TypeToken<Envelope<List<RawFile>>>() {}).stream()
+                .flatMap(List::stream)
+                .map(CurseForgeClient::version)
+                .toList();
+    }
+
+    @Override
+    public String changelog(String projectId, String versionId) {
+        return get("/mods/" + encode(projectId) + "/files/" + encode(versionId) + "/changelog",
+                new TypeToken<Envelope<String>>() {});
+    }
+
+    @Override
+    public Map<Path, ProjectVersion> recognise(List<Path> files) {
+        var prints = new LinkedHashMap<Path, Long>();
+        for (var file : files) {
+            try {
+                prints.put(file, sums.cachedFingerprint(file));
+            } catch (IOException e) {
+                throw new ModrinthException("disk_error", e);
+            }
+        }
+        var known = this.<Matches, Long>batched("/fingerprints", "fingerprints",
+                        prints.values().stream().distinct().toList(), new TypeToken<Envelope<Matches>>() {}).stream()
+                .flatMap(matches -> list(matches.exactMatches()).stream())
+                .map(Match::file)
+                .collect(Collectors.toMap(RawFile::fileFingerprint, CurseForgeClient::version, (first, second) -> first));
+        var versions = new LinkedHashMap<Path, ProjectVersion>();
+        prints.forEach((file, print) -> {
+            var version = known.get(print);
+            if (version != null) {
+                versions.put(file, version);
+            }
+        });
+        return versions;
+    }
+
+    @Override
+    public Map<Path, ProjectVersion> newer(List<Installed> installed, ContentKind kind, Optional<Loader> loader,
+            String minecraft) {
+        var ours = installed.stream()
+                .filter(item -> !item.directory() && item.record()
+                        .filter(record -> record.source() == ModRecord.Source.CURSEFORGE).isPresent())
+                .toList();
+        var loaders = ModrinthClient.loaderIds(kind, loader).stream().map(CurseForgeClient::loaderNumber).toList();
+        var candidates = mods(ours.stream().map(item -> item.record().orElseThrow().projectId()).toList()).stream()
+                .collect(Collectors.toMap(mod -> Long.toString(mod.id()), mod -> list(mod.latestFilesIndexes()).stream()
+                        .filter(index -> minecraft.equals(index.gameVersion()) && (kind != ContentKind.MOD
+                                || index.modLoader() != null && loaders.contains(index.modLoader())))
+                        .map(index -> Long.toString(index.fileId()))
+                        .distinct()
+                        .toList(), (first, second) -> first));
+        var wanted = ours.stream()
+                .flatMap(item -> Stream.concat(Stream.of(item.record().orElseThrow().versionId()),
+                        candidates.getOrDefault(item.record().orElseThrow().projectId(), List.of()).stream()))
+                .distinct()
+                .toList();
+        var files = versionsById(wanted).stream()
+                .collect(Collectors.toMap(ProjectVersion::id, Function.identity(), (first, second) -> first));
+        var newer = new LinkedHashMap<Path, ProjectVersion>();
+        for (var item : ours) {
+            var record = item.record().orElseThrow();
+            var current = files.get(record.versionId());
+            if (current == null) {
+                continue;
+            }
+            // Whoever runs a stable file is only offered stable ones.
+            candidates.getOrDefault(record.projectId(), List.of()).stream()
+                    .map(files::get)
+                    .filter(Objects::nonNull)
+                    .filter(version -> !current.type().equals("release") || version.type().equals("release"))
+                    .max(Comparator.comparing(ProjectVersion::publishedAt))
+                    .filter(best -> best.newerThan(current))
+                    .ifPresent(best -> newer.put(item.file(), best));
+        }
+        return newer;
+    }
+
+    private List<Project> found(String path) {
+        List<Mod> mods = get(path, new TypeToken<Envelope<List<Mod>>>() {});
+        return mods.stream().map(mod -> project(mod, "")).toList();
+    }
+
+    private List<Mod> mods(List<String> ids) {
+        return this.<List<Mod>, Long>batched("/mods", "modIds", numbers(ids), new TypeToken<Envelope<List<Mod>>>() {})
+                .stream()
+                .flatMap(List::stream)
+                .toList();
+    }
+
+    private static List<Long> numbers(List<String> ids) {
+        try {
+            return ids.stream().distinct().map(Long::valueOf).toList();
+        } catch (NumberFormatException e) {
+            throw new ModrinthException("server_error", e);
+        }
+    }
+
+    private <T, V> List<T> batched(String path, String field, List<V> values, TypeToken<Envelope<T>> type) {
+        var answers = new ArrayList<T>();
+        for (var start = 0; start < values.size(); start += BATCH) {
+            var body = GSON.toJson(Map.of(field, values.subList(start, Math.min(values.size(), start + BATCH))));
+            answers.add(send(path, request(path)
+                    .header("Content-Type", "application/json")
+                    .POST(BodyPublishers.ofString(body)), type.getType()));
+        }
+        return answers;
+    }
+
+    private <T> T get(String path, TypeToken<Envelope<T>> type) {
+        return send(path, request(path), type.getType());
+    }
+
+    private HttpRequest.Builder request(String path) {
+        var session = token.get();
+        if (session == null) {
+            throw new ModrinthException("unauthorized");
+        }
+        return web.request(URI.create(server.get().toString().replaceAll("/+$", "") + "/api/curseforge" + path))
+                .header("Authorization", "Bearer " + session);
+    }
+
+    private <T> T send(String path, HttpRequest.Builder request, Type type) {
+        Envelope<T> answer = web.json(request.build(), type, status -> refused(path, status));
+        return required(answer.data());
+    }
+
+    // A search always exists, so a server that does not know it has no CurseForge to offer.
+    private static ModrinthException refused(String path, int status) {
+        if (status == 401) {
+            return new ModrinthException("unauthorized");
+        }
+        if (status == 502 || status == 503 || status == 404 && path.startsWith(SEARCH)) {
+            return new ModrinthException("curseforge_unavailable");
+        }
+        return Web.refused(status);
+    }
+
+    private static Project project(Mod mod, String body) {
+        var links = new LinkedHashMap<String, String>();
+        if (mod.links() != null) {
+            link(links, "website", mod.links().websiteUrl());
+            link(links, "source", mod.links().sourceUrl());
+            link(links, "issues", mod.links().issuesUrl());
+            link(links, "wiki", mod.links().wikiUrl());
+        }
+        return new Project(ModRecord.Source.CURSEFORGE, Long.toString(mod.id()), required(mod.slug()),
+                required(mod.name()),
+                list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).findFirst().orElse(""),
+                text(mod.summary()), text(body), mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
+                (long) mod.downloadCount(), 0, "",
+                list(mod.categories()).stream().map(Named::name).filter(Objects::nonNull).toList(),
+                list(mod.screenshots()).stream().map(Picture::url).filter(Objects::nonNull).toList(), links,
+                text(mod.dateModified()), "");
+    }
+
+    private static void link(Map<String, String> links, String name, String url) {
+        if (url != null && !url.isBlank()) {
+            links.put(name, url);
+        }
+    }
+
+    private static ProjectVersion version(RawFile file) {
+        var tags = list(file.gameVersions());
+        var loaders = tags.stream()
+                .map(tag -> tag.toLowerCase(Locale.ROOT))
+                .filter(tag -> Stream.of(Loader.values()).anyMatch(loader -> loader.id().equals(tag)))
+                .toList();
+        var minecraft = tags.stream().filter(tag -> !tag.isEmpty() && Character.isDigit(tag.charAt(0))).toList();
+        var dependencies = list(file.dependencies()).stream()
+                .flatMap(relation -> Stream.ofNullable(relation(relation.relationType()))
+                        .map(type -> new ProjectVersion.Dependency(Long.toString(relation.modId()), null, type)))
+                .toList();
+        var hashes = list(file.hashes()).stream().collect(Collectors.toMap(Hash::algo, hash -> text(hash.value()),
+                (first, second) -> first));
+        var md5 = !hashes.containsKey(1) && hashes.containsKey(2);
+        return new ProjectVersion(ModRecord.Source.CURSEFORGE, Long.toString(file.id()), Long.toString(file.modId()),
+                text(file.displayName()), text(file.displayName()), switch (file.releaseType()) {
+                    case 2 -> "beta";
+                    case 3 -> "alpha";
+                    default -> "release";
+                }, required(file.fileDate()), "", loaders, minecraft, dependencies,
+                new FileRef(escaped(text(file.downloadUrl())), required(file.fileName()), md5 ? "md5" : "sha1",
+                        hashes.getOrDefault(md5 ? 2 : 1, ""), file.fileLength()));
+    }
+
+    private static String relation(int type) {
+        return switch (type) {
+            case 1 -> "embedded";
+            case 2 -> "optional";
+            case 3 -> "required";
+            case 5 -> "incompatible";
+            default -> null;
+        };
+    }
+
+    // File names reach the address unescaped: spaces, brackets and accents must be encoded.
+    private static String escaped(String url) {
+        var safe = new StringBuilder();
+        for (var value : url.getBytes(StandardCharsets.UTF_8)) {
+            var symbol = (char) (value & 0xff);
+            if (symbol < 128 && (Character.isLetterOrDigit(symbol) || "-._~:/!$&'()*+,;=@%".indexOf(symbol) >= 0)) {
+                safe.append(symbol);
+            } else {
+                safe.append('%').append(String.format(Locale.ROOT, "%02X", value & 0xff));
+            }
+        }
+        return safe.toString();
+    }
+
+    private static int classId(ContentKind kind) {
+        return switch (kind) {
+            case MOD -> 6;
+            case RESOURCE_PACK -> 12;
+            case SHADER -> 6552;
+        };
+    }
+
+    private static String loaderName(String id) {
+        return switch (id) {
+            case "neoforge" -> "NeoForge";
+            default -> id.substring(0, 1).toUpperCase(Locale.ROOT) + id.substring(1);
+        };
+    }
+
+    private static int loaderNumber(String id) {
+        return switch (id) {
+            case "forge" -> 1;
+            case "fabric" -> 4;
+            case "quilt" -> 5;
+            case "neoforge" -> 6;
+            default -> 0;
+        };
+    }
+
+    private static <T> T required(T value) {
+        if (value == null) {
+            throw new ModrinthException("server_error");
+        }
+        return value;
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static <T> List<T> list(List<T> value) {
+        return value == null ? List.of() : value;
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+}
