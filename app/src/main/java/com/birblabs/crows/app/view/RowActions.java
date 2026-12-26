@@ -10,8 +10,9 @@ final class RowActions {
     }
 
     static List<RowAction> of(Installed installed, boolean updateAvailable) {
+        // Neither Prism nor the game can disable a folder: its name does not matter to them.
         if (installed.directory()) {
-            return List.of();
+            return List.of(RowAction.REMOVE);
         }
         var actions = new ArrayList<RowAction>();
         installed.record().filter(record -> record.source() == ModRecord.Source.MODRINTH).ifPresent(record -> {

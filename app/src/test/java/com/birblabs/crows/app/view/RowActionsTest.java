@@ -54,7 +54,7 @@ class RowActionsTest {
     }
 
     @Test
-    void foldersAreLeftAlone() throws IOException {
-        assertEquals(List.of(), RowActions.of(installed(null, true), false));
+    void foldersCanOnlyBeRemoved() throws IOException {
+        assertEquals(List.of(REMOVE), RowActions.of(installed(null, true), false));
     }
 }
