@@ -133,17 +133,13 @@ class ModrinthClientTest {
     }
 
     @Test
-    void listsItsTagsAndTheReleasedVersions() {
+    void listsItsTags() {
         server.json("/tag/category", 200, """
                 [{"name":"game-mechanics","project_type":"mod"},{"name":"technology","project_type":"mod"},
                  {"name":"16x","project_type":"resourcepack"}]""");
-        server.json("/tag/game_version", 200, """
-                [{"version":"26.1","version_type":"release"},{"version":"26w01a","version_type":"snapshot"},
-                 {"version":"1.21.1","version_type":"release"}]""");
 
         assertEquals(List.of(new SearchTag("Game mechanics", "game-mechanics", null),
                 new SearchTag("Technology", "technology", null)), client.tags(ContentKind.MOD));
-        assertEquals(List.of("26.1", "1.21.1"), client.gameVersions());
     }
 
     @Test

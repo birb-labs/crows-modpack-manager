@@ -75,6 +75,7 @@
 
 .modpacks { -fx-padding: 20; -fx-spacing: 14; }
 .bar { -fx-spacing: 10; -fx-alignment: center-left; }
+.filter-bar { -fx-hgap: 6; -fx-vgap: 6; -fx-alignment: center-left; }
 .cards { -fx-background-color: -c-bg; }
 .button.instance-card { -fx-background-color: -c-panel; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; -fx-padding: 14 16; -fx-alignment: center-left; -fx-text-fill: -c-text; }
 .button.instance-card:hover, .button.instance-card:focused { -fx-border-color: -c-amber; }
@@ -145,6 +146,12 @@
 .context-menu .menu-item:focused .label { -fx-text-fill: -c-ink; }
 .context-menu .menu-item .radio, .context-menu .menu-item:checked .check-mark { -fx-background-color: -c-amber; }
 .context-menu .menu .arrow { -fx-background-color: -c-muted; }
+.check-box { -fx-text-fill: -c-text; }
+.check-box > .box { -fx-background-color: -c-muted, -c-bg; -fx-background-insets: 0, 1; -fx-background-radius: 2; }
+.check-box:selected > .box { -fx-background-color: -c-amber; -fx-background-insets: 0; }
+.check-box:selected > .box > .mark { -fx-background-color: -c-ink; }
+.context-menu .menu-item:focused .check-box { -fx-text-fill: -c-ink; }
+.filter-bar .button { -fx-font-family: "Barlow"; -fx-font-size: 13px; -fx-padding: 7 12; }
 .tag-chip { -fx-background-radius: 8; -fx-padding: 1 8; -fx-font-size: 12px; -fx-text-fill: white; }
 .swatch { -fx-background-radius: 8; }
 .tags-dialog { -fx-max-width: 620; }

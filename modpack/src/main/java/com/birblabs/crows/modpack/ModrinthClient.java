@@ -56,8 +56,6 @@ public final class ModrinthClient implements Catalog {
 
     private record Category(String name, @SerializedName("project_type") String type) {}
 
-    private record GameVersion(String version, @SerializedName("version_type") String type) {}
-
     private record Hits(List<Hit> hits) {}
 
     private record License(String id) {}
@@ -232,15 +230,6 @@ public final class ModrinthClient implements Catalog {
                 .filter(category -> kind.projectType().equals(category.type()))
                 .flatMap(category -> Categories.names(List.of(required(category.name()))).stream()
                         .map(name -> new SearchTag(name, category.name(), null)))
-                .toList();
-    }
-
-    /** The released versions of the game, newest first. */
-    public List<String> gameVersions() {
-        List<GameVersion> found = get("/tag/game_version", new TypeToken<List<GameVersion>>() {}.getType());
-        return found.stream()
-                .filter(version -> "release".equals(version.type()))
-                .map(GameVersion::version)
                 .toList();
     }
 

@@ -150,6 +150,11 @@ final class ItemTable extends VBox {
         return tools;
     }
 
+    /** For a table of what a site found: narrowing only the rows loaded so far would hide matches. */
+    void withoutFilter() {
+        tools.getChildren().remove(filterMenu);
+    }
+
     void onColumns(Consumer<Set<Column>> listener) {
         onColumns = listener;
     }

@@ -6,16 +6,20 @@ import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.FileRef;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
+import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
+import com.birblabs.crows.modpack.SearchFilters;
+import com.birblabs.crows.modpack.SearchTag;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,12 +27,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.CustomMenuItem;
 import javafx.scene.control.Label;
-import javafx.scene.control.Menu;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.RadioMenuItem;
-import javafx.scene.control.TableView;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.layout.VBox;
@@ -81,7 +86,7 @@ class SearchPaneTest {
                 new Discovery.Listing(project("b"), Optional.empty()));
         var open = new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(installed), Map.of(), results,
                 false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null,
-                com.birblabs.crows.modpack.Shelf.EMPTY, null, null);
+                com.birblabs.crows.modpack.Shelf.EMPTY, null, null, filtered(defaults()));
 
         FxToolkit.run(() -> {
             var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
@@ -105,30 +110,81 @@ class SearchPaneTest {
         var results = Stream.of(ids).map(id -> new Discovery.Listing(project(id), Optional.empty())).toList();
         return new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(), Map.of(), results, false,
                 Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null,
-                com.birblabs.crows.modpack.Shelf.EMPTY, null, null);
+                com.birblabs.crows.modpack.Shelf.EMPTY, null, null, filtered(defaults()));
+    }
+
+    private static final SearchTag MAGIC = new SearchTag("Magic", "magic", 419);
+    private static final SearchTag ADDONS = new SearchTag("Addons", null, 426);
+
+    private static ModpacksState.Searching filtered(SearchFilters filters) {
+        return new ModpacksState.Searching(filters, List.of(ADDONS, MAGIC),
+                List.of("1.21.1", "1.20.1", "1.19.2", "1.18.2", "1.16.5"));
+    }
+
+    private static SearchFilters defaults() {
+        return SearchFilters.of("1.20.1", Optional.of(Loader.FORGE));
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void a_new_search_starts_without_the_last_menu_filters() {
+    void the_search_has_no_filter_over_what_is_already_loaded() {
         FxToolkit.run(() -> {
             var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
-            pane.update(Views.MESSAGES, Locale.US, searching("a"), Column.defaults(), false);
-            new Scene(new VBox(pane, pane.tools()), 900, 600);
-            pane.getScene().getRoot().applyCss();
-            pane.getScene().getRoot().layout();
-            var table = (TableView<Line>) FxToolkit.find(pane, TableView.class, "search-results");
-            var curseforge = FxToolkit.find(pane.tools(), MenuButton.class, "table-filter").getItems().stream()
-                    .filter(Menu.class::isInstance).flatMap(menu -> ((Menu) menu).getItems().stream())
-                    .filter(entry -> "filter-source-CURSEFORGE".equals(entry.getId())).findFirst().orElseThrow();
-            ((RadioMenuItem) curseforge).setSelected(true);
-            assertEquals(0, table.getItems().size());
-            assertEquals(Views.MESSAGES.get("modpacks.no_match"), ((Label) table.getPlaceholder()).getText());
 
-            pane.update(Views.MESSAGES, Locale.US, searching("b"), Column.defaults(), false);
-
-            assertEquals(1, table.getItems().size());
+            assertThrows(AssertionError.class, () -> FxToolkit.find(pane.tools(), MenuButton.class, "table-filter"));
         });
+    }
+
+    @Test
+    void choosing_a_filter_asks_for_it() {
+        FxToolkit.run(() -> {
+            var bar = new SearchFilterBar(views.record(ModpackActions.class));
+            bar.update(Views.MESSAGES, ContentKind.MOD, filtered(defaults()));
+
+            box(bar, "search-loaders", "search-loader-neoforge").fire();
+            box(bar, "search-versions", "search-version-1.21.1").fire();
+            box(bar, "search-tags", "search-tag-Magic").fire();
+            choice(bar, "search-environment", "search-environment-CLIENT").fire();
+            choice(bar, "search-sort", "search-sort-FOLLOWS").fire();
+
+            var neoforge = defaults().withLoaders(Set.of(Loader.FORGE, Loader.NEOFORGE));
+            assertEquals("filters " + neoforge, views.calls.get(0));
+            assertEquals("filters " + neoforge.withMinecraft(List.of("1.20.1", "1.21.1")), views.calls.get(1));
+            assertEquals("filters " + neoforge.withMinecraft(List.of("1.20.1", "1.21.1")).withTags(Set.of(MAGIC)),
+                    views.calls.get(2));
+            assertEquals(5, views.calls.size());
+            assertTrue(views.calls.get(4).contains("CLIENT") && views.calls.get(4).contains("FOLLOWS"));
+
+            FxToolkit.find(bar, Button.class, "search-reset").fire();
+            assertEquals("filters null", views.calls.get(5));
+        });
+    }
+
+    @Test
+    void only_four_versions_may_be_chosen_and_packs_have_no_loader() {
+        FxToolkit.run(() -> {
+            var bar = new SearchFilterBar(views.record(ModpackActions.class));
+            var four = defaults().withMinecraft(List.of("1.20.1", "1.21.1", "1.19.2", "1.18.2"));
+            bar.update(Views.MESSAGES, ContentKind.MOD, filtered(four));
+
+            assertTrue(box(bar, "search-versions", "search-version-1.16.5").isDisabled());
+            assertTrue(!box(bar, "search-versions", "search-version-1.18.2").isDisabled());
+
+            bar.update(Views.MESSAGES, ContentKind.RESOURCE_PACK, filtered(defaults()));
+
+            assertTrue(!FxToolkit.find(bar, MenuButton.class, "search-loaders").isManaged());
+            assertTrue(!FxToolkit.find(bar, MenuButton.class, "search-environment").isManaged());
+        });
+    }
+
+    private static CheckBox box(SearchFilterBar bar, String menu, String id) {
+        return FxToolkit.find(bar, MenuButton.class, menu).getItems().stream()
+                .filter(CustomMenuItem.class::isInstance).map(item -> ((CustomMenuItem) item).getContent())
+                .filter(content -> id.equals(content.getId())).map(CheckBox.class::cast).findFirst().orElseThrow();
+    }
+
+    private static RadioMenuItem choice(SearchFilterBar bar, String menu, String id) {
+        return FxToolkit.find(bar, MenuButton.class, menu).getItems().stream()
+                .filter(item -> id.equals(item.getId())).map(RadioMenuItem.class::cast).findFirst().orElseThrow();
     }
 
     @Test

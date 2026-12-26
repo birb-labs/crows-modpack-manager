@@ -5,6 +5,7 @@ import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.SearchFilters;
 import java.nio.file.Path;
 import java.util.Optional;
 
@@ -35,6 +36,9 @@ public interface ModpackActions extends OrganizeActions {
     void search(String text);
 
     void more();
+
+    /** Searches again with these; null goes back to what suits the instance. */
+    void filters(SearchFilters filters);
 
     void view(ProjectRef project, Optional<ProjectRef> other);
 

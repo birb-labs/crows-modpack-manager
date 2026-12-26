@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -168,6 +169,10 @@ public final class Discovery {
                 modrinthFirst ? fromCurseForge.projects() : fromModrinth.projects());
         if (fromModrinth.answered()) {
             fresh = paired(fresh, known, query.kind(), modrinthFirst, seen);
+        }
+        if (query.filters().sort() == SearchSort.DOWNLOADS && fromCurseForge.failure().isEmpty()
+                && !shown.failures().containsKey("curseforge") && has(query, SearchTag::curseforge)) {
+            fresh = weighed(fresh, known, query.kind(), modrinthFirst, seen);
         }
         fresh = running(fresh, seen, query.filters().environment());
         var all = append(known, fresh);
@@ -353,6 +358,45 @@ public final class Discovery {
                 project.title(), Objects.requireNonNullElse(author, ""), project.description(), project.body(),
                 project.iconUrl(), project.downloads(), project.followers(), project.license(), project.categories(),
                 project.gallery(), project.links(), project.updated(), project.side(), project.created());
+    }
+
+    // A sum needs both counts, so CurseForge is asked, one address at a time, about what only Modrinth brought.
+    private List<Listing> weighed(List<Listing> fresh, List<Listing> shown, ContentKind kind, boolean modrinthFirst,
+            Map<ProjectRef, Project> seen) {
+        var listed = shown.stream().flatMap(Listing::refs).collect(Collectors.toSet());
+        var lookups = new LinkedHashMap<Listing, CompletableFuture<List<Project>>>();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (var listing : fresh) {
+                var project = listing.shown();
+                if (project.source() == ModRecord.Source.MODRINTH && listing.other().isEmpty()
+                        && !project.slug().isBlank() && !listed.contains(project.ref())) {
+                    lookups.put(listing, CompletableFuture.supplyAsync(
+                            () -> found(curseforge, project.slug(), kind), executor));
+                }
+            }
+        }
+        var taken = new HashSet<>(Stream.concat(shown.stream(), fresh.stream()).flatMap(Listing::refs).toList());
+        return fresh.stream()
+                .map(listing -> !lookups.containsKey(listing) ? listing : lookups.get(listing).join().stream()
+                        .filter(project -> !taken.contains(project.ref()) && same(listing.shown(), project))
+                        .findFirst()
+                        .map(project -> {
+                            taken.add(project.ref());
+                            seen.put(project.ref(), project);
+                            return modrinthFirst
+                                    ? new Listing(listing.shown(), Optional.of(project.ref()))
+                                    : new Listing(project, Optional.of(listing.shown().ref()));
+                        })
+                        .orElse(listing))
+                .toList();
+    }
+
+    private static List<Project> found(Catalog catalog, String slug, ContentKind kind) {
+        try {
+            return catalog.bySlug(List.of(slug), kind);
+        } catch (ModrinthException e) {
+            return List.of();
+        }
     }
 
     // What is already listed stays where it is; a twin that arrives later only adds its badge.

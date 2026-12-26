@@ -16,6 +16,8 @@ import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.Restore;
+import com.birblabs.crows.modpack.SearchFilters;
+import com.birblabs.crows.modpack.SearchTag;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.nio.file.Path;
@@ -47,7 +49,10 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
             Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
-            Chooser chooser, Shelf shelf, Past past, Editor editor) {}
+            Chooser chooser, Shelf shelf, Past past, Editor editor, Searching search) {}
+
+    /** What a search of the open instance asks for, and what there is to choose from. */
+    public record Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions) {}
 
     /**
      * The history of the open instance, newest first. Changes is what the selected point changed, or what is

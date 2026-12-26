@@ -27,6 +27,9 @@ import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.Planner;
+import com.birblabs.crows.modpack.SearchFilters;
+import com.birblabs.crows.modpack.SearchSort;
+import com.birblabs.crows.modpack.SearchTag;
 import com.birblabs.crows.modpack.ProjectRef;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -766,6 +769,42 @@ class ModpacksControllerTest {
         assertEquals(List.of("b"), found());
         assertEquals(Map.of("curseforge", "curseforge_unavailable"), open().missing());
         assertNull(controller.state().messageKey());
+    }
+
+    @Test
+    void theFiltersGoToTheSitesAndStayWithTheInstance() {
+        server.json("/net.minecraft/index.json", 200, """
+                {"versions":[{"version":"1.20.1","type":"release","releaseTime":"2023-06-12T00:00:00+00:00"},
+                             {"version":"1.21.1","type":"release","releaseTime":"2024-08-08T00:00:00+00:00"}]}""");
+        server.json("/tag/category", 200, "[{\"name\":\"magic\",\"project_type\":\"mod\"}]");
+        server.json("/api/curseforge/categories", 200, "{\"data\":[{\"id\":419,\"name\":\"Magic\"}]}");
+        server.json("/search", 200, hits("b"));
+        server.json("/projects", 200, "[]");
+        forgeSearch();
+        openAlpha();
+
+        controller.searching(true);
+        drain();
+
+        var search = open().search();
+        assertEquals(SearchFilters.of("1.20.1", Optional.of(Loader.FORGE)), search.filters());
+        assertEquals(List.of("1.21.1", "1.20.1"), search.versions());
+        assertEquals(List.of(new SearchTag("Magic", "magic", 419)), search.tags());
+
+        var wanted = search.filters().withMinecraft(List.of("1.21.1")).withSort(SearchSort.UPDATED);
+        controller.filters(wanted);
+        drain();
+
+        assertEquals(wanted, open().search().filters());
+        assertEquals(1, asked("index=updated"));
+        assertEquals(1, asked("sortField=3&"));
+
+        controller.close();
+        openAlpha();
+        controller.searching(true);
+        drain();
+
+        assertEquals(wanted, open().search().filters());
     }
 
     @Test

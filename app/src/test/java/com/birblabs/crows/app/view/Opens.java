@@ -5,6 +5,7 @@ import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Loader;
+import com.birblabs.crows.modpack.SearchFilters;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +75,7 @@ final class Opens {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.of(Loader.FORGE), "47.4.10");
         return new ModpacksState.Open(instance, kind, false, "", installed, Map.of(), List.of(), false,
                 Map.of(), page, null, List.of(), null, Map.of(), List.of(), facts, Map.of(), Map.of(), panel, chooser,
-                shelf, past, editor);
+                shelf, past, editor,
+                new ModpacksState.Searching(SearchFilters.of("1.20.1", Optional.of(Loader.FORGE)), List.of(), List.of()));
     }
 }

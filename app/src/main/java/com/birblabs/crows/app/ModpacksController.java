@@ -35,6 +35,7 @@ import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.Restore;
 import com.birblabs.crows.modpack.SearchFilters;
 import com.birblabs.crows.modpack.SearchQuery;
+import com.birblabs.crows.modpack.SearchTag;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Tag;
 import com.birblabs.crows.modpack.Templates;
@@ -51,6 +52,7 @@ import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -81,6 +83,8 @@ public final class ModpacksController implements ModpackActions {
     private record Wanted(Map<ProjectRef, String> mods, List<String> unrecognised, String problem) {}
 
     private record Offer(InstallPlan plan, String problem) {}
+
+    private record Scope(Path instance, ContentKind kind) {}
 
     private final Instances instances;
     private final Planner planner;
@@ -116,6 +120,14 @@ public final class ModpacksController implements ModpackActions {
     private final Map<ProjectRef, Catalog.About> about = new ConcurrentHashMap<>();
     private final Map<ProjectRef, List<ProjectVersion.Dependency>> declared = new ConcurrentHashMap<>();
     private Discovery.Results found;
+    // What found answers, so asking for more continues the same search.
+    private SearchQuery asked;
+    private volatile int queryRequest;
+    // What was chosen for each instance and kind, for as long as the application runs.
+    private final Map<Scope, SearchFilters> filters = new HashMap<>();
+    private final Map<ContentKind, List<SearchTag>> tags = new EnumMap<>(ContentKind.class);
+    private List<String> versions = List.of();
+    private final Set<Object> loading = new HashSet<>();
     private final Map<ProjectRef, ProjectVersion> latest = new LinkedHashMap<>();
     private volatile int searchRequest;
     private ModpacksState.Page page;
@@ -173,7 +185,8 @@ public final class ModpacksController implements ModpackActions {
                 new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
-                new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past, editor);
+                new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past, editor,
+                new ModpacksState.Searching(filtersNow(), tags.getOrDefault(kind, List.of()), versions));
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user, messageArg,
                 Map.copyOf(about));
     }
@@ -454,10 +467,68 @@ public final class ModpacksController implements ModpackActions {
             onChange.run();
             return;
         }
+        choices();
         var wanted = wanted(text);
-        run(() -> discovery.search(wanted), results -> {
-            found = results;
-            latestVersions();
+        var request = ++queryRequest;
+        run(() -> request == queryRequest ? discovery.search(wanted) : null, results -> {
+            if (results != null && request == queryRequest) {
+                found = results;
+                asked = wanted;
+                latestVersions();
+            }
+        });
+    }
+
+    @Override
+    public void filters(SearchFilters chosen) {
+        if (instance == null) {
+            return;
+        }
+        var scope = new Scope(instance.root(), kind);
+        if (chosen == null) {
+            filters.remove(scope);
+        } else {
+            filters.put(scope, chosen);
+        }
+        search(query);
+    }
+
+    private SearchFilters filtersNow() {
+        var chosen = filters.get(new Scope(instance.root(), kind));
+        return chosen != null ? chosen : SearchFilters.of(instance.minecraft(), instance.loader());
+    }
+
+    // The search does not wait for what the filters offer.
+    private void choices() {
+        var content = kind;
+        if (versions.isEmpty()) {
+            choices("versions", meta::minecraft, found -> versions = found);
+        }
+        if (!tags.containsKey(content)) {
+            choices(content, () -> discovery.tags(content), found -> tags.put(content, found));
+        }
+    }
+
+    private <T> void choices(Object key, Supplier<List<T>> work, Consumer<List<T>> done) {
+        if (!loading.add(key)) {
+            return;
+        }
+        details.execute(() -> {
+            var found = List.<T>of();
+            try {
+                found = work.get();
+            } catch (RuntimeException e) {
+                // The filter offers nothing until a later search gets an answer.
+                e.printStackTrace();
+            }
+            var result = found;
+            ui.accept(() -> {
+                loading.remove(key);
+                if (!result.isEmpty()) {
+                    done.accept(result);
+                    onChange.run();
+                }
+            });
         });
     }
 
@@ -467,7 +538,7 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         var shown = found;
-        var wanted = wanted(query);
+        var wanted = asked;
         run(() -> discovery.more(wanted, shown), results -> {
             found = results;
             latestVersions();
@@ -512,7 +583,7 @@ public final class ModpacksController implements ModpackActions {
     }
 
     private SearchQuery wanted(String text) {
-        return new SearchQuery(text, kind, SearchFilters.of(instance.minecraft(), instance.loader()), 0);
+        return new SearchQuery(text, kind, filtersNow(), 0);
     }
 
     @Override

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -107,6 +108,18 @@ class DiscoveryTest {
 
         assertEquals(List.of("twice", "alone"), names(discovery.search(ordered(SearchSort.DOWNLOADS))));
         assertEquals(List.of("alone", "twice"), names(discovery.search(ordered(SearchSort.MODRINTH_DOWNLOADS))));
+    }
+
+    @Test
+    void asksCurseForgeForTheOtherCountWhenBothAreAddedUp() {
+        modrinth.page(0, counted(MODRINTH, "api", 300, 0, "both"));
+        curseforge.page(0, pageOf(CURSEFORGE, "c", 500, 10));
+        curseforge.address(counted(CURSEFORGE, "api", 250, 0, ""));
+
+        var results = discovery.search(ordered(SearchSort.DOWNLOADS));
+
+        assertEquals("api", results.entries().getFirst().shown().slug());
+        assertTrue(results.entries().getFirst().other().isPresent());
     }
 
     @Test
@@ -296,7 +309,7 @@ class DiscoveryTest {
         private final Map<Integer, List<Project>> pages = new HashMap<>();
         private final Map<String, Project> addresses = new HashMap<>();
         final List<Integer> offsets = new ArrayList<>();
-        final List<List<String>> slugCalls = new ArrayList<>();
+        final List<List<String>> slugCalls = Collections.synchronizedList(new ArrayList<>());
         ModrinthException failure;
         List<SearchTag> tags = List.of();
 

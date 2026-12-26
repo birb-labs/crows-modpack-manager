@@ -27,6 +27,7 @@ import javafx.scene.layout.VBox;
 /** What a search found. What is already installed is dimmed. */
 final class SearchPane extends VBox implements ItemTable.Cells {
     private final ModpackActions actions;
+    private final SearchFilterBar filters;
     private final ItemTable table;
     private final Button more = new Button();
     private final VBox missing = new VBox(8);
@@ -40,13 +41,15 @@ final class SearchPane extends VBox implements ItemTable.Cells {
     SearchPane(ModpackActions actions, Function<String, Image> images) {
         super(8);
         this.actions = actions;
+        this.filters = new SearchFilterBar(actions);
         this.table = new ItemTable("search-results", false, images);
+        table.withoutFilter();
         table.onOpen(key -> page(found.get(key)));
         more.setId("search-more");
         more.getStyleClass().add("ghost");
         more.setOnAction(event -> actions.more());
         VBox.setVgrow(table, Priority.ALWAYS);
-        getChildren().addAll(missing, table, more);
+        getChildren().addAll(filters, missing, table, more);
     }
 
     HBox tools() {
@@ -65,6 +68,7 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         this.messages = messages;
         this.busy = busy;
         installed = installed(open);
+        filters.update(messages, open.kind(), open.search());
         missing.getChildren().setAll(open.missing().entrySet().stream()
                 .map(site -> Ui.notice(notice(messages, site.getKey(), site.getValue()), "error"))
                 .toList());
@@ -82,9 +86,6 @@ final class SearchPane extends VBox implements ItemTable.Cells {
             found.put(row.key(), entry);
             return row;
         }).toList();
-        if (changed && !appended) {
-            table.unfilter();
-        }
         table.viewing(open.page() == null ? null : key(open.page().project().ref()));
         table.update(messages, rows, columns, messages.get(busy ? "modpacks.loading" : rows.isEmpty() ? "modpacks.no_results" : "modpacks.no_match"),
                 this);
