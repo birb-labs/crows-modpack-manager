@@ -220,6 +220,11 @@ class DiscoveryTest {
         }
 
         @Override
+        public Map<String, About> about(List<String> ids) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<Project> bySlug(List<String> slugs, ContentKind kind) {
             slugCalls.add(slugs);
             return slugs.stream().filter(addresses::containsKey).map(addresses::get).toList();

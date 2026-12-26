@@ -1,6 +1,7 @@
 package com.birblabs.crows.modpack;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -288,5 +289,16 @@ class CurseForgeClientTest {
         server.json(API + "/mods/5/files/1", 200, "{\"data\":" + file(1, 5, 1, "2026-01-01T00:00:00Z", url) + "}");
 
         assertEquals("https://files/100%25%20done%2b%25.jar", client.version("5", "1").file().url());
+    }
+
+    @Test
+    void tellsWhoMadeEachProjectAndWhichAreLibraries() {
+        server.json(API + "/mods", 200, list(mod(1, "jei", ""), mod(2, "map", "").replace("API and Library", "Map")));
+
+        var about = client.about(List.of("1", "2"));
+
+        assertEquals(new Catalog.About("jei name", "https://media/logo.png", List.of("mezz", "other"), true),
+                about.get("1"));
+        assertFalse(about.get("2").library());
     }
 }

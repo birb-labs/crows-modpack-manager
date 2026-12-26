@@ -32,6 +32,7 @@ public final class CurseForgeClient implements Catalog {
     private static final int FILE_PAGES = 10;
     private static final int BATCH = 500;
     private static final String SEARCH = "/search";
+    private static final String LIBRARY = "API and Library";
 
     private final Web web;
     private final Supplier<URI> server;
@@ -106,6 +107,16 @@ public final class CurseForgeClient implements Catalog {
     @Override
     public List<Project> projects(List<String> ids) {
         return mods(ids).stream().map(mod -> project(mod, "")).toList();
+    }
+
+    @Override
+    public Map<String, About> about(List<String> ids) {
+        var about = new LinkedHashMap<String, About>();
+        mods(ids).forEach(mod -> about.put(Long.toString(mod.id()), new About(text(mod.name()),
+                mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
+                list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).toList(),
+                list(mod.categories()).stream().anyMatch(category -> LIBRARY.equals(category.name())))));
+        return about;
     }
 
     @Override

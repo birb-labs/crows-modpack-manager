@@ -17,6 +17,11 @@ public interface Catalog {
 
     List<Project> projects(List<String> ids);
 
+    record About(String title, String iconUrl, List<String> creators, boolean library) {}
+
+    /** What a list shows about each project, for those the site still has. */
+    Map<String, About> about(List<String> ids);
+
     List<Project> bySlug(List<String> slugs, ContentKind kind);
 
     List<ProjectVersion> versions(String projectId, ContentKind kind, Optional<Loader> loader, String minecraft);

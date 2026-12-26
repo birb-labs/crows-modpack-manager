@@ -66,7 +66,10 @@ public final class ModrinthClient implements Catalog {
             @SerializedName("discord_url") String discord, String updated,
             @SerializedName("client_side") String client, @SerializedName("server_side") String server) {}
 
-    private record Member(String role, User user) {}
+    private record Summary(String id, String title, @SerializedName("icon_url") String iconUrl, String team,
+            List<String> categories, @SerializedName("additional_categories") List<String> more) {}
+
+    private record Member(@SerializedName("team_id") String team, String role, User user) {}
 
     private record User(String username) {}
 
@@ -183,10 +186,7 @@ public final class ModrinthClient implements Catalog {
         var author = "";
         try {
             List<Member> members = get("/project/" + encode(id) + "/members", new TypeToken<List<Member>>() {}.getType());
-            author = members.stream()
-                    .sorted(Comparator.comparing((Member member) -> !"Owner".equals(member.role())))
-                    .map(member -> member.user() == null ? "" : text(member.user().username()))
-                    .findFirst().orElse("");
+            author = names(members).stream().findFirst().orElse("");
         } catch (ModrinthException e) {
             // The page is still useful without the author.
         }
@@ -203,6 +203,48 @@ public final class ModrinthClient implements Catalog {
             details.forEach(detail -> projects.add(project(detail, "")));
         }
         return projects;
+    }
+
+    @Override
+    public Map<String, About> about(List<String> ids) {
+        var found = new ArrayList<Summary>();
+        for (var start = 0; start < ids.size(); start += BATCH) {
+            var batch = ids.subList(start, Math.min(ids.size(), start + BATCH));
+            found.addAll(this.<List<Summary>>get("/projects?ids=" + encode(GSON.toJson(batch)),
+                    new TypeToken<List<Summary>>() {}.getType()));
+        }
+        var creators = creators(found.stream().map(Summary::team).filter(Objects::nonNull).distinct().toList());
+        var about = new LinkedHashMap<String, About>();
+        found.forEach(project -> about.put(required(project.id()), new About(text(project.title()),
+                text(project.iconUrl()), creators.getOrDefault(project.team(), List.of()),
+                list(project.categories()).contains("library") || list(project.more()).contains("library"))));
+        return about;
+    }
+
+    // A list without creators is still useful, so a failure here stays quiet.
+    private Map<String, List<String>> creators(List<String> teams) {
+        var members = new ArrayList<Member>();
+        try {
+            for (var start = 0; start < teams.size(); start += BATCH) {
+                var batch = teams.subList(start, Math.min(teams.size(), start + BATCH));
+                this.<List<List<Member>>>get("/teams?ids=" + encode(GSON.toJson(batch)),
+                        new TypeToken<List<List<Member>>>() {}.getType()).forEach(members::addAll);
+            }
+        } catch (ModrinthException e) {
+            return Map.of();
+        }
+        return members.stream().filter(member -> member.team() != null)
+                .collect(Collectors.groupingBy(Member::team,
+                        Collectors.collectingAndThen(Collectors.toList(), ModrinthClient::names)));
+    }
+
+    // The owner comes first.
+    private static List<String> names(List<Member> members) {
+        return members.stream()
+                .sorted(Comparator.comparing((Member member) -> !"Owner".equals(member.role())))
+                .map(member -> member.user() == null ? "" : text(member.user().username()))
+                .filter(name -> !name.isEmpty())
+                .toList();
     }
 
     public List<ProjectVersion> versions(String projectId, List<String> loaders, Optional<String> minecraft) {

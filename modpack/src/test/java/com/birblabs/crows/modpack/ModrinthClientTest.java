@@ -205,4 +205,33 @@ class ModrinthClientTest {
         assertEquals("offline", assertThrows(ModrinthException.class, () -> closed.version("v1")).code());
         assertFalse(server.requests.size() > 0);
     }
+
+    @Test
+    void tellsWhoMadeEachProjectAndWhichAreLibraries() {
+        server.json("/projects", 200, """
+                [{"id":"p1","slug":"api","title":"Api","icon_url":"https://cdn.modrinth.com/i.png","team":"t1",
+                  "categories":["library"]},
+                 {"id":"p2","slug":"map","title":"Map","icon_url":null,"team":"t2","categories":["utility"],
+                  "additional_categories":["library"]},
+                 {"id":"p3","slug":"ore","title":"Ore","team":"t3","categories":["worldgen"]}]""");
+        server.json("/teams", 200, """
+                [[{"team_id":"t1","role":"Member","user":{"username":"helper"}},
+                  {"team_id":"t1","role":"Owner","user":{"username":"maker"}}],
+                 [{"team_id":"t2","role":"Owner","user":{"username":"carto"}}],[]]""");
+
+        var about = client.about(List.of("p1", "p2", "p3"));
+
+        assertEquals(new Catalog.About("Api", "https://cdn.modrinth.com/i.png", List.of("maker", "helper"), true),
+                about.get("p1"));
+        assertTrue(about.get("p2").library());
+        assertEquals(new Catalog.About("Ore", "", List.of(), false), about.get("p3"));
+    }
+
+    @Test
+    void keepsTheNamesWhenTheTeamsCannotBeRead() {
+        server.json("/projects", 200, "[{\"id\":\"p1\",\"slug\":\"api\",\"title\":\"Api\",\"team\":\"t1\"}]");
+        server.json("/teams", 500, "{}");
+
+        assertEquals(new Catalog.About("Api", "", List.of(), false), client.about(List.of("p1")).get("p1"));
+    }
 }
