@@ -19,6 +19,7 @@ import com.birblabs.crows.modpack.JsonStore;
 import com.birblabs.crows.modpack.Library;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
+import com.birblabs.crows.modpack.ModCollection;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthException;
 import com.birblabs.crows.modpack.NewInstance;
@@ -33,6 +34,7 @@ import com.birblabs.crows.modpack.UserLibrary;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -56,6 +59,8 @@ public final class ModpacksController implements ModpackActions {
     private record Listed(List<ModpacksState.Summary> summaries, JsonStore.Loaded<UserLibrary> library) {}
 
     private record Created(Instance instance, List<ModpacksState.Summary> summaries) {}
+
+    private record Planned(Content content, InstallPlan plan, String messageKey) {}
 
     private final Instances instances;
     private final Planner planner;
@@ -75,6 +80,7 @@ public final class ModpacksController implements ModpackActions {
     private List<ModpacksState.Summary> summaries = List.of();
     private String messageKey;
     private ModRecord.Source messageSite;
+    private String messageArg;
     private int pending;
 
     private Instance instance;
@@ -138,7 +144,8 @@ public final class ModpacksController implements ModpackActions {
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
                 new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind));
-        return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user);
+        return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user, messageArg,
+                Map.copyOf(about));
     }
 
     @Override
@@ -815,15 +822,164 @@ public final class ModpacksController implements ModpackActions {
         remember(current -> current.tag(keys, tag, on));
     }
 
-    private void remember(UnaryOperator<UserLibrary> change) {
+    @Override
+    public void collect(String collection, String newName, List<Installed> items) {
+        var entries = items.stream()
+                .flatMap(item -> item.record()
+                        .filter(record -> record.source() != ModRecord.Source.NONE)
+                        .map(record -> new ModCollection.Entry(kind, record.source(), record.projectId(), item.title()))
+                        .stream())
+                .toList();
+        var skipped = items.size() - entries.size();
+        if (entries.isEmpty()) {
+            say("modpacks.collect_skipped", String.valueOf(skipped));
+            return;
+        }
+        add(collection, newName, entries, skipped);
+    }
+
+    @Override
+    public void collectProject(String collection, String newName, ProjectRef project, String name) {
+        add(collection, newName, List.of(new ModCollection.Entry(kind, project.source(), project.id(), name)), 0);
+    }
+
+    private void add(String collection, String newName, List<ModCollection.Entry> entries, int skipped) {
+        var id = collection.isEmpty() ? UUID.randomUUID().toString() : collection;
+        var saved = remember(current -> (collection.isEmpty() ? current.createCollection(id, newName) : current)
+                .add(id, entries));
+        if (!saved) {
+            return;
+        }
+        if (skipped > 0) {
+            say("modpacks.collect_skipped", String.valueOf(skipped));
+        } else {
+            user.collections().stream()
+                    .filter(found -> found.id().equals(id))
+                    .findFirst()
+                    .ifPresent(found -> say("modpacks.collected", found.name()));
+        }
+    }
+
+    private void say(String key, String argument) {
+        messageKey = key;
+        messageSite = null;
+        messageArg = argument;
+        onChange.run();
+    }
+
+    @Override
+    public void createCollection(String name) {
+        remember(current -> current.createCollection(UUID.randomUUID().toString(), name));
+    }
+
+    @Override
+    public void renameCollection(String id, String name) {
+        remember(current -> current.renameCollection(id, name));
+    }
+
+    @Override
+    public void describeCollection(String id, String description) {
+        remember(current -> current.describeCollection(id, description));
+    }
+
+    @Override
+    public void removeFromCollection(String id, ModCollection.Entry entry) {
+        remember(current -> current.remove(id, entry));
+    }
+
+    @Override
+    public void deleteCollection(String id) {
+        remember(current -> current.deleteCollection(id));
+    }
+
+    @Override
+    public void describeEntries(String id) {
+        var refs = entries(id).stream()
+                .map(ModCollection.Entry::ref)
+                .filter(ref -> !about.containsKey(ref))
+                .toList();
+        catalogs.forEach((source, catalog) -> {
+            var ids = refs.stream().filter(ref -> ref.source() == source).map(ProjectRef::id).toList();
+            if (ids.isEmpty()) {
+                return;
+            }
+            details.execute(() -> {
+                try {
+                    var known = catalog.about(ids);
+                    ui.accept(() -> {
+                        known.forEach((project, found) -> about.put(new ProjectRef(source, project), found));
+                        onChange.run();
+                    });
+                } catch (RuntimeException e) {
+                    // The list still has the names it was saved with.
+                    e.printStackTrace();
+                }
+            });
+        });
+    }
+
+    private List<ModCollection.Entry> entries(String collection) {
+        return user.collections().stream()
+                .filter(found -> found.id().equals(collection))
+                .findFirst()
+                .map(ModCollection::entries)
+                .orElse(List.of());
+    }
+
+    @Override
+    public void installCollection(String id, ContentKind content, Instance target) {
+        var wanted = new LinkedHashMap<ProjectRef, String>();
+        entries(id).stream()
+                .filter(entry -> entry.kind() == content)
+                .forEach(entry -> wanted.put(entry.ref(), entry.name()));
+        if (pending > 0 || wanted.isEmpty()) {
+            return;
+        }
+        leave();
+        instance = target;
+        kind = content;
+        searching = false;
+        query = "";
+        filter = "";
+        run(() -> planned(target, content, wanted), done -> {
+            loaded(done.content());
+            plan = done.plan();
+            if (done.messageKey() != null) {
+                messageKey = done.messageKey();
+            }
+        });
+    }
+
+    private Planned planned(Instance target, ContentKind content, Map<ProjectRef, String> wanted) {
+        var found = content(target, content);
+        var present = found.installed();
+        Collection<ProjectRef> elsewhere = List.of();
+        try {
+            var identified = planner.identify(present);
+            present = named(present, identified.records());
+            elsewhere = identified.twins().values();
+        } catch (ModrinthException e) {
+            // Files nobody can name are left to the names they have.
+        }
+        try {
+            return new Planned(found, planner.collection(target, content, wanted, present, elsewhere), null);
+        } catch (ModrinthException e) {
+            return new Planned(found, null, "error." + e.code());
+        }
+    }
+
+    private boolean remember(UnaryOperator<UserLibrary> change) {
         messageKey = null;
         messageSite = null;
+        var saved = false;
         try {
             user = library.update(change);
+            saved = true;
         } catch (ModrinthException e) {
             messageKey = "error." + e.code();
         }
         onChange.run();
+        return saved;
     }
 
     private void keep(JsonStore.Loaded<UserLibrary> loaded) {

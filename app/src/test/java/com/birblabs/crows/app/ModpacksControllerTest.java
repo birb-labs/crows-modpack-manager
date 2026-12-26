@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.birblabs.crows.account.FakeServer;
 import com.birblabs.crows.app.view.ModpacksState;
 import com.birblabs.crows.modpack.Changes;
+import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.ModCollection;
 import com.birblabs.crows.modpack.CurseForgeClient;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.Installed;
@@ -260,6 +262,54 @@ class ModpacksControllerTest {
         controller.saveTag(new Tag("", "perf", 0, ""));
 
         assertEquals("error.tag_name", controller.state().messageKey());
+    }
+
+    private String collection() {
+        return controller.state().library().collections().getFirst().id();
+    }
+
+    @Test
+    void unrecordedFilesStayOutAndAreCounted() throws IOException {
+        Files.writeString(mods("alpha").resolve("x.jar"), "x");
+        openAlpha();
+
+        controller.collect("", "Kit", open().installed());
+
+        var made = controller.state().library().collections().getFirst();
+        assertEquals("Kit", made.name());
+        assertEquals(List.of("A"), made.entries().stream().map(ModCollection.Entry::name).toList());
+        assertEquals("modpacks.collect_skipped", controller.state().messageKey());
+        assertEquals("1", controller.state().messageArg());
+    }
+
+    @Test
+    void installingACollectionAsksBeforeChanging() {
+        openAlpha();
+        controller.close();
+        drain();
+        offersB();
+        controller.createCollection("Kit");
+        controller.collectProject(collection(), "", onModrinth("b"), "B");
+
+        controller.installCollection(collection(), ContentKind.MOD,
+                controller.state().instances().getFirst().instance());
+        drain();
+
+        assertEquals("B", open().pending().items().getFirst().project().title());
+        assertEquals(List.of("A"), titles());
+        assertFalse(Files.exists(mods("alpha").resolve("b-1.jar")));
+    }
+
+    @Test
+    void theEntriesOfACollectionGetTheirDetails() {
+        controller.createCollection("Kit");
+        controller.collectProject(collection(), "", onModrinth("b"), "B");
+        catalogue("b");
+
+        controller.describeEntries(collection());
+        drain();
+
+        assertEquals("B", controller.state().about().get(onModrinth("b")).title());
     }
 
     @Test

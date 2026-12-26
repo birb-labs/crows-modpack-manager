@@ -34,8 +34,8 @@ class ModpacksViewTest {
     @Test
     void aNoticeAboutOneSiteNamesIt() {
         assertEquals(SearchPane.notice(messages, "curseforge", "offline"),
-                ModpacksView.noticeText(messages, "error.offline", CURSEFORGE));
-        assertEquals(messages.get("error.offline"), ModpacksView.noticeText(messages, "error.offline", null));
+                ModpacksView.noticeText(messages, "error.offline", CURSEFORGE, null));
+        assertEquals(messages.get("error.offline"), ModpacksView.noticeText(messages, "error.offline", null, null));
     }
 
     @Test
@@ -102,7 +102,7 @@ class ModpacksViewTest {
         FxToolkit.require();
         var views = new Views();
         var state = new ModpacksState(List.of(), Opens.of().build(), null, false, null, null,
-                com.birblabs.crows.modpack.UserLibrary.empty());
+                com.birblabs.crows.modpack.UserLibrary.empty(), null, java.util.Map.of());
         FxToolkit.run(() -> {
             var view = new ModpacksView(views.record(ModpackActions.class), uri -> {}, prefs -> {});
             view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())), state);

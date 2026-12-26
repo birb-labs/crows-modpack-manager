@@ -22,7 +22,8 @@ import java.util.Optional;
 
 /** The message site is set when the message is about one of the two sites. */
 public record ModpacksState(List<Summary> instances, Open open, Draft draft, boolean busy, String messageKey,
-        ModRecord.Source messageSite, UserLibrary library) {
+        ModRecord.Source messageSite, UserLibrary library, String messageArg,
+        Map<ProjectRef, Catalog.About> about) {
     /** The instance being created. */
     public record Draft(List<String> minecraftVersions, String minecraft, Optional<Loader> loader,
             List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion) {}

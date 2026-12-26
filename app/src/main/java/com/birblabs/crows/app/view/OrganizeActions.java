@@ -1,10 +1,14 @@
 package com.birblabs.crows.app.view;
 
+import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.Instance;
+import com.birblabs.crows.modpack.ModCollection;
+import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.Tag;
 import java.util.List;
 
-/** What organises the installed list. An empty folder is the top. */
+/** What organises mods: folders, tags and collections. An empty folder is the top. */
 public interface OrganizeActions {
     void createFolder(String parent, String name);
 
@@ -29,4 +33,25 @@ public interface OrganizeActions {
     void deleteTag(String id);
 
     void tag(List<Installed> items, String tag, boolean on);
+
+    /** An empty collection id makes a new one with the given name. */
+    void collect(String collection, String newName, List<Installed> items);
+
+    void collectProject(String collection, String newName, ProjectRef project, String name);
+
+    void createCollection(String name);
+
+    void renameCollection(String id, String name);
+
+    void describeCollection(String id, String description);
+
+    void removeFromCollection(String id, ModCollection.Entry entry);
+
+    void deleteCollection(String id);
+
+    /** Asks the sites for the pictures and titles of what the collection keeps. */
+    void describeEntries(String id);
+
+    /** Opens the instance on that kind with what would be installed waiting for confirmation. */
+    void installCollection(String id, ContentKind kind, Instance instance);
 }

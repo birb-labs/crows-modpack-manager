@@ -68,6 +68,41 @@ public final class Planner {
         return resolve(instance, kind, List.of(new Step(action, chosen, current)), present, projects);
     }
 
+    /** The wanted projects that are not there yet, newest compatible first, and what they require. */
+    public InstallPlan collection(Instance instance, ContentKind kind, Map<ProjectRef, String> wanted,
+            List<Installed> installed, Collection<ProjectRef> twins) {
+        requireLoader(instance, kind);
+        var present = new Present(installed);
+        var projects = new Projects();
+        projects.load(wanted.keySet());
+        var steps = new LinkedHashMap<ProjectRef, Step>();
+        var missing = new ArrayList<String>();
+        wanted.forEach((ref, name) -> {
+            if (twins.contains(ref) || present.find(ref).isPresent()) {
+                return;
+            }
+            var project = projects.get(ref);
+            if (project.isPresent() && present.recordsElsewhere(ref.source())
+                    && present.alike(project.get(), true).isPresent()) {
+                return;
+            }
+            // The same mod kept from both sites is installed once.
+            if (project.isPresent() && planned(ref, steps.keySet(), projects)) {
+                return;
+            }
+            var version = project.flatMap(found -> newest(instance, kind, ref));
+            if (version.isPresent()) {
+                steps.put(ref, new Step(InstallPlan.Action.INSTALL, version.get(), Optional.empty()));
+            } else {
+                missing.add(name);
+            }
+        });
+        var plan = resolve(instance, kind, List.copyOf(steps.values()), present, projects);
+        missing.addAll(plan.unavailable());
+        return new InstallPlan(plan.items(), plan.optional(), plan.conflicts(), List.copyOf(missing),
+                plan.duplicates(), plan.elsewhere());
+    }
+
     /** Adds what the chosen versions require and is not there yet. */
     public InstallPlan complete(Instance instance, ContentKind kind, List<InstallPlan.Item> chosen,
             List<Installed> installed) {

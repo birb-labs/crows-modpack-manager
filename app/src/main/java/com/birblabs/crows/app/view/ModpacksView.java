@@ -437,16 +437,16 @@ public final class ModpacksView extends VBox {
             notices.getChildren().clear();
             return;
         }
-        var text = noticeText(messages, key, state.messageSite());
+        var text = noticeText(messages, key, state.messageSite(), state.messageArg());
         notices.getChildren().setAll(key.startsWith("error.") ? Ui.notice(text, "error") : Ui.notice(text));
     }
 
-    static String noticeText(Messages messages, String key, ModRecord.Source site) {
+    static String noticeText(Messages messages, String key, ModRecord.Source site, String argument) {
         if (!messages.has(key)) {
             return messages.get("error.server_error");
         }
         return site == null
-                ? messages.get(key)
+                ? messages.get(key, argument)
                 : SearchPane.notice(messages, site.name().toLowerCase(Locale.ROOT), key.substring("error.".length()));
     }
 

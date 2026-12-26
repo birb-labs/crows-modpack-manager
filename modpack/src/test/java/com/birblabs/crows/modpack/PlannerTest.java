@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -670,5 +671,36 @@ class PlannerTest {
 
         assertEquals(List.of(), Planner.dependents(library(), target, Optional.empty()));
         assertEquals(List.of("needs"), Planner.dependents(library(), target, Optional.of(onCurseForge("200"))));
+    }
+
+    @Test
+    void installingSkipsWhatIsThereAndAddsRequirements() throws IOException {
+        installed("b", "b1", "release", true, false);
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z", "required:c"));
+        available("c", version("c1", "c", "release", "2026-01-01T00:00:00Z"));
+        catalogue("a", "b", "c", "d");
+        var wanted = new LinkedHashMap<ProjectRef, String>();
+        wanted.put(onModrinth("a"), "A");
+        wanted.put(onModrinth("b"), "B");
+        wanted.put(onModrinth("d"), "D");
+
+        var plan = planner.collection(instance(), ContentKind.MOD, wanted, library(), List.of(onModrinth("d")));
+
+        assertEquals(List.of("INSTALL a a1", "INSTALL c c1"), summary(plan.items()));
+        assertTrue(plan.unavailable().isEmpty());
+    }
+
+    @Test
+    void aRemovedProjectIsListedByName() {
+        available("a", version("a1", "a", "release", "2026-01-01T00:00:00Z"));
+        catalogue("a");
+        var wanted = new LinkedHashMap<ProjectRef, String>();
+        wanted.put(onModrinth("gone"), "Gone Mod");
+        wanted.put(onModrinth("a"), "A");
+
+        var plan = planner.collection(instance(), ContentKind.MOD, wanted, List.of(), List.of());
+
+        assertEquals(List.of("INSTALL a a1"), summary(plan.items()));
+        assertEquals(List.of("Gone Mod"), plan.unavailable());
     }
 }
