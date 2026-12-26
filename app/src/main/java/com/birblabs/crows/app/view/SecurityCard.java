@@ -20,22 +20,32 @@ final class SecurityCard extends VBox {
     private final boolean offline;
 
     SecurityCard(ViewState state, AccountActions actions) {
+        this(state, actions, false);
+    }
+
+    /** While two-step verification has to be set up, the rest is refused by the server and left out. */
+    SecurityCard(ViewState state, AccountActions actions, boolean enrolling) {
         var signedIn = (Session.SignedIn) state.account().session();
         this.state = state;
         this.actions = actions;
         this.account = signedIn.account();
         this.offline = signedIn.offline();
-        section("username", "security.username", account.username(), Icon.PENCIL, "security.change", this::username);
-        section("email", "security.email", account.email(), Icon.PENCIL, "security.change", this::email);
-        var changed = account.passwordChangedAt() == 0 ? null
-                : text("security.password.changed", date(account.passwordChangedAt()));
-        section("password", "security.password", changed, Icon.PENCIL, "security.change", this::password);
+        if (!enrolling) {
+            section("username", "security.username", account.username(), Icon.PENCIL, "security.change",
+                    this::username);
+            section("email", "security.email", account.email(), Icon.PENCIL, "security.change", this::email);
+            var changed = account.passwordChangedAt() == 0 ? null
+                    : text("security.password.changed", date(account.passwordChangedAt()));
+            section("password", "security.password", changed, Icon.PENCIL, "security.change", this::password);
+        }
         var mfa = text(mfaHint(account), account.recoveryCodesLeft());
         section("mfa", "security.mfa", mfa, Icon.GEAR, "security.manage", this::twoSteps);
         var names = account.passkeys().stream().map(Account.Passkey::name).collect(Collectors.joining(", "));
         section("passkeys", "security.passkeys", names.isEmpty() ? text("security.passkeys.none") : names, Icon.GEAR,
                 "security.manage", this::passkeys);
-        section("sessions", "security.sessions", null, Icon.EYE, "security.sessions.view", this::sessions);
+        if (!enrolling) {
+            section("sessions", "security.sessions", null, Icon.EYE, "security.sessions.view", this::sessions);
+        }
 
         var signOut = icon("sign-out", Icon.SIGN_OUT, "security.signOut", actions::signOut);
         var row = new HBox(8, signOut);

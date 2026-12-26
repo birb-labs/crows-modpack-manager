@@ -54,6 +54,13 @@ final class UsersPage extends VBox {
             open.setDisable(state.account().busy());
             box.getChildren().add(Ui.line(
                     Ui.titled(state.messages().get("users.open"), state.messages().get("users.open.hint")), Ui.wrap(open)));
+            var own = ((Session.SignedIn) state.account().session()).account();
+            var secured = own.totp() || !own.passkeys().isEmpty();
+            var required = new ToggleSwitch("require-mfa", state.messages().get("users.mfaRequired"),
+                    users.requireMfa(), actions::setRequireMfa);
+            required.setDisable(state.account().busy() || !secured && !users.requireMfa());
+            box.getChildren().add(Ui.line(Ui.titled(state.messages().get("users.mfaRequired"),
+                    state.messages().get("users.mfaRequired.hint")), Ui.wrap(required)));
         }
         return box;
     }

@@ -58,6 +58,8 @@ public final class AccountController implements AccountActions {
     private List<String> recoveryCodes = List.of();
     private List<SessionInfo> sessions = List.of();
     private String openPanel;
+    private Tab tab = Tab.HOME;
+    private boolean wasHeld;
 
     public AccountController(AccountService service, Executor background, Consumer<Runnable> ui, Consumer<URI> openBrowser,
             Drafts drafts, Runnable onChange) {
@@ -89,7 +91,7 @@ public final class AccountController implements AccountActions {
                         if (outdated) {
                             messageKey = "error.update_required";
                         }
-                        onChange.run();
+                        changed();
                     });
                 } catch (RuntimeException e) {
                     e.printStackTrace();
@@ -149,7 +151,7 @@ public final class AccountController implements AccountActions {
         forgetPanel();
         openPanel = next;
         messageKey = null;
-        onChange.run();
+        changed();
         if ("sessions".equals(next)) {
             loadSessions();
         } else if ("passkeys".equals(next)) {
@@ -164,12 +166,41 @@ public final class AccountController implements AccountActions {
         results = null;
         viewing = null;
         createdLink = null;
+        this.tab = tab;
+        wasHeld = held();
         onChange.run();
+        if (session instanceof Session.SignedIn(var account, var offline) && account.mustEnroll()) {
+            // Only the account itself may be asked about, and it may have been set up elsewhere meanwhile.
+            if (tab != Tab.HOME && tab != Tab.SETTINGS) {
+                reload();
+            }
+            return;
+        }
+        load(tab);
+    }
+
+    private void load(Tab tab) {
         switch (tab) {
             case PROFILE -> reload();
             case FRIENDS -> loadFriends();
             case USERS -> loadUsers();
             case HOME, MODPACKS, SETTINGS -> {}
+        }
+    }
+
+    // Held on the setup screen: nothing set up yet, or the recovery codes just shown not yet dismissed.
+    private boolean held() {
+        return session instanceof Session.SignedIn(var account, var offline) && account.mfaRequired()
+                && (account.mustEnroll() || !recoveryCodes.isEmpty());
+    }
+
+    private void changed() {
+        var held = held();
+        var released = wasHeld && !held;
+        wasHeld = held;
+        onChange.run();
+        if (released) {
+            load(tab);
         }
     }
 
@@ -428,6 +459,11 @@ public final class AccountController implements AccountActions {
         administer(() -> service.api().setRegistration(open));
     }
 
+    @Override
+    public void setRequireMfa(boolean required) {
+        administer(() -> service.api().setRequireMfa(required));
+    }
+
     private record Reloaded(Session session, byte[] photo) {}
 
     private record Visit(PersonProfile profile, byte[] photo) {}
@@ -441,7 +477,8 @@ public final class AccountController implements AccountActions {
     private Reloaded current() {
         var fresh = service.refresh();
         byte[] photo = null;
-        if (fresh instanceof Session.SignedIn(var account, var offline) && !offline && account.avatarVersion() != null) {
+        if (fresh instanceof Session.SignedIn(var account, var offline) && !offline && !account.mustEnroll()
+                && account.avatarVersion() != null) {
             photo = service.api().avatar(account.id()).orElse(null);
         }
         return new Reloaded(fresh, photo);
@@ -569,7 +606,7 @@ public final class AccountController implements AccountActions {
         ui.accept(() -> {
             pending--;
             result.run();
-            onChange.run();
+            changed();
         });
     }
 
@@ -578,7 +615,7 @@ public final class AccountController implements AccountActions {
             case ApiException e when e.status() == 401 && e.code().equals("unauthorized") -> adopt(service::expire);
             case ApiException e -> {
                 messageKey = "error." + e.code();
-                if (e.code().equals("forbidden")) {
+                if (e.code().equals("forbidden") || e.code().equals("mfa_required")) {
                     // unlike reload(), keeps the message that explains why the page changed
                     adopt(service::refresh);
                 }
@@ -599,7 +636,7 @@ public final class AccountController implements AccountActions {
             var changed = change.get();
             ui.accept(() -> {
                 show(changed);
-                onChange.run();
+                changed();
             });
         });
     }

@@ -16,8 +16,14 @@ public record Account(
         Map<String, Visibility> visibility,
         int pendingRequests,
         String avatarVersion,
-        Kdf.Params kdf) {
+        Kdf.Params kdf,
+        boolean mfaRequired) {
     public record Passkey(String id, String name, long createdAt, Long lastUsedAt) {}
+
+    /** The server answers this account almost nothing until it sets up two-step verification. */
+    public boolean mustEnroll() {
+        return mfaRequired && !totp && passkeys.isEmpty();
+    }
 
     public Visibility visibilityOf(ProfileField field) {
         return visibility.getOrDefault(field.key(), Visibility.ME);

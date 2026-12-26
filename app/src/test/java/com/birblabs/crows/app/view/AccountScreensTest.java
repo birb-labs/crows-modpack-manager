@@ -13,6 +13,7 @@ import com.birblabs.crows.account.AdminUsers;
 import com.birblabs.crows.account.Friends;
 import com.birblabs.crows.account.Person;
 import com.birblabs.crows.account.Role;
+import com.birblabs.crows.account.Session;
 import java.util.ArrayList;
 import java.util.List;
 import javafx.scene.Node;
@@ -69,7 +70,7 @@ class AccountScreensTest {
     @Test
     void users_has_registration_and_people_apart() {
         FxToolkit.run(() -> {
-            var account = with(null, new AdminUsers(List.of(user("9", "bia", MEMBER)), true));
+            var account = with(null, new AdminUsers(List.of(user("9", "bia", MEMBER)), true, false));
             var page = new UsersPage(views.view(Tab.USERS, account), views.record(AccountActions.class));
             assertTrue(ids(page).contains("registration"));
             assertThrows(AssertionError.class, () -> FxToolkit.find(page, Button.class, "delete-9"));
@@ -87,7 +88,7 @@ class AccountScreensTest {
         FxToolkit.run(() -> {
             views.drafts.set("users-tab", "PEOPLE");
 
-            var page = new UsersPage(views.view(Tab.USERS, with(null, new AdminUsers(List.of(), false))),
+            var page = new UsersPage(views.view(Tab.USERS, with(null, new AdminUsers(List.of(), false, false))),
                     views.record(AccountActions.class));
 
             assertTrue(ids(page).contains("create-user"));
@@ -140,6 +141,47 @@ class AccountScreensTest {
             var curseforge = FxToolkit.find(page, ToggleButton.class, "provider-CURSEFORGE");
             assertEquals("", curseforge.getText());
             assertEquals("CurseForge", curseforge.getAccessibleText());
+        });
+    }
+
+    private static final String[] UNSECURED = {
+        "\"totp\":true", "\"totp\":false,\"mfaRequired\":true",
+        "{\"id\":\"p1\",\"name\":\"Laptop\",\"createdAt\":1,\"lastUsedAt\":null}", ""};
+
+    @Test
+    void only_play_and_settings_stay_open_until_two_steps_are_set_up() {
+        var held = Views.state(Views.signedIn(UNSECURED));
+        for (var tab : Tab.values()) {
+            assertEquals(tab != Tab.HOME && tab != Tab.SETTINGS, MainView.gated(held, tab), tab.name());
+            assertTrue(!MainView.gated(Views.state(Views.signedIn()), tab));
+            assertTrue(!MainView.gated(Views.state(new Session.Guest()), tab));
+        }
+    }
+
+    @Test
+    void the_setup_screen_offers_only_what_the_server_still_allows() {
+        FxToolkit.run(() -> {
+            var page = new EnrollPage(views.view(Tab.FRIENDS, Views.state(Views.signedIn(UNSECURED))),
+                    views.record(AccountActions.class));
+
+            var ids = ids(page);
+            assertTrue(ids.containsAll(List.of("open-mfa", "open-passkeys", "sign-out", "delete")), ids.toString());
+            assertTrue(!ids.contains("open-username") && !ids.contains("open-sessions"), ids.toString());
+        });
+    }
+
+    @Test
+    void requiring_two_steps_is_offered_only_to_whoever_has_it() {
+        FxToolkit.run(() -> {
+            var users = new AdminUsers(List.of(), false, false);
+            var secured = new UsersPage(views.view(Tab.USERS, with(null, users)), views.record(AccountActions.class));
+            assertTrue(!FxToolkit.find(secured, ToggleSwitch.class, "require-mfa").isDisabled());
+
+            var base = Views.state(Views.signedIn(UNSECURED));
+            var bare = new AccountState(base.session(), base.server(), false, null, false, null, null, null, null,
+                    users, null, null, List.of(), List.of(), null, java.util.Map.of());
+            var page = new UsersPage(views.view(Tab.USERS, bare), views.record(AccountActions.class));
+            assertTrue(FxToolkit.find(page, ToggleSwitch.class, "require-mfa").isDisabled());
         });
     }
 }

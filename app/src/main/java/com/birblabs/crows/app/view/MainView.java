@@ -29,7 +29,7 @@ public final class MainView extends BorderPane {
         }
         setTop(strip());
         setLeft(new Sidebar(state, actions, account));
-        if (state.tab() == Tab.MODPACKS) {
+        if (state.tab() == Tab.MODPACKS && !gated(state.account(), state.tab())) {
             var body = new VBox(modpacks);
             VBox.setVgrow(modpacks, Priority.ALWAYS);
             if (state.account().messageKey() != null) {
@@ -54,6 +54,13 @@ public final class MainView extends BorderPane {
         setBottom(footer);
     }
 
+    /** Whether the tab waits behind the setup of two-step verification; playing and settings never do. */
+    static boolean gated(AccountState account, Tab tab) {
+        return tab != Tab.HOME && tab != Tab.SETTINGS
+                && account.session() instanceof Session.SignedIn(var signed, var offline) && signed.mfaRequired()
+                && (signed.mustEnroll() || !account.recoveryCodes().isEmpty());
+    }
+
     static ImageView logo(int size) {
         var logo = new ImageView(new Image(MainView.class.getResource("/com/birblabs/crows/app/icon.png").toExternalForm()));
         logo.setFitWidth(size);
@@ -69,6 +76,9 @@ public final class MainView extends BorderPane {
 
     private static Region page(ViewState state, ViewActions actions, AccountActions account, VBox content) {
         content.setMaxWidth(720);
+        if (gated(state.account(), state.tab())) {
+            return card(new EnrollPage(state, account));
+        }
         return switch (state.tab()) {
             case HOME -> card(new HomePage(state, actions));
             case MODPACKS -> throw new IllegalStateException("The tab is placed without a page");

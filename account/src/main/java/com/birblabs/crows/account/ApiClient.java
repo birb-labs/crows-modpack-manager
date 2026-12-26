@@ -219,6 +219,10 @@ public final class ApiClient {
         send("PUT", "/api/admin/settings", Map.of("registrationOpen", open));
     }
 
+    public void setRequireMfa(boolean required) {
+        send("PUT", "/api/admin/settings", Map.of("requireMfa", required));
+    }
+
     private <T> T get(String path, Type type) {
         return read(send("GET", path, null), type);
     }

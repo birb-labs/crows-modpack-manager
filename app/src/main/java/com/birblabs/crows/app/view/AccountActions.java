@@ -77,4 +77,6 @@ public interface AccountActions {
     void resetMfa(String id);
 
     void setRegistration(boolean open);
+
+    void setRequireMfa(boolean required);
 }

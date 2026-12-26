@@ -345,6 +345,79 @@ class AccountControllerTest {
         return server.requests.stream().anyMatch(request -> request.method().equals(method) && request.path().equals(path));
     }
 
+    private static final String UNSECURED = FakeServer.ACCOUNT
+            .replace("\"totp\":true", "\"totp\":false,\"mfaRequired\":true")
+            .replace("{\"id\":\"p1\",\"name\":\"Laptop\",\"createdAt\":1,\"lastUsedAt\":null}", "");
+
+    private void signedInWithoutTwoSteps() {
+        store.save(new AccountStore.Stored("token", ACCOUNT));
+        server.json("/api/me", 200, UNSECURED);
+        controller.start();
+        drain();
+    }
+
+    @Test
+    void anAccountThatStillHasToEnrolLoadsOnlyItself() {
+        signedInWithoutTwoSteps();
+        server.requests.clear();
+
+        controller.opened(Tab.FRIENDS);
+        drain();
+        controller.opened(Tab.USERS);
+        drain();
+        controller.opened(Tab.MODPACKS);
+        drain();
+
+        assertTrue(requested("GET", "/api/me"));
+        assertTrue(server.requests.stream().allMatch(request -> request.path().equals("/api/me")),
+                server.requests.toString());
+    }
+
+    @Test
+    void whatWasHeldBackLoadsOnceTheRecoveryCodesAreRead() {
+        signedInWithoutTwoSteps();
+        controller.opened(Tab.FRIENDS);
+        drain();
+        server.json("/api/me/totp/setup", 200, "{\"secret\":\"ABC\",\"uri\":\"otpauth://x\"}");
+        server.json("/api/me/totp/enable", 200, "{\"recoveryCodes\":[\"a-b\"]}");
+        server.json("/api/friends", 200, friends(BRUNO, ""));
+
+        controller.openPanel("mfa");
+        drafts.set("totp.code", "123456");
+        server.json("/api/me", 200, FakeServer.ACCOUNT.replace("\"totp\":true", "\"totp\":true,\"mfaRequired\":true"));
+        controller.confirmTotp();
+        drain();
+        assertFalse(requested("GET", "/api/friends"));
+
+        controller.openPanel("mfa");
+        drain();
+
+        assertEquals("bruno", controller.state().friends().friends().getFirst().username());
+    }
+
+    @Test
+    void beingToldToEnrolReadsTheAccountAgain() {
+        signedIn();
+        server.json("/api/friends", 403, "{\"error\":\"mfa_required\"}");
+        server.json("/api/me", 200, UNSECURED);
+        controller.loadFriends();
+        drain();
+
+        assertEquals("error.mfa_required", controller.state().messageKey());
+        assertTrue(((Session.SignedIn) controller.state().session()).account().mustEnroll());
+    }
+
+    @Test
+    void managersCanRequireTwoSteps() {
+        signedIn();
+        server.json("/api/admin/users", 200, users(true));
+
+        controller.setRequireMfa(true);
+        drain();
+
+        assertEquals("{\"requireMfa\":true}", sent("/api/admin/settings"));
+    }
+
     @Test
     void selectingFriendsOrUsersLoadsIt() {
         signedIn();
