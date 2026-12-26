@@ -3,13 +3,15 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Categories;
-import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Insight;
+import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.ItemKeys;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.Shelf;
+import com.birblabs.crows.modpack.Tag;
+import com.birblabs.crows.modpack.UserLibrary;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,6 +47,10 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     private final NameBar nameBar = new NameBar();
     private final SelectionBar selectionBar = new SelectionBar();
     private final MenuButton groupMenu = new MenuButton();
+    private final Button tagsButton = new Button();
+    private UserLibrary library = UserLibrary.empty();
+    private Runnable onFirstTag = () -> {};
+    private Runnable onTags = () -> {};
     private final Button newFolder = new Button();
     private Grouping grouping = Grouping.NONE;
     private Consumer<Grouping> onGrouping = chosen -> {};
@@ -68,11 +74,28 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         newFolder.setGraphic(Icon.FOLDER_PLUS.node(18));
         newFolder.setMinWidth(USE_PREF_SIZE);
         newFolder.setOnAction(event -> ask("folder.name", "", name -> actions.createFolder("", name)));
-        table.tools().getChildren().addAll(0, List.of(groupMenu, newFolder));
+        tagsButton.setId("tags");
+        tagsButton.getStyleClass().addAll("ghost", "icon-button");
+        tagsButton.setGraphic(Icon.TAG.node(18));
+        tagsButton.setMinWidth(USE_PREF_SIZE);
+        tagsButton.setOnAction(event -> onTags.run());
+        table.tools().getChildren().addAll(0, List.of(groupMenu, newFolder, tagsButton));
     }
 
     void grouping(Grouping chosen) {
         grouping = chosen;
+    }
+
+    void library(UserLibrary kept) {
+        library = kept;
+    }
+
+    void onFirstTag(Runnable listener) {
+        onFirstTag = listener;
+    }
+
+    void onTags(Runnable listener) {
+        onTags = listener;
     }
 
     void onGrouping(Consumer<Grouping> listener) {
@@ -106,7 +129,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         for (var item : open.installed()) {
             var row = row(item, open.twins().get(item.file()), open.updates().get(item.file()),
                     item.record().map(record -> open.about().get(record.ref())).orElse(null),
-                    open.facts().get(item.file()), titles, messages);
+                    open.facts().get(item.file()), titles, messages, tagging().of(item));
             files.put(row.key(), item);
             rows.add(row);
         }
@@ -133,6 +156,8 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         newFolder.setManaged(grouping == Grouping.FOLDER);
         newFolder.setAccessibleText(messages.get("folder.new"));
         newFolder.setTooltip(Ui.tip(messages.get("folder.new")));
+        tagsButton.setAccessibleText(messages.get("tags.title"));
+        tagsButton.setTooltip(Ui.tip(messages.get("tags.title")));
         var shape = List.of(messages, grouping);
         if (shape.equals(groupShape)) {
             return;
@@ -171,7 +196,11 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         move.setId("selection-move");
         move.getStyleClass().add("tool");
         move.getItems().setAll(targets(items));
-        selectionBar.update(messages, items.size(), List.of(move), table::unselect);
+        var tags = new MenuButton(messages.get("tags.title"));
+        tags.setId("selection-tags");
+        tags.getStyleClass().add("tool");
+        tags.getItems().setAll(tagging().menu(items, messages));
+        selectionBar.update(messages, items.size(), List.of(move, tags), table::unselect);
     }
 
     // Folders in the order of their paths, then the top and a new one.
@@ -234,7 +263,13 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         }
         var move = new Menu(messages.get("folder.move"));
         move.getItems().setAll(targets(items));
-        return new ContextMenu(move);
+        var tags = new Menu(messages.get("tags.title"));
+        tags.getItems().setAll(tagging().menu(items, messages));
+        return new ContextMenu(move, tags);
+    }
+
+    private TagChips.Tagging tagging() {
+        return new TagChips.Tagging(library, this::twin, actions, onFirstTag, onTags);
     }
 
     private Optional<Shelf.Folder> folder(Line.Header header) {
@@ -284,7 +319,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     }
 
     static ItemRow row(Installed item, ProjectRef twin, InstallPlan.Item update, Catalog.About known,
-            Insight.Facts facts, Map<Path, String> titles, Messages messages) {
+            Insight.Facts facts, Map<Path, String> titles, Messages messages, List<Tag> tags) {
         var record = item.record();
         var warnings = new ArrayList<String>();
         if (facts != null && item.enabled()) {
@@ -307,7 +342,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
                 record.map(ModRecord::versionNumber).orElse(""),
                 record.map(ModRecord::loaders).orElse(List.of()), known == null ? List.of() : known.creators(),
                 item.enabled(), record.filter(ModRecord::locked).isPresent(), update != null, List.copyOf(warnings),
-                known == null ? List.of() : Categories.names(known.categories()));
+                known == null ? List.of() : Categories.names(known.categories()), tags);
     }
 
     @Override

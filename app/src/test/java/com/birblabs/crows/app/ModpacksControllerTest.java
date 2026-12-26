@@ -13,6 +13,8 @@ import com.birblabs.crows.modpack.CurseForgeClient;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instances;
+import com.birblabs.crows.modpack.ItemKeys;
+import com.birblabs.crows.modpack.Tag;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModRecord;
@@ -67,7 +69,7 @@ class ModpacksControllerTest {
                 new Planner(client, forge, () -> preferred), new Changes(dir.resolve("undo"), client, target -> running),
                 new Discovery(client, forge, () -> preferred),
                 Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, forge),
-                new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), task -> worker.execute(task),
+                new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), dir.resolve("library.json"), task -> worker.execute(task),
                 task -> details.execute(task), ui::add, () -> {});
         server.json("/versions", 200, "[]");
     }
@@ -228,6 +230,36 @@ class ModpacksControllerTest {
         assertEquals("error.organize_damaged", controller.state().messageKey());
         assertEquals("{oops", Files.readString(dir.resolve("instances/alpha/crows-organize.json.broken-1")));
         assertEquals(List.of(), open().shelf().folders());
+    }
+
+    @Test
+    void aTagFollowsTheModToAnotherInstance() throws IOException {
+        instance("beta", "Beta");
+        mod("beta", "a", "a-2.jar");
+        openAlpha();
+        controller.saveTag(new Tag("", "Perf", 0, ""));
+        var tag = controller.state().library().tags().getFirst().id();
+
+        controller.tag(List.of(installed("A")), tag, true);
+        controller.close();
+        drain();
+        controller.open(controller.state().instances().get(1).instance());
+        drain();
+
+        var item = open().installed().getFirst();
+        assertEquals("Perf", controller.state().library()
+                .tagsOf(ItemKeys.read(item, Optional.empty())).getFirst().name());
+        assertTrue(Files.exists(dir.resolve("library.json")));
+    }
+
+    @Test
+    void aTakenTagNameIsExplained() {
+        openAlpha();
+        controller.saveTag(new Tag("", "Perf", 0, ""));
+
+        controller.saveTag(new Tag("", "perf", 0, ""));
+
+        assertEquals("error.tag_name", controller.state().messageKey());
     }
 
     @Test

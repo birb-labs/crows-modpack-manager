@@ -142,3 +142,14 @@
 .context-menu .menu-item:focused .label { -fx-text-fill: -c-ink; }
 .context-menu .menu-item .radio, .context-menu .menu-item:checked .check-mark { -fx-background-color: -c-amber; }
 .context-menu .menu .arrow { -fx-background-color: -c-muted; }
+.tag-chip { -fx-background-radius: 8; -fx-padding: 1 8; -fx-font-size: 12px; -fx-text-fill: white; }
+.swatch { -fx-background-radius: 8; }
+.tags-dialog { -fx-max-width: 620; }
+.tag-chip.tag-0, .swatch.tag-0 { -fx-background-color: #c0392b; }
+.tag-chip.tag-1, .swatch.tag-1 { -fx-background-color: #b45f06; }
+.tag-chip.tag-2, .swatch.tag-2 { -fx-background-color: #8a7300; }
+.tag-chip.tag-3, .swatch.tag-3 { -fx-background-color: #2e7d32; }
+.tag-chip.tag-4, .swatch.tag-4 { -fx-background-color: #00796b; }
+.tag-chip.tag-5, .swatch.tag-5 { -fx-background-color: #1f66b1; }
+.tag-chip.tag-6, .swatch.tag-6 { -fx-background-color: #6a4fb3; }
+.tag-chip.tag-7, .swatch.tag-7 { -fx-background-color: #a83279; }

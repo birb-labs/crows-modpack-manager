@@ -3,6 +3,7 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Families;
 import com.birblabs.crows.modpack.Shelf;
+import com.birblabs.crows.modpack.Tag;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -26,7 +27,7 @@ public enum Grouping {
             case FOLDER -> folders(rows, shelf, folderByRow, messages);
             case CREATOR -> named(rows, ItemRow::creators, messages);
             case CATEGORY -> named(rows, ItemRow::categories, messages);
-            case TAG -> named(rows, row -> List.of(), messages);
+            case TAG -> named(rows, row -> row.tags().stream().map(Tag::name).toList(), messages);
             case NAME -> {
                 var families = Families.of(rows.stream()
                         .map(row -> new Families.Member(row.key(), row.title(), row.creators()))

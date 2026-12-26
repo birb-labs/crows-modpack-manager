@@ -11,6 +11,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +71,8 @@ public final class ModpacksView extends VBox {
     private final SearchPane results;
     private final ModPage page;
     private final VersionDialog versions;
+    private final TagsDialog tags;
+    private boolean managingTags;
     private final HBox split = new HBox(14);
     private final InstallDialog install;
     private final BlockedDialog blocked;
@@ -89,9 +92,26 @@ public final class ModpacksView extends VBox {
         this.installed = new InstalledPane(actions, images::get);
         installed.onColumns(columns -> prefs.accept(view.prefs().withInstalled(columns)));
         installed.onGrouping(grouping -> prefs.accept(view.prefs().withGrouping(grouping)));
+        Runnable tagColumn = () -> {
+            var columns = EnumSet.copyOf(view.prefs().installed());
+            columns.add(Column.TAGS);
+            prefs.accept(view.prefs().withInstalled(columns));
+        };
+        Runnable manageTags = () -> {
+            managingTags = true;
+            update(view, state);
+        };
+        installed.onFirstTag(tagColumn);
+        installed.onTags(manageTags);
+        this.tags = new TagsDialog(actions, () -> {
+            managingTags = false;
+            update(view, state);
+        });
         this.results = new SearchPane(actions, images::get);
         results.onColumns(columns -> prefs.accept(view.prefs().withSearch(columns)));
         this.page = new ModPage(actions, openLink, images);
+        page.onFirstTag(tagColumn);
+        page.onTags(manageTags);
         this.versions = new VersionDialog(actions);
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
@@ -202,6 +222,7 @@ public final class ModpacksView extends VBox {
         var root = open.instance().root();
         if (!root.equals(shown)) {
             shown = root;
+            managingTags = false;
             filter.clear();
             searched = "";
             search.clear();
@@ -210,6 +231,8 @@ public final class ModpacksView extends VBox {
         header(open, modpacks.busy());
         choices(open, relabel);
         warning(open);
+        installed.library(modpacks.library());
+        page.library(modpacks.library());
         installed.grouping(view.prefs().grouping());
         installed.update(messages, open, view.prefs().installed(), modpacks.busy());
         filter.setPromptText(messages.count("modpacks.filter", open.installed().size()));
@@ -217,7 +240,7 @@ public final class ModpacksView extends VBox {
         set(options, open.searching()
                 ? List.of(choices, search, results.tools())
                 : List.of(choices, filter, installed.tools()));
-        visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null);
+        visible(options, open.pending() == null && open.blocked().isEmpty() && open.chooser() == null && !managingTags);
         body(open);
         show(instance);
         keepFocus(!open.blocked().isEmpty() ? blocked : open.pending() != null ? install
@@ -299,6 +322,11 @@ public final class ModpacksView extends VBox {
             return;
         }
         versions.forget();
+        if (managingTags) {
+            tags.update(messages, state.library());
+            set(content, List.of(tags));
+            return;
+        }
         Region list;
         if (open.searching()) {
             results.update(messages, language.locale(), open, view.prefs().search(), busy);

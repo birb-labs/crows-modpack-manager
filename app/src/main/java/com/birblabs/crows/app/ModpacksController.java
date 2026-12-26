@@ -12,33 +12,35 @@ import com.birblabs.crows.modpack.FileRef;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
-import com.birblabs.crows.modpack.ItemKeys;
-import com.birblabs.crows.modpack.JsonStore;
-import com.birblabs.crows.modpack.Organization;
-import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Instances;
+import com.birblabs.crows.modpack.ItemKeys;
+import com.birblabs.crows.modpack.JsonStore;
 import com.birblabs.crows.modpack.Library;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthException;
 import com.birblabs.crows.modpack.NewInstance;
+import com.birblabs.crows.modpack.Organization;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.SearchQuery;
+import com.birblabs.crows.modpack.Shelf;
+import com.birblabs.crows.modpack.Tag;
+import com.birblabs.crows.modpack.UserLibrary;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.Set;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -49,7 +51,9 @@ import java.util.stream.Stream;
 
 public final class ModpacksController implements ModpackActions {
     private record Content(List<Installed> installed, String undoable, String messageKey,
-            JsonStore.Loaded<Organization> organization) {}
+            JsonStore.Loaded<Organization> organization, JsonStore.Loaded<UserLibrary> library) {}
+
+    private record Listed(List<ModpacksState.Summary> summaries, JsonStore.Loaded<UserLibrary> library) {}
 
     private record Created(Instance instance, List<ModpacksState.Summary> summaries) {}
 
@@ -61,6 +65,7 @@ public final class ModpacksController implements ModpackActions {
     private final MetaClient meta;
     private final Supplier<ModRecord.Source> preferred;
     private final Path downloads;
+    private final JsonStore<UserLibrary> library;
     private final Executor background;
     // Lookups nobody is waiting on, kept apart so they never delay a click.
     private final Executor details;
@@ -97,6 +102,7 @@ public final class ModpacksController implements ModpackActions {
     private Path warned;
     private String undoable;
     private Organization organization = Organization.empty();
+    private UserLibrary user = UserLibrary.empty();
     private ModpacksState.Draft draft;
 
     // A confirmed plan waiting for files only the user can download.
@@ -110,7 +116,7 @@ public final class ModpacksController implements ModpackActions {
 
     public ModpacksController(Instances instances, Planner planner, Changes changes, Discovery discovery,
             Map<ModRecord.Source, Catalog> catalogs, MetaClient meta, Supplier<ModRecord.Source> preferred,
-            Path downloads, Executor background, Executor details, Consumer<Runnable> ui, Runnable onChange) {
+            Path downloads, Path libraryFile, Executor background, Executor details, Consumer<Runnable> ui, Runnable onChange) {
         this.instances = instances;
         this.planner = planner;
         this.changes = changes;
@@ -119,6 +125,7 @@ public final class ModpacksController implements ModpackActions {
         this.meta = meta;
         this.preferred = preferred;
         this.downloads = downloads;
+        this.library = new JsonStore<>(libraryFile, UserLibrary.class, UserLibrary::empty);
         this.background = background;
         this.details = details;
         this.ui = ui;
@@ -131,7 +138,7 @@ public final class ModpacksController implements ModpackActions {
                 found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
                 new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind));
-        return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite);
+        return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user);
     }
 
     @Override
@@ -185,8 +192,9 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void refresh() {
-        run(this::summaries, listed -> {
-            summaries = listed;
+        run(() -> new Listed(summaries(), library.load()), listed -> {
+            summaries = listed.summaries();
+            keep(listed.library());
             if (instance != null) {
                 load();
             }
@@ -786,6 +794,45 @@ public final class ModpacksController implements ModpackActions {
         organize(shelf -> shelf.open(group, open));
     }
 
+    @Override
+    public void saveTag(Tag tag) {
+        remember(current -> current.saveTag(tag));
+    }
+
+    @Override
+    public void deleteTag(String id) {
+        remember(current -> current.deleteTag(id));
+    }
+
+    @Override
+    public void tag(List<Installed> items, String tag, boolean on) {
+        var keys = items.stream()
+                .flatMap(item -> {
+                    var twin = Optional.ofNullable(twins.get(item.file()));
+                    return (on ? ItemKeys.written(item, twin) : ItemKeys.read(item, twin)).stream();
+                })
+                .toList();
+        remember(current -> current.tag(keys, tag, on));
+    }
+
+    private void remember(UnaryOperator<UserLibrary> change) {
+        messageKey = null;
+        messageSite = null;
+        try {
+            user = library.update(change);
+        } catch (ModrinthException e) {
+            messageKey = "error." + e.code();
+        }
+        onChange.run();
+    }
+
+    private void keep(JsonStore.Loaded<UserLibrary> loaded) {
+        user = loaded.value();
+        if (loaded.damaged() && messageKey == null) {
+            messageKey = "error.organize_damaged";
+        }
+    }
+
     private void organize(UnaryOperator<Shelf> change) {
         if (instance == null) {
             return;
@@ -898,7 +945,8 @@ public final class ModpacksController implements ModpackActions {
                 throw e;
             }
             var found = content(target, content);
-            return new Content(found.installed(), found.undoable(), "error." + e.code(), found.organization());
+            return new Content(found.installed(), found.undoable(), "error." + e.code(), found.organization(),
+                    found.library());
         }
         return content(target, content);
     }
@@ -979,7 +1027,7 @@ public final class ModpacksController implements ModpackActions {
     private Content content(Instance target, ContentKind content) {
         recover(target);
         return new Content(Library.list(target, content), changes.undoable(target).orElse(null), null,
-                organization(target).load());
+                organization(target).load(), library.load());
     }
 
     private void loaded(Content content) {
@@ -993,6 +1041,7 @@ public final class ModpacksController implements ModpackActions {
         if (content.organization().damaged() && messageKey == null) {
             messageKey = "error.organize_damaged";
         }
+        keep(content.library());
         var files = installed.stream().map(Installed::file).collect(Collectors.toSet());
         updates.keySet().retainAll(files);
         twins.keySet().retainAll(files);

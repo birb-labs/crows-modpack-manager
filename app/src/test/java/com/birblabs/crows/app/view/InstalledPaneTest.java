@@ -13,7 +13,10 @@ import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.ItemKeys;
 import com.birblabs.crows.modpack.Shelf;
+import com.birblabs.crows.modpack.Tag;
+import com.birblabs.crows.modpack.UserLibrary;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -124,7 +127,8 @@ class InstalledPaneTest {
                 Optional.empty(), Insight.State.MISSING)), List.of(), List.of(), List.of(), List.of(), true);
         var known = new Catalog.About("Jade", "https://x/i.png", List.of("Snownee"), false, List.of());
 
-        var row = InstalledPane.row(mod, new ProjectRef(CURSEFORGE, "5"), null, known, facts, Map.of(), Views.MESSAGES);
+        var row = InstalledPane.row(mod, new ProjectRef(CURSEFORGE, "5"), null, known, facts, Map.of(), Views.MESSAGES,
+                List.of());
 
         assertEquals("jade.jar", row.subtitle());
         assertEquals(MODRINTH, row.source());
@@ -136,7 +140,7 @@ class InstalledPaneTest {
                 Views.MESSAGES.get("warning.unused")), row.warnings());
 
         var off = InstalledPane.row(mod("jade", "modrinth", false, false), null, null, known, facts, Map.of(),
-                Views.MESSAGES);
+                Views.MESSAGES, List.of());
         assertTrue(off.warnings().isEmpty());
     }
 
@@ -354,6 +358,56 @@ class InstalledPaneTest {
                     List.of(), false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(),
                     Map.of(), null, null, Shelf.EMPTY), Column.defaults(), false);
             assertFalse(bar.isVisible());
+        });
+    }
+
+    private static UserLibrary library(Installed item, String... tags) {
+        var library = UserLibrary.empty();
+        for (var name : tags) {
+            library = library.saveTag(new Tag("", name, 2, ""));
+            var id = library.tags().getLast().id();
+            library = library.tag(ItemKeys.written(item, Optional.empty()), id, true);
+        }
+        return library;
+    }
+
+    @Test
+    void tags_show_as_chips_and_filter_the_list() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+            pane.library(library(mods.getFirst(), "Perf"));
+            pane.update(Views.MESSAGES, shelved(mods, Shelf.EMPTY, Map.of()),
+                    EnumSet.of(Column.NAME, Column.TAGS), false);
+            new Scene(new VBox(pane, pane.tools()), 1000, 600);
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+
+            assertEquals(1, pane.lookupAll(".tag-chip").size());
+            ((RadioMenuItem) item(pane, "table-filter", "filter-tag-Perf")).setSelected(true);
+            assertEquals(1, table(pane).getItems().size());
+        });
+    }
+
+    @Test
+    void the_first_tag_given_asks_for_the_column() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var first = new ArrayList<String>();
+            var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+            pane.library(UserLibrary.empty().saveTag(new Tag("", "Perf", 0, "")));
+            pane.onFirstTag(() -> first.add("column"));
+            pane.update(Views.MESSAGES, shelved(mods, Shelf.EMPTY, Map.of()), Column.defaults(), false);
+            new Scene(new VBox(pane, pane.tools()), 1000, 600);
+            table(pane).getSelectionModel().selectAll();
+
+            var tags = FxToolkit.find(pane, MenuButton.class, "selection-tags");
+            var box = (CheckMenuItem) tags.getItems().getFirst();
+            box.setSelected(true);
+            box.fire();
+
+            assertTrue(last("tag").endsWith(" true"), last("tag"));
+            assertEquals(List.of("column"), first);
         });
     }
 }

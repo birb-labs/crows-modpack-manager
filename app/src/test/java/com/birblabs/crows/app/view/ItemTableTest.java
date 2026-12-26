@@ -22,7 +22,7 @@ class ItemTableTest {
 
     private static ItemRow row(String key, String creator) {
         return new ItemRow(key, key, key + ".jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "", List.of(),
-                List.of(creator), true, false, false, List.of(), List.of());
+                List.of(creator), true, false, false, List.of(), List.of(), List.of());
     }
 
     private static ItemTable table(List<Group> groups, Set<String> closed) {
@@ -97,6 +97,20 @@ class ItemTableTest {
 
             assertEquals(List.of("b", "c"), table.selected());
             assertEquals(List.of("b", "c"), selections.getLast());
+        });
+    }
+
+    @Test
+    void aRowShownInTwoGroupsIsChosenOnce() {
+        FxToolkit.run(() -> {
+            var both = List.of(new Group("one", "one", List.of(), List.of("a")),
+                    new Group("two", "two", List.of(), List.of("a")));
+            var table = table(both, Set.of());
+            table.onSelection(keys -> {});
+
+            view(table).getSelectionModel().selectAll();
+
+            assertEquals(1, table.selected().stream().filter("a"::equals).count());
         });
     }
 

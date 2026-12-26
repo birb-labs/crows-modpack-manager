@@ -32,12 +32,13 @@ import com.birblabs.crows.modpack.Changes;
 import com.birblabs.crows.modpack.CurseForgeClient;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.DownloadFolder;
-import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.MetaClient;
+import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.RunningInstances;
+import com.birblabs.crows.modpack.UserLibrary;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
@@ -45,8 +46,8 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -274,7 +275,7 @@ public final class CrowsApp extends Application implements ViewActions {
                 Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, curseforge),
                 new MetaClient(MetaClient.DEFAULT, agent), preferred,
                 DownloadFolder.locate(env, Os.current(), Path.of(System.getProperty("user.home"))),
-                modpacksWorker, detailsWorker, Platform::runLater, this::renderModpacks);
+                dirs.root().resolve(UserLibrary.FILE), modpacksWorker, detailsWorker, Platform::runLater, this::renderModpacks);
     }
 
     private static void browse(URI url) {

@@ -4,7 +4,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 public enum Column {
-    PICTURE, NAME, SOURCES, VERSION, LOADER, CREATOR, ACTIONS, ENABLED;
+    PICTURE, NAME, SOURCES, VERSION, LOADER, CREATOR, TAGS, ACTIONS, ENABLED;
 
     public boolean optional() {
         return this != ACTIONS && this != ENABLED;

@@ -6,8 +6,9 @@ import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.ModRecord;
-import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.Project;
+import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.UserLibrary;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -29,6 +30,7 @@ import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
@@ -69,6 +71,10 @@ final class ModPage extends VBox {
     private ModpacksState.Open open;
     private ModpacksState.Page page;
     private Installed item;
+    private final HBox tags = new HBox(6);
+    private UserLibrary library = UserLibrary.empty();
+    private Runnable onFirstTag = () -> {};
+    private Runnable onTags = () -> {};
     private boolean busy;
     private boolean dark = true;
 
@@ -84,7 +90,8 @@ final class ModPage extends VBox {
             VBox.setVgrow(scroll, Priority.ALWAYS);
         }
         VBox.setVgrow(body, Priority.ALWAYS);
-        getChildren().addAll(heading, links, parts, body);
+        tags.setAlignment(Pos.CENTER_LEFT);
+        getChildren().addAll(heading, tags, links, parts, body);
     }
 
     void update(Messages messages, Locale locale, ModpacksState.Open open, boolean busy, boolean dark) {
@@ -118,10 +125,43 @@ final class ModPage extends VBox {
                     }));
         }
         heading();
+        tagLine();
         links();
         details();
         gallery();
         show(repaint);
+    }
+
+    void library(UserLibrary kept) {
+        library = kept;
+    }
+
+    void onFirstTag(Runnable listener) {
+        onFirstTag = listener;
+    }
+
+    void onTags(Runnable listener) {
+        onTags = listener;
+    }
+
+    // Only what is installed here can be tagged from the panel.
+    private void tagLine() {
+        tags.setVisible(item != null);
+        tags.setManaged(item != null);
+        if (item == null) {
+            return;
+        }
+        var tagging = new TagChips.Tagging(library, found -> Optional.ofNullable(open.twins().get(found.file())),
+                actions, onFirstTag, onTags);
+        var menu = new MenuButton();
+        menu.setId("page-tags");
+        menu.getStyleClass().add("tool");
+        menu.setGraphic(Icon.TAG.node(16));
+        menu.setAccessibleText(messages.get("tags.title"));
+        menu.setTooltip(Ui.tip(messages.get("tags.title")));
+        menu.getItems().setAll(tagging.menu(List.of(item), messages));
+        tags.getChildren().setAll(menu);
+        tagging.of(item).forEach(tag -> tags.getChildren().add(TagChips.chip(tag)));
     }
 
     void imagesArrived() {

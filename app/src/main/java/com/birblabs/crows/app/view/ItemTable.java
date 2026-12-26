@@ -2,6 +2,7 @@ package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ModRecord;
+import com.birblabs.crows.modpack.Tag;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -168,6 +169,7 @@ final class ItemTable extends VBox {
         return table.getSelectionModel().getSelectedItems().stream()
                 .filter(Line.Item.class::isInstance)
                 .map(line -> ((Line.Item) line).row().key())
+                .distinct()
                 .toList();
     }
 
@@ -281,7 +283,8 @@ final class ItemTable extends VBox {
                 .forEach(kept::add);
         kept.add(Column.NAME);
         var room = table.getWidth() - 16;
-        for (var spare : List.of(Column.CREATOR, Column.LOADER, Column.SOURCES, Column.VERSION, Column.PICTURE,
+        for (var spare : List.of(Column.CREATOR, Column.LOADER, Column.SOURCES, Column.TAGS, Column.VERSION,
+                Column.PICTURE,
                 toggles ? Column.ACTIONS : Column.PICTURE)) {
             if (room > 0 && kept.stream().mapToDouble(column -> columns.get(column).getMinWidth()).sum() > room) {
                 kept.remove(spare);
@@ -334,6 +337,7 @@ final class ItemTable extends VBox {
             case VERSION -> sized(table, 70, 130);
             case LOADER -> sized(table, 60, 90);
             case CREATOR -> sized(table, 70, 110);
+            case TAGS -> sized(table, 90, 150);
             case ACTIONS -> fixed(table, toggles ? 178 : 86);
             case ENABLED -> fixed(table, 62);
         }
@@ -485,6 +489,15 @@ final class ItemTable extends VBox {
             case VERSION -> plain(row.version());
             case LOADER -> plain(String.join(", ", row.loaders()));
             case CREATOR -> plain(String.join(", ", row.creators()));
+            case TAGS -> {
+                var chips = new HBox(4);
+                chips.setAlignment(Pos.CENTER_LEFT);
+                row.tags().forEach(tag -> chips.getChildren().add(TagChips.chip(tag)));
+                if (!row.tags().isEmpty()) {
+                    Tooltip.install(chips, Ui.tip(row.tags().stream().map(Tag::name).collect(Collectors.joining(", "))));
+                }
+                yield chips;
+            }
             case ACTIONS -> {
                 var box = new HBox(4);
                 box.setAlignment(Pos.CENTER_LEFT);
@@ -563,10 +576,12 @@ final class ItemTable extends VBox {
             loaders.addAll(row.loaders());
             creators.addAll(row.creators());
         });
-        var filtersNow = List.of(messages, List.copyOf(loaders), List.copyOf(creators));
+        var tags = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        rows.forEach(row -> row.tags().forEach(tag -> tags.add(tag.name())));
+        var filtersNow = List.of(messages, List.copyOf(loaders), List.copyOf(creators), List.copyOf(tags));
         if (!filtersNow.equals(filterShape)) {
             filterShape = filtersNow;
-            filterMenu(loaders, creators);
+            filterMenu(loaders, creators, tags);
         }
     }
 
@@ -596,7 +611,7 @@ final class ItemTable extends VBox {
         columnMenu.getItems().setAll(entries);
     }
 
-    private void filterMenu(Set<String> loaders, Set<String> creators) {
+    private void filterMenu(Set<String> loaders, Set<String> creators, Set<String> tags) {
         filterMenu.setAccessibleText(messages.get("table.filter"));
         filterMenu.setTooltip(Ui.tip(messages.get("table.filter")));
         var sites = new LinkedHashMap<String, ModRecord.Source>();
@@ -610,6 +625,10 @@ final class ItemTable extends VBox {
                 ItemFilter::withLoader));
         entries.add(choice("creator", messages.get("column.creator"), same(creators), value -> value,
                 filter.creator(), ItemFilter::withCreator));
+        if (!tags.isEmpty()) {
+            entries.add(choice("tag", messages.get("column.tags"), same(tags), value -> value, filter.tag(),
+                    ItemFilter::withTag));
+        }
         if (toggles) {
             var states = new LinkedHashMap<String, Boolean>();
             states.put("true", true);

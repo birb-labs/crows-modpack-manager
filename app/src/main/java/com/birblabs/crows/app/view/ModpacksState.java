@@ -14,6 +14,7 @@ import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.Shelf;
+import com.birblabs.crows.modpack.UserLibrary;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +22,7 @@ import java.util.Optional;
 
 /** The message site is set when the message is about one of the two sites. */
 public record ModpacksState(List<Summary> instances, Open open, Draft draft, boolean busy, String messageKey,
-        ModRecord.Source messageSite) {
+        ModRecord.Source messageSite, UserLibrary library) {
     /** The instance being created. */
     public record Draft(List<String> minecraftVersions, String minecraft, Optional<Loader> loader,
             List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion) {}
