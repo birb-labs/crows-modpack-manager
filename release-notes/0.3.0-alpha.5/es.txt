@@ -1,0 +1,4 @@
+La exigencia de 2 pasos se nota al abrir Modpacks, y CurseForge dice cuando es el motivo
+Quitar el último método de 2 pasos ahora explica cómo cambiarlo
+La pantalla de 2 pasos avisa cuando no hay conexión
+Los creadores de los mods se piden de nuevo cuando la consulta falla

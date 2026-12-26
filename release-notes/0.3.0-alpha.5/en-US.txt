@@ -1,0 +1,4 @@
+A new two-step requirement is noticed when Modpacks is opened, and CurseForge says when it is the reason
+Removing the last two-step method now explains how to replace it
+The two-step screen says when there is no connection
+Mod creators are asked for again when the query fails

@@ -1,0 +1,4 @@
+A exigência de 2 etapas é percebida ao abrir Modpacks, e o CurseForge diz quando ela é o motivo
+Remover o último método de 2 etapas agora explica como trocá-lo
+A tela de 2 etapas avisa quando falta conexão
+Criadores dos mods são buscados de novo quando a consulta falha
