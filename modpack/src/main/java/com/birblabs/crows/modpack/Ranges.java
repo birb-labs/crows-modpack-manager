@@ -158,7 +158,9 @@ public final class Ranges {
             return Optional.empty();
         }
         var result = mine.get().compareCore(theirs.get());
-        if (result == 0 && (mine.get().pre() != null || theirs.get().pre() != null)) {
+        // Maven ranks a build suffix, which the numbers leave out.
+        if (result == 0 && (mine.get().pre() != null || theirs.get().pre() != null
+                || version.contains("+") || bound.contains("+"))) {
             return Optional.empty();
         }
         return Optional.of(Integer.signum(result));

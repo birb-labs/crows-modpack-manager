@@ -13,28 +13,32 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.jar.Manifest;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
 /** What a mod file says about itself, for every loader it describes itself to. */
-public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo> nested) {
+public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo> nested, boolean complete) {
     public enum Format { FABRIC, QUILT, FORGE, NEOFORGE, MCMOD }
 
     public enum Kind { REQUIRED, BREAKS, CONFLICTS }
 
     public record Dep(String id, Kind kind, Ranges.Range range) {}
 
-    public record Mod(String id, String name, String version, List<Dep> depends, List<String> provides,
+    /** Provides maps each other id the mod answers to onto the version it answers with. */
+    public record Mod(String id, String name, String version, List<Dep> depends, Map<String, String> provides,
             String license) {}
 
     private static final int TEXT_LIMIT = 1 << 20;
     private static final int NESTED_LIMIT = 64 << 20;
-    private static final int DEPTH = 3;
+    private static final int DEPTH = 6;
     private static final String FABRIC = "fabric.mod.json";
     private static final String QUILT = "quilt.mod.json";
     private static final String FORGE = "META-INF/mods.toml";
@@ -48,6 +52,7 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
     }
 
     public static JarInfo read(Path file) {
+        var budget = new long[] {4L * NESTED_LIMIT};
         try (var zip = new ZipFile(file.toFile())) {
             return read((name, limit) -> {
                 var entry = zip.getEntry(name);
@@ -56,9 +61,10 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
                 }
                 try (var input = zip.getInputStream(entry)) {
                     var bytes = input.readNBytes(limit + 1);
+                    budget[0] -= bytes.length;
                     return bytes.length > limit ? null : bytes;
                 }
-            }, 0, new long[] {4L * NESTED_LIMIT});
+            }, 0, budget);
         } catch (IOException | RuntimeException e) {
             throw new ModrinthException("broken_jar", e);
         }
@@ -94,45 +100,54 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
                     .forEach(jar -> add(inner, string(jar, "path"))));
         }
         var nested = new ArrayList<JarInfo>();
-        for (var name : inner) {
+        var complete = true;
+        for (var name : new LinkedHashSet<>(inner)) {
             var bytes = depth < DEPTH && budget[0] > 0 ? entries.get(name, NESTED_LIMIT) : null;
             if (bytes == null) {
+                complete = false;
                 continue;
             }
-            budget[0] -= bytes.length;
             try {
-                var found = unpack(bytes);
-                if (!found.isEmpty()) {
-                    nested.add(read((entry, limit) -> {
-                        var data = found.get(entry);
-                        return data == null || data.length > limit ? null : data;
-                    }, depth + 1, budget));
-                }
+                var found = unpack(bytes, budget);
+                var child = read((entry, limit) -> {
+                    var data = found.get(entry);
+                    return data == null || data.length > limit ? null : data;
+                }, depth + 1, budget);
+                complete &= child.complete();
+                nested.add(child);
             } catch (IOException | RuntimeException e) {
-                // The loader reports its own nested files; here they only add what they provide.
+                // The loader reports its own nested files; here they may have provided something.
+                complete = false;
             }
         }
-        return new JarInfo(mods, nested);
+        return new JarInfo(mods, nested, complete);
     }
 
-    private static Map<String, byte[]> unpack(byte[] jar) throws IOException {
+    private static Map<String, byte[]> unpack(byte[] jar, long[] budget) throws IOException {
         var found = new HashMap<String, byte[]>();
-        var total = 0L;
+        var buffer = new byte[1 << 16];
+        var entries = 0;
         try (var zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                entries++;
                 var name = entry.getName();
-                var wanted = name.endsWith(".jar") || List.of(FABRIC, QUILT, FORGE, NEOFORGE, MCMOD, JARJAR, MANIFEST)
-                        .contains(name);
-                if (!wanted) {
-                    continue;
+                if (name.endsWith(".jar") || List.of(FABRIC, QUILT, FORGE, NEOFORGE, MCMOD, JARJAR, MANIFEST)
+                        .contains(name)) {
+                    var bytes = zip.readNBytes(name.endsWith(".jar") ? NESTED_LIMIT : TEXT_LIMIT);
+                    budget[0] -= bytes.length;
+                    found.put(name, bytes);
                 }
-                var bytes = zip.readNBytes(name.endsWith(".jar") ? NESTED_LIMIT : TEXT_LIMIT);
-                total += bytes.length;
-                if (total > 2L * NESTED_LIMIT) {
-                    break;
+                // What is skipped is inflated all the same, so it counts too.
+                for (int read; budget[0] > 0 && (read = zip.read(buffer)) > 0; ) {
+                    budget[0] -= read;
                 }
-                found.put(name, bytes);
+                if (budget[0] <= 0) {
+                    throw new IOException("too large");
+                }
             }
+        }
+        if (entries == 0) {
+            throw new IOException("not a jar");
         }
         return found;
     }
@@ -165,10 +180,13 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
             dependencies(root.get("breaks"), Kind.BREAKS, depends);
             dependencies(root.get("conflicts"), Kind.CONFLICTS, depends);
         }
-        var provides = array(root.get("provides")).map(JarInfo::string).filter(name -> !name.isEmpty()).toList();
+        var version = string(root, "version");
+        var provides = new LinkedHashMap<String, String>();
+        array(root.get("provides")).map(JarInfo::string).filter(name -> !name.isEmpty())
+                .forEach(name -> provides.put(name, version));
         array(root.get("jars")).forEach(jar -> add(inner, string(jar, "file")));
-        mods.put(Format.FABRIC, List.of(new Mod(id, or(string(root, "name"), id), string(root, "version"), depends,
-                provides, license(root.get("license")))));
+        mods.put(Format.FABRIC, List.of(new Mod(id, or(string(root, "name"), id), version, depends, provides,
+                license(root.get("license")))));
     }
 
     private static void dependencies(JsonElement block, Kind kind, List<Dep> depends) {
@@ -199,17 +217,24 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
             return;
         }
         var depends = new ArrayList<Dep>();
-        quiltDependencies(loader.get("depends"), Kind.REQUIRED, depends);
-        quiltDependencies(loader.get("breaks"), Kind.BREAKS, depends);
-        var provides = array(loader.get("provides"))
-                .map(entry -> entry.isJsonObject() ? string(entry, "id") : string(entry))
-                .map(JarInfo::plainId)
-                .filter(name -> !name.isEmpty())
-                .toList();
+        var serverOnly = root.get("minecraft") instanceof JsonObject game
+                && "dedicated_server".equals(string(game, "environment"));
+        if (!serverOnly) {
+            quiltDependencies(loader.get("depends"), Kind.REQUIRED, depends);
+            quiltDependencies(loader.get("breaks"), Kind.BREAKS, depends);
+        }
+        var version = string(loader, "version");
+        var provides = new LinkedHashMap<String, String>();
+        array(loader.get("provides")).forEach(entry -> {
+            var name = plainId(entry.isJsonObject() ? string(entry, "id") : string(entry));
+            if (!name.isEmpty()) {
+                provides.put(name, or(string(entry, "version"), version));
+            }
+        });
         array(loader.get("jars")).forEach(jar -> add(inner, string(jar)));
         var metadata = root.get("metadata") instanceof JsonObject object ? object : new JsonObject();
-        mods.put(Format.QUILT, List.of(new Mod(id, or(string(metadata, "name"), id), string(loader, "version"),
-                depends, provides, license(metadata.get("license")))));
+        mods.put(Format.QUILT, List.of(new Mod(id, or(string(metadata, "name"), id), version, depends, provides,
+                license(metadata.get("license")))));
     }
 
     // Alternatives and conditions are left to the loader.
@@ -221,10 +246,21 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
                     && !(object.get("optional") != null && object.get("optional").getAsBoolean())) {
                 var id = plainId(string(object, "id"));
                 if (!id.isEmpty()) {
-                    depends.add(new Dep(id, kind, range(object.get("versions"))));
+                    depends.add(new Dep(id, kind, quiltRange(object.get("versions"))));
                 }
             }
         });
+    }
+
+    // Quilt reads a version written alone as that one or a later one of the same major.
+    private static Ranges.Range quiltRange(JsonElement value) {
+        if (value == null || !value.isJsonPrimitive() && !value.isJsonArray()) {
+            return range(value);
+        }
+        var written = value.isJsonArray() ? array(value).map(JarInfo::string) : Stream.of(value.getAsString());
+        return Ranges.fabric(written
+                .map(one -> one.matches("\\d\\S*") && !one.matches(".*\\.[xX*]") ? "^" + one : one)
+                .toList());
     }
 
     private static String plainId(String id) {
@@ -254,10 +290,10 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
                         depends.add(new Dep(other, kind, Ranges.maven(value(dependency, "versionRange"))));
                     }
                 }
-                found.add(new Mod(id, or(value(mod, "displayName"), id), version, depends, List.of(), license));
+                found.add(new Mod(id, or(value(mod, "displayName"), id), version, depends, Map.of(), license));
             }
             mods.put(format, found);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | StackOverflowError e) {
             // Unreadable metadata declares nothing.
         }
     }
@@ -301,7 +337,7 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
         var found = array(list)
                 .map(entry -> {
                     var id = string(entry, "modid");
-                    return new Mod(id, or(string(entry, "name"), id), string(entry, "version"), List.of(), List.of(),
+                    return new Mod(id, or(string(entry, "name"), id), string(entry, "version"), List.of(), Map.of(),
                             "");
                 })
                 // Left over from the template many mods are built from.
@@ -319,8 +355,8 @@ public record JarInfo(Map<JarInfo.Format, List<JarInfo.Mod>> mods, List<JarInfo>
                 : string(value);
     }
 
-    private static java.util.stream.Stream<JsonElement> array(JsonElement value) {
-        return value instanceof JsonArray list ? list.asList().stream() : java.util.stream.Stream.of();
+    private static Stream<JsonElement> array(JsonElement value) {
+        return value instanceof JsonArray list ? list.asList().stream() : Stream.of();
     }
 
     private static String string(JsonElement value) {

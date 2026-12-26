@@ -17,11 +17,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** The settings of an instance that can be edited as text. */
 public final class ConfigFiles {
     private static final long LIMIT = 512 * 1024;
     private static final String MARK = "\uFEFF";
+    // Strings and comments are matched first, so a comma inside them stays.
+    private static final Pattern TRAILING_COMMA = Pattern.compile(
+            "(\"[^\"\\\\\\n]*+(?:\\\\.[^\"\\\\\\n]*+)*+\"|//[^\\n]*+|/\\*.*?\\*/)"
+                    + "|,(?=(?:\\s|//[^\\n]*+\\n|/\\*.*?\\*/)*+[}\\]])",
+            Pattern.DOTALL);
 
     /** Lines end with a single break here; crlf and bom remember what the file had. */
     public record Text(String text, boolean crlf, boolean bom) {}
@@ -111,7 +118,7 @@ public final class ConfigFiles {
         var name = path.toLowerCase(Locale.ROOT);
         try {
             if (name.endsWith(".json")) {
-                JsonParser.parseString(text);
+                json(text);
             } else if (name.endsWith(".toml")) {
                 new TomlParser().parse(text);
             }
@@ -121,6 +128,24 @@ public final class ConfigFiles {
             return Optional.of(firstLine(cause.getMessage()));
         } catch (RuntimeException e) {
             return Optional.of(firstLine(e.getMessage()));
+        } catch (StackOverflowError e) {
+            // Too deep to judge.
+            return Optional.empty();
+        }
+    }
+
+    // Many mods read these with a parser that lets a list end in a comma.
+    private static void json(String text) {
+        try {
+            JsonParser.parseString(text);
+        } catch (JsonParseException refused) {
+            var without = TRAILING_COMMA.matcher(text).replaceAll(match ->
+                    match.group(1) == null ? "" : Matcher.quoteReplacement(match.group(1)));
+            try {
+                JsonParser.parseString(without);
+            } catch (JsonParseException e) {
+                throw refused;
+            }
         }
     }
 

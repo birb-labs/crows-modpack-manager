@@ -16,9 +16,12 @@ import java.util.stream.Stream;
 public final class PrismSetup {
     private static final Pattern RELEASE = Pattern.compile("(?m)^JAVA_VERSION=\"(?:1\\.)?(\\d+)");
 
-    /** Memory is in megabytes and zero when unknown; the Java version is absent when Prism picks it itself. */
+    /**
+     * Memory is in megabytes and zero when unknown. The Java version is absent when Prism picks it itself, or,
+     * with unknownJava set, when the chosen one cannot be read.
+     */
     public record Setup(Optional<Integer> javaMajor, int maxMemory, int minMemory, List<String> args,
-            long totalMemory, boolean ignoresJava) {}
+            long totalMemory, boolean ignoresJava, boolean unknownJava) {}
 
     private PrismSetup() {
     }
@@ -32,13 +35,15 @@ public final class PrismSetup {
         var automatic = !"false".equals(global.get("AutomaticJavaSwitch"));
         var path = override ? own.getOrDefault("JavaPath", "")
                 : automatic ? "" : global.getOrDefault("JavaPath", "");
-        return new Setup(major(path, prismRoot), number(memory.get("MaxMemAlloc")), number(memory.get("MinMemAlloc")),
+        var major = major(path, prismRoot);
+        return new Setup(major, number(memory.get("MaxMemAlloc")), number(memory.get("MinMemAlloc")),
                 Stream.of(arguments.getOrDefault("JvmArgs", "").split("\\s+"))
                         .filter(word -> !word.isEmpty())
                         .toList(),
                 totalBytes >> 20,
                 "true".equals(global.get("IgnoreJavaCompatibility"))
-                        || "true".equals(own.get("IgnoreJavaCompatibility")));
+                        || "true".equals(own.get("IgnoreJavaCompatibility")),
+                major.isEmpty() && !path.isBlank());
     }
 
     public static long totalMemory() {

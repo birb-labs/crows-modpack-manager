@@ -94,4 +94,11 @@ class RangesTest {
         assertEquals("[1,2)", Ranges.maven("[1,2)").text());
         assertEquals("1.x || 2.x", Ranges.fabric(List.of("1.x", "2.x")).text());
     }
+
+    @Test
+    void aBuildNumberAtAMavenBoundaryIsUnsure() {
+        maven("(,0.1.9]", "0.1.9+1.21.1", null);
+        maven("(2.2,)", "2.2+mc1.20.1", null);
+        maven("[1,2)", "1.5+build", true);
+    }
 }

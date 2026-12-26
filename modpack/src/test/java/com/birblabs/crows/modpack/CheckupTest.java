@@ -25,7 +25,7 @@ class CheckupTest {
     private List<Integer> majors = List.of(17);
 
     private static PrismSetup.Setup setup(Integer java, int max, int min, String... args) {
-        return new PrismSetup.Setup(Optional.ofNullable(java), max, min, List.of(args), 16384, false);
+        return new PrismSetup.Setup(Optional.ofNullable(java), max, min, List.of(args), 16384, false, false);
     }
 
     private Instance instance() {
@@ -287,7 +287,7 @@ class CheckupTest {
         assertEquals(List.of("java", "mod_java"), both.stream().map(Finding::key).toList());
         assertEquals(List.of("8", "1.20.1", "17"), both.getFirst().args());
 
-        setup = new PrismSetup.Setup(Optional.of(8), 4096, 512, List.of(), 16384, true);
+        setup = new PrismSetup.Setup(Optional.of(8), 4096, 512, List.of(), 16384, true, false);
         assertEquals(Level.WARNING, run().stream().filter(finding -> finding.key().equals("java")).findFirst()
                 .orElseThrow().level());
 
@@ -405,5 +405,101 @@ class CheckupTest {
         var levels = new ArrayList<>(run().stream().map(Finding::level).toList());
 
         assertEquals(List.of(Level.PROBLEM, Level.WARNING, Level.NOTE), levels);
+    }
+
+    private Path quilt(String id, String version, String more) {
+        return jar(id + ".jar", "quilt.mod.json", "{\"quilt_loader\":{\"id\":\"" + id + "\",\"version\":\"" + version
+                + "\"" + (more.isEmpty() ? "" : "," + more) + "}}");
+    }
+
+    @Test
+    void whatTheLoaderIsToldToDropIsNotAskedFor() {
+        fabric("a", "\"depends\":{\"b\":\"*\"}");
+        fabric("c", "\"depends\":{\"d\":\"*\"}");
+        game("config/fabric_loader_dependencies.json",
+                "{\"version\":1,\"overrides\":{\"a\":{\"-depends\":{\"b\":\"\"}}}}");
+
+        assertEquals(List.of("c", "d"), only().args());
+    }
+
+    @Test
+    void neoForgeOverridesAreLeftToNeoForge() {
+        loader = Loader.NEOFORGE;
+        minecraft = "1.21.1";
+        loaderVersion = "21.1.230";
+        majors = List.of(21);
+        setup = setup(21, 4096, 512);
+        jar("a.jar", "META-INF/neoforge.mods.toml",
+                "[[mods]]\nmodId=\"a\"\n[[dependencies.a]]\nmodId=\"b\"\n");
+        game("config/fml.toml", "[dependencyOverrides]\na = [\"-b\"]\n");
+
+        assertEquals(List.of(), run());
+    }
+
+    @Test
+    void quiltVersionsAreReadTheQuiltWay() {
+        loader = Loader.QUILT;
+        loaderVersion = "0.26.0";
+        quilt("lib", "1.4.0", "");
+        quilt("qfapi", "7.5.0", "\"provides\":[{\"id\":\"fabric-api\",\"version\":\"0.92.2\"}]");
+        quilt("a", "1.0.0", "\"depends\":[{\"id\":\"lib\",\"versions\":\"1.0.0\"},"
+                + "{\"id\":\"fabric-api\",\"versions\":\"~0.92\"}]");
+
+        assertEquals(List.of(), run());
+    }
+
+    @Test
+    void aServerOnlyQuiltModAsksForNothingInAClient() {
+        loader = Loader.QUILT;
+        loaderVersion = "0.26.0";
+        jar("a.jar", "quilt.mod.json", "{\"quilt_loader\":{\"id\":\"a\",\"version\":\"1\",\"depends\":[\"b\"]},"
+                + "\"minecraft\":{\"environment\":\"dedicated_server\"}}");
+
+        assertEquals(List.of(), run());
+    }
+
+    @Test
+    void whatMayComeInAJarThatCannotBeReadIsNotCalledMissing() {
+        var whole = Jars.bytes("fabric.mod.json", "{\"id\":\"inner\",\"version\":\"1\"}");
+        jar("bundle.jar", "fabric.mod.json", "{\"id\":\"bundle\",\"version\":\"1\",\"jars\":[{\"file\":\"i.jar\"}]}",
+                "i.jar", java.util.Arrays.copyOf(whole, whole.length / 2));
+        fabric("a", "\"depends\":{\"inner\":\"*\"}");
+        assertEquals(List.of(), run());
+
+        jar("bundle.jar", "fabric.mod.json",
+                "{\"id\":\"bundle\",\"version\":\"1\",\"jars\":[{\"file\":\"absent.jar\"}]}");
+        assertEquals(List.of(), run());
+    }
+
+    @Test
+    void absurdNestingInAFileDoesNotStopTheCheck() {
+        loader = Loader.FORGE;
+        loaderVersion = "47.4.10";
+        var deep = "a=" + "[".repeat(20_000);
+        jar("a.jar", "META-INF/mods.toml", deep);
+        game("config/deep.toml", deep);
+        forge("b", "1.0", needs("b", "gone", "*"));
+
+        assertEquals(List.of("missing"), keys());
+    }
+
+    @Test
+    void oldForgeModsThatOnlyShareAnIdAreLeftAlone() {
+        loader = Loader.FORGE;
+        minecraft = "1.12.2";
+        majors = List.of(8);
+        setup = setup(8, 4096, 512);
+        jar("chisel.jar", "mcmod.info", "[{\"modid\":\"chisel\",\"name\":\"Chisel\"}]");
+        jar("bits.jar", "mcmod.info", "[{\"modid\":\"chisel\",\"name\":\"Chisels and Bits\"}]");
+
+        assertEquals(List.of(), run());
+    }
+
+    @Test
+    void aJavaChosenByHandThatCannotBeReadIsNotGuessed() {
+        setup = new PrismSetup.Setup(Optional.empty(), 4096, 512, List.of("-XX:+ZGenerational"), 16384, false, true);
+        fabric("a", "\"depends\":{\"java\":\">=21\"}");
+
+        assertEquals(List.of(), run());
     }
 }

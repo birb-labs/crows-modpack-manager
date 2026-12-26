@@ -1,6 +1,8 @@
 package com.birblabs.crows.modpack;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.account.FakeServer;
 import java.io.IOException;
@@ -57,8 +59,8 @@ class PrismSetupTest {
         write("prismlauncher.cfg", "[General]\nAutomaticJavaSwitch=false\nJavaPath=" + global
                 + "\nMaxMemAlloc=4096\nMinMemAlloc=512\nJvmArgs=-Xss1M\n");
 
-        assertEquals(new PrismSetup.Setup(Optional.of(8), 4096, 512, List.of("-Xss1M"), 16384, false), read("[General]\n"));
-        assertEquals(new PrismSetup.Setup(Optional.of(21), 6000, 1000, List.of("-Xmx2G", "-XX:+UseZGC"), 16384, false),
+        assertEquals(new PrismSetup.Setup(Optional.of(8), 4096, 512, List.of("-Xss1M"), 16384, false, false), read("[General]\n"));
+        assertEquals(new PrismSetup.Setup(Optional.of(21), 6000, 1000, List.of("-Xmx2G", "-XX:+UseZGC"), 16384, false, false),
                 read("[General]\nOverrideJavaLocation=true\nJavaPath=" + own + "\nOverrideMemory=true\n"
                         + "MaxMemAlloc=6000\nMinMemAlloc=1000\nOverrideJavaArgs=true\nJvmArgs=-Xmx2G  -XX:+UseZGC\n"));
     }
@@ -83,10 +85,10 @@ class PrismSetupTest {
 
     @Test
     void missingFilesLeaveEverythingUnknown() {
-        assertEquals(new PrismSetup.Setup(Optional.empty(), 0, 0, List.of(), 16384, false), read("[General]\n"));
+        assertEquals(new PrismSetup.Setup(Optional.empty(), 0, 0, List.of(), 16384, false, false), read("[General]\n"));
         write("prismlauncher.cfg", "[General]\nAutomaticJavaSwitch=false\nJavaPath=/nowhere/bin/java\n"
                 + "MaxMemAlloc=lots\n");
-        assertEquals(new PrismSetup.Setup(Optional.empty(), 0, 0, List.of(), 16384, false), read("[General]\n"));
+        assertEquals(new PrismSetup.Setup(Optional.empty(), 0, 0, List.of(), 16384, false, true), read("[General]\n"));
     }
 
     @Test
@@ -105,5 +107,16 @@ class PrismSetupTest {
         assertEquals(List.of(), PrismSetup.majors("1.12.2", prism, meta));
         assertEquals(List.of(), PrismSetup.majors("", prism, meta));
         assertEquals(List.of(), PrismSetup.majors("../../x", prism, meta));
+    }
+
+    @Test
+    void aJavaThatCannotBeReadIsToldApartFromOnePrismPicks() {
+        write("prismlauncher.cfg", "[General]\nAutomaticJavaSwitch=false\nJavaPath=/nowhere/bin/java\n");
+        var chosen = read("[General]\n");
+        assertEquals(Optional.empty(), chosen.javaMajor());
+        assertTrue(chosen.unknownJava());
+
+        write("prismlauncher.cfg", "[General]\nAutomaticJavaSwitch=true\nJavaPath=/nowhere/bin/java\n");
+        assertFalse(read("[General]\n").unknownJava());
     }
 }

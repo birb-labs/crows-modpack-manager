@@ -111,4 +111,12 @@ class ConfigFilesTest {
         assertEquals(true, ConfigFiles.read(instance, "config/mostly-crlf.cfg").crlf());
         assertEquals("a\nb\nc\n", ConfigFiles.read(instance, "config/mostly-lf.cfg").text());
     }
+
+    @Test
+    void trailingCommasTheGameAcceptsAreNotMistakes() {
+        assertEquals(Optional.empty(), ConfigFiles.problem("config/a.json", "{\"a\":1,}"));
+        assertEquals(Optional.empty(), ConfigFiles.problem("config/a.json", "{\"a\":[1,], // last\n /* c */ }"));
+        assertTrue(ConfigFiles.problem("config/a.json", "{\"a\": ,}").isPresent());
+        assertTrue(ConfigFiles.problem("config/a.json", "{\"a\":\",}\", }x").isPresent());
+    }
 }

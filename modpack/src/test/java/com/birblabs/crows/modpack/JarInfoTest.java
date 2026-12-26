@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,7 +44,7 @@ class JarInfoTest {
         assertEquals("Sodium", mod.name());
         assertEquals("0.5.8+mc1.20.1", mod.version());
         assertEquals("MIT, ARR", mod.license());
-        assertEquals(List.of("indium"), mod.provides());
+        assertEquals(Map.of("indium", "0.5.8+mc1.20.1"), mod.provides());
         assertEquals(Kind.REQUIRED, dep(mod, "minecraft").kind());
         assertEquals(Optional.of(true), dep(mod, "minecraft").range().accepts("1.20.1"));
         assertEquals(Kind.BREAKS, dep(mod, "optifabric").kind());
@@ -67,7 +68,7 @@ class JarInfoTest {
                  "metadata":{"name":"Q","license":"MPL-2.0"}}
                 """), Format.QUILT);
         assertEquals(List.of("minecraft", "qsl", "bad"), mod.depends().stream().map(JarInfo.Dep::id).toList());
-        assertEquals(List.of("old-q", "older-q"), mod.provides());
+        assertEquals(Map.of("old-q", "2.0", "older-q", "2.0"), mod.provides());
         assertEquals("Q", mod.name());
         assertEquals("MPL-2.0", mod.license());
     }
@@ -171,5 +172,38 @@ class JarInfoTest {
         for (var file : List.of(empty, page, cut)) {
             assertEquals("broken_jar", assertThrows(ModrinthException.class, () -> JarInfo.read(file)).code());
         }
+    }
+
+    @Test
+    void aNestedJarThatInflatesWithoutEndIsGivenUp() throws IOException {
+        var inner = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(inner)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("filler.bin"));
+            var zeros = new byte[1 << 20];
+            for (var i = 0; i < 300; i++) {
+                zip.write(zeros);
+            }
+            zip.putNextEntry(new java.util.zip.ZipEntry("fabric.mod.json"));
+            zip.write("{\"id\":\"inner\",\"version\":\"1\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        var info = read("fabric.mod.json", "{\"id\":\"a\",\"version\":\"1\",\"jars\":[{\"file\":\"i.jar\"}]}",
+                "i.jar", inner.toByteArray());
+
+        assertTrue(info.nested().isEmpty());
+    }
+
+    @Test
+    void librariesNestedAsDeepAsRealOnesAreReadWhole() {
+        var jar = Jars.bytes("fabric.mod.json", "{\"id\":\"j5\",\"version\":\"1\"}");
+        for (var level = 4; level > 0; level--) {
+            jar = Jars.bytes("fabric.mod.json",
+                    "{\"id\":\"j" + level + "\",\"version\":\"1\",\"jars\":[{\"file\":\"i.jar\"}]}", "i.jar", jar);
+        }
+
+        var info = read("fabric.mod.json", "{\"id\":\"a\",\"version\":\"1\",\"jars\":[{\"file\":\"i.jar\"}]}",
+                "i.jar", jar);
+
+        assertTrue(info.complete());
     }
 }

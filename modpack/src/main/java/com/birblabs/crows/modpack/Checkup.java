@@ -2,6 +2,9 @@ package com.birblabs.crows.modpack;
 
 import com.birblabs.crows.modpack.JarInfo.Format;
 import com.birblabs.crows.modpack.JarInfo.Kind;
+import com.electronwill.nightconfig.core.UnmodifiableConfig;
+import com.electronwill.nightconfig.toml.TomlParser;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -75,13 +78,18 @@ public final class Checkup {
             add(setup.ignoresJava() ? Level.WARNING : Level.PROBLEM, "java", List.of(), version.get(),
                     instance.minecraft(), majors.stream().map(String::valueOf).collect(Collectors.joining(", ")));
         }
-        var used = version.or(() -> majors.stream().findFirst());
+        var used = version.or(() -> automaticMajors().stream().findFirst());
         if (used.isPresent() && !setup.args().contains("-XX:+IgnoreUnrecognizedVMOptions")) {
             setup.args().stream()
                     .filter(argument -> refused(argument, used.get()))
                     .forEach(argument -> add(Level.PROBLEM, "java_argument", List.of(), argument, used.get()));
         }
         return version;
+    }
+
+    // What Prism may pick by itself; nothing is assumed about a chosen Java that cannot be read.
+    private List<Integer> automaticMajors() {
+        return setup.unknownJava() ? List.of() : majors;
     }
 
     // Tried against real runtimes: these make the JVM stop before the game starts.
@@ -207,19 +215,54 @@ public final class Checkup {
         }
         duplicates(jars.stream().filter(jar -> jar.item().enabled()).toList(), loader);
         var reported = new HashSet<Set<Object>>();
+        var overridden = overridden();
+        // What could not be read may hold what seems to be missing.
+        var unread = read.stream().anyMatch(entry -> entry.getKey().enabled() && !entry.getValue().complete());
         for (var jar : jars) {
             if (!jar.item().enabled() || translated.contains(jar.item().file())) {
                 continue;
             }
             for (var mod : jar.mods()) {
+                if (overridden.contains(mod.id())) {
+                    continue;
+                }
                 for (var dependency : mod.depends()) {
                     if (!dependency.id().equals(mod.id())) {
-                        depend(jar, mod, dependency, present, disabled, reported);
+                        depend(jar, mod, dependency, present, disabled, reported, unread);
                     }
                 }
             }
         }
         license(jars);
+    }
+
+    // Mods whose dependencies the pack rewrites through the loader, which then knows better than the jar.
+    private Set<String> overridden() {
+        var found = new HashSet<String>();
+        var config = instance.gameDir().resolve("config");
+        try {
+            var fabric = config.resolve("fabric_loader_dependencies.json");
+            if (small(fabric)) {
+                found.addAll(JsonParser.parseString(Files.readString(fabric)).getAsJsonObject()
+                        .getAsJsonObject("overrides").keySet());
+            }
+        } catch (IOException | RuntimeException e) {
+            // The loader reports a file it cannot read, and the settings rule its syntax.
+        }
+        try {
+            var forge = config.resolve("fml.toml");
+            if (small(forge) && new TomlParser().parse(Files.readString(forge))
+                    .get(List.of("dependencyOverrides")) instanceof UnmodifiableConfig overrides) {
+                found.addAll(overrides.valueMap().keySet());
+            }
+        } catch (IOException | RuntimeException e) {
+            // As above.
+        }
+        return found;
+    }
+
+    private static boolean small(Path file) throws IOException {
+        return Files.isRegularFile(file) && Files.size(file) <= 1 << 20;
     }
 
     private static boolean declares(JarInfo info, Set<String> ids) {
@@ -240,8 +283,9 @@ public final class Checkup {
 
     private static void provide(Map<String, List<Provided>> present, List<JarInfo.Mod> mods, Path file) {
         for (var mod : mods) {
-            Stream.concat(Stream.of(mod.id()), mod.provides().stream()).forEach(id ->
-                    present.computeIfAbsent(id, key -> new ArrayList<>()).add(new Provided(mod.version(), file)));
+            Stream.concat(Stream.of(Map.entry(mod.id(), mod.version())), mod.provides().entrySet().stream())
+                    .forEach(provided -> present.computeIfAbsent(provided.getKey(), key -> new ArrayList<>())
+                            .add(new Provided(provided.getValue(), file)));
         }
     }
 
@@ -251,15 +295,17 @@ public final class Checkup {
     }
 
     private void duplicates(List<Jar> jars, Loader loader) {
-        var byId = new LinkedHashMap<String, Set<Path>>();
-        jars.forEach(jar -> jar.mods().forEach(mod -> byId.computeIfAbsent(mod.id(), key -> new java.util.TreeSet<>())
-                .add(jar.item().file())));
         // Only Forge before 1.13 stops here; the other loaders pick one of the copies, usually the newest.
         var fatal = loader == Loader.FORGE && older("1.13");
+        // Its id there often comes from a file copied from another mod, so the name has to agree as well.
+        var byId = new LinkedHashMap<List<String>, Set<Path>>();
+        jars.forEach(jar -> jar.mods().forEach(mod -> byId
+                .computeIfAbsent(List.of(mod.id(), fatal ? mod.name() : ""), key -> new java.util.TreeSet<>())
+                .add(jar.item().file())));
         byId.entrySet().stream()
                 .filter(entry -> entry.getValue().size() > 1)
-                .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey, (first, other) -> first,
-                        LinkedHashMap::new))
+                .collect(Collectors.toMap(Map.Entry::getValue, entry -> entry.getKey().getFirst(),
+                        (first, other) -> first, LinkedHashMap::new))
                 .forEach((files, id) -> add(fatal ? Level.PROBLEM : Level.WARNING,
                         fatal ? "duplicate" : "duplicate_unused", List.copyOf(files), id));
     }
@@ -308,7 +354,7 @@ public final class Checkup {
     }
 
     private void depend(Jar jar, JarInfo.Mod mod, JarInfo.Dep dependency, Map<String, List<Provided>> present,
-            Map<String, Path> disabled, Set<Set<Object>> reported) {
+            Map<String, Path> disabled, Set<Set<Object>> reported, boolean unread) {
         var id = dependency.id();
         var range = dependency.range();
         var file = jar.item().file();
@@ -316,7 +362,7 @@ public final class Checkup {
             return;
         }
         if (id.equals("java")) {
-            var candidates = setup.javaMajor().map(List::of).orElse(majors);
+            var candidates = setup.javaMajor().map(List::of).orElseGet(this::automaticMajors);
             if (dependency.kind() == Kind.REQUIRED && !candidates.isEmpty() && candidates.stream()
                     .allMatch(java -> range.accepts(String.valueOf(java)).equals(Optional.of(false)))) {
                 add(Level.PROBLEM, "mod_java", List.of(file), mod.name(), range.text(),
@@ -345,6 +391,8 @@ public final class Checkup {
                     .ifPresent(other -> add(dependency.kind() == Kind.BREAKS ? Level.PROBLEM : Level.WARNING,
                             dependency.kind() == Kind.BREAKS ? "breaks" : "conflicts", List.of(file, other.file()),
                             mod.name(), id, range.text()));
+        } else if (unread) {
+            return;
         } else if (found.isEmpty()) {
             var off = disabled.get(id);
             if (off != null) {
