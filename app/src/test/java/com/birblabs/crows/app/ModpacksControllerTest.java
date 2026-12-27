@@ -64,6 +64,7 @@ class ModpacksControllerTest {
     private boolean running;
     private Executor details = Runnable::run;
     private Executor worker = Runnable::run;
+    private Executor identifier = Runnable::run;
     private ModRecord.Source preferred = ModRecord.Source.MODRINTH;
 
     @TempDir
@@ -80,7 +81,7 @@ class ModpacksControllerTest {
                 new Discovery(client, forge, () -> preferred),
                 Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, forge),
                 new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), dir.resolve("library.json"), task -> worker.execute(task),
-                task -> details.execute(task), ui::add, () -> {});
+                task -> details.execute(task), task -> identifier.execute(task), ui::add, () -> {});
         server.json("/versions", 200, "[]");
     }
 
@@ -174,6 +175,35 @@ class ModpacksControllerTest {
     private String folder(String name) {
         return open().shelf().folders().stream().filter(folder -> folder.name().equals(name)).findFirst()
                 .orElseThrow().id();
+    }
+
+    @Test
+    void namesAreLookedUpApartFromTheQueueThatListsFiles() {
+        var later = new ArrayList<Runnable>();
+        identifier = later::add;
+
+        openAlpha();
+
+        assertEquals(List.of("A"), titles());
+        assertEquals(0, asked("/projects"));
+        later.forEach(Runnable::run);
+        drain();
+        assertTrue(asked("/projects") > 0);
+    }
+
+    @Test
+    void namesOfAnInstanceAlreadyLeftAreNotAskedFor() {
+        var later = new ArrayList<Runnable>();
+        identifier = later::add;
+        openAlpha();
+        controller.close();
+        drain();
+
+        var before = server.requests.size();
+        later.forEach(Runnable::run);
+        drain();
+
+        assertEquals(before, server.requests.size());
     }
 
     @Test

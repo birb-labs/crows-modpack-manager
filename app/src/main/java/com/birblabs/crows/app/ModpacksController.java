@@ -103,6 +103,7 @@ public final class ModpacksController implements ModpackActions {
     private final Executor background;
     // Lookups nobody is waiting on, kept apart so they never delay a click.
     private final Executor details;
+    private final Executor identifier;
     private final Consumer<Runnable> ui;
     private final Runnable onChange;
 
@@ -167,12 +168,13 @@ public final class ModpacksController implements ModpackActions {
     private boolean scanning;
 
     // Replies that belong to an instance, or to a mod page, that was left are dropped.
-    private int generation;
+    private volatile int generation;
     private volatile int pageRequest;
 
     public ModpacksController(Instances instances, Planner planner, Changes changes, Discovery discovery,
             Map<ModRecord.Source, Catalog> catalogs, MetaClient meta, Supplier<ModRecord.Source> preferred,
-            Path downloads, Path libraryFile, Executor background, Executor details, Consumer<Runnable> ui, Runnable onChange) {
+            Path downloads, Path libraryFile, Executor background, Executor details, Executor identifier,
+            Consumer<Runnable> ui, Runnable onChange) {
         this.instances = instances;
         this.planner = planner;
         this.changes = changes;
@@ -185,6 +187,7 @@ public final class ModpacksController implements ModpackActions {
         this.library = new JsonStore<>(libraryFile, UserLibrary.class, UserLibrary::empty);
         this.background = background;
         this.details = details;
+        this.identifier = identifier;
         this.ui = ui;
         this.onChange = onChange;
     }
@@ -1943,7 +1946,10 @@ public final class ModpacksController implements ModpackActions {
         if (listed.stream().allMatch(Installed::directory)) {
             return;
         }
-        background.execute(() -> {
+        identifier.execute(() -> {
+            if (token != generation) {
+                return;
+            }
             var named = listed;
             Map<Path, ProjectRef> found = null;
             try {
@@ -1967,6 +1973,9 @@ public final class ModpacksController implements ModpackActions {
                         onChange.run();
                     }
                 });
+            }
+            if (token != generation) {
+                return;
             }
             try {
                 describe(shown, elsewhere == null ? Map.of() : elsewhere);
