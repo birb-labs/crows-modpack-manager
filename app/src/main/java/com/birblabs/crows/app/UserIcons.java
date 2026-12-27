@@ -124,12 +124,12 @@ public final class UserIcons {
         return stem.length() > 60 ? stem.substring(0, 60) : stem;
     }
 
-    private static boolean svg(byte[] bytes) {
+    static boolean svg(byte[] bytes) {
         var start = new String(bytes, 0, Math.min(bytes.length, 4096), StandardCharsets.UTF_8).strip();
         return start.startsWith("<") && start.contains("<svg");
     }
 
-    private static BufferedImage drawn(byte[] bytes) throws IOException {
+    static BufferedImage drawn(byte[] bytes) throws IOException {
         var context = LoaderContext.builder().externalResourcePolicy(ResourcePolicy.DENY_EXTERNAL).build();
         var document = new SVGLoader().load(new ByteArrayInputStream(bytes), null, context);
         if (document == null) {

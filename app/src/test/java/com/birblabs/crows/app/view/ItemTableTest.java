@@ -1,5 +1,8 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import javafx.scene.control.Label;
+import java.util.EnumSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -311,6 +314,25 @@ class ItemTableTest {
 
             assertEquals(1, rows.stream().map(row -> row.getInsets().getLeft()).distinct().count());
             assertEquals(3, rows.size());
+        });
+    }
+
+    @Test
+    void loaders_are_shown_by_their_marks() {
+        FxToolkit.run(() -> {
+            var row = new ItemRow("a", "a", "a.jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "",
+                    List.of("fabric", "quilt"), List.of(), true, false, false, List.of(), List.of(), List.of(), "");
+            var table = new ItemTable("t", true, url -> null);
+            table.group(List.of(), Set.of());
+            table.update(Views.MESSAGES, List.of(row), EnumSet.of(Column.NAME, Column.LOADER), "", found -> List.of());
+            new Scene(table, 900, 600);
+            table.applyCss();
+            table.layout();
+
+            var fabric = (Label) FxToolkit.find(table, Node.class, "loader-fabric");
+
+            assertEquals("Fabric", fabric.getTooltip().getText());
+            assertNotNull(FxToolkit.find(table, Node.class, "loader-quilt"));
         });
     }
 }

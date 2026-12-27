@@ -55,6 +55,10 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         getChildren().addAll(filters, missing, table, pager);
     }
 
+    void marks(InstanceIcons pictures) {
+        table.marks(pictures);
+    }
+
     HBox tools() {
         return table.tools();
     }

@@ -107,6 +107,7 @@ final class ItemTable extends VBox {
     private Object scope;
 
     private IconLibrary icons = new IconLibrary(UserIcons.none());
+    private InstanceIcons marks = InstanceIcons.none();
 
     ItemTable(String id, boolean toggles, Function<String, Image> images) {
         this.toggles = toggles;
@@ -539,6 +540,17 @@ final class ItemTable extends VBox {
         icons = library;
     }
 
+    void marks(InstanceIcons pictures) {
+        marks = pictures;
+    }
+
+    private Node loaderMarks(ItemRow row) {
+        var box = new HBox(6);
+        box.setAlignment(Pos.CENTER_LEFT);
+        row.loaders().forEach(loader -> box.getChildren().add(marks.loader(loader, 16)));
+        return box;
+    }
+
     private Node heading(Line.Header header) {
         var arrow = (header.open() ? Icon.CHEVRON_DOWN : Icon.CHEVRON_RIGHT).node(14);
         var title = plain(header.group().title());
@@ -590,7 +602,7 @@ final class ItemTable extends VBox {
             case NAME -> named(line);
             case SOURCES -> sources(row);
             case VERSION -> plain(row.version());
-            case LOADER -> plain(String.join(", ", row.loaders()));
+            case LOADER -> loaderMarks(row);
             case CREATOR -> plain(String.join(", ", row.creators()));
             case TAGS -> {
                 var chips = new HBox(4);

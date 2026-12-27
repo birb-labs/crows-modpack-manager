@@ -5,8 +5,9 @@ import com.birblabs.crows.account.AccountStore;
 import com.birblabs.crows.account.ApiClient;
 import com.birblabs.crows.account.Browser;
 import com.birblabs.crows.account.Session;
-import com.birblabs.crows.app.view.MainView;
 import com.birblabs.crows.app.view.ColorStore;
+import com.birblabs.crows.app.view.InstanceIcons;
+import com.birblabs.crows.app.view.MainView;
 import com.birblabs.crows.app.view.ModpacksView;
 import com.birblabs.crows.app.view.Nodes;
 import com.birblabs.crows.app.view.Tab;
@@ -37,9 +38,9 @@ import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthClient;
-import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.RunningInstances;
+import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.io.IOException;
 import java.net.URI;
@@ -78,6 +79,11 @@ public final class CrowsApp extends Application implements ViewActions {
     });
     private final ExecutorService modpacksWorker = Executors.newSingleThreadExecutor(task -> {
         var thread = new Thread(task, "modpacks");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final ExecutorService iconWorker = Executors.newSingleThreadExecutor(task -> {
+        var thread = new Thread(task, "icons");
         thread.setDaemon(true);
         return thread;
     });
@@ -129,7 +135,9 @@ public final class CrowsApp extends Application implements ViewActions {
         modpacks = modpacks(store);
         modpacks.recover();
         modpacksView = new ModpacksView(modpacks, CrowsApp::browse, this::prefs,
-                new ColorStore(dirs.root().resolve("colors.json")), new UserIcons(dirs.root().resolve("icons")));
+                new ColorStore(dirs.root().resolve("colors.json")), new UserIcons(dirs.root().resolve("icons")),
+                new InstanceIcons(new PrismAssets(PrismAssets.RELEASE, dirs.root().resolve("prism-icons")),
+                        iconWorker));
         account = new AccountController(new AccountService(store, ApiClient::new), accounts,
                 Platform::runLater, CrowsApp::browse, drafts, this::render);
         account.start();

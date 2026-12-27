@@ -64,7 +64,7 @@ public final class Instances {
         if (key.contains("/") || key.contains("\\")) {
             return Optional.empty();
         }
-        return Stream.of("png", "webp", "jpg", "jpeg", "gif")
+        return Stream.of("png", "svg", "webp", "jpg", "jpeg", "gif")
                 .flatMap(extension -> {
                     try {
                         return Stream.of(icons.resolve(key + "." + extension));

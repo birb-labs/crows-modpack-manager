@@ -102,6 +102,16 @@ class InstancesTest {
     }
 
     @Test
+    void findsADrawnIcon() throws IOException {
+        instance("a", "A", FORGE_PACK);
+        var icon = Files.writeString(Files.createDirectories(dir.resolve("icons")).resolve("crow.svg"), "<svg/>");
+
+        var instances = instances();
+
+        assertEquals(Optional.of(icon), instances.icon(instances.list().getFirst()));
+    }
+
+    @Test
     void locatesFromInstDirAndFallsBack() throws IOException {
         var own = dir.resolve("custom/manager");
         assertEquals(dir.resolve("custom"), Instances.locate(Map.of("INST_DIR", own.toString()), Os.LINUX, dir));

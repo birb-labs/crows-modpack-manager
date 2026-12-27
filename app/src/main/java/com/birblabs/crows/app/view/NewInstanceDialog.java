@@ -5,10 +5,12 @@ import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
 import java.util.List;
 import java.util.Locale;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
@@ -49,7 +51,14 @@ final class NewInstanceDialog extends VBox {
     private boolean updating;
     private boolean busy;
 
+    private final InstanceIcons marks;
+
     NewInstanceDialog(ModpackActions actions) {
+        this(actions, InstanceIcons.none());
+    }
+
+    NewInstanceDialog(ModpackActions actions, InstanceIcons marks) {
+        this.marks = marks;
         this.actions = actions;
         getStyleClass().add("dialog");
         name.setId("new-name");
@@ -141,10 +150,7 @@ final class NewInstanceDialog extends VBox {
         }
         minecraft.setValue(next.minecraft());
         if (redraw) {
-            loaders.getChildren().setAll(new SegmentedControl<>("loader", List.of(Choice.values()),
-                    Choice.of(next.loader().orElse(null)),
-                    choice -> choice == Choice.NONE ? messages.get("modpacks.loader.NONE") : label(choice.loader),
-                    choice -> choose(minecraft.getValue(), choice.loader, null)));
+            loaders.getChildren().setAll(loaderChoices(next.loader().orElse(null)));
         }
         if (!versions.getItems().equals(next.loaderVersions())) {
             versions.getItems().setAll(next.loaderVersions());
@@ -165,6 +171,23 @@ final class NewInstanceDialog extends VBox {
         show(start, next.starts().size() > 1);
         enable();
         updating = false;
+    }
+
+    private Node loaderChoices(Loader chosen) {
+        var control = new SegmentedControl<>("loader", List.of(Choice.values()), Choice.of(chosen),
+                choice -> choice == Choice.NONE ? messages.get("modpacks.loader.NONE") : "",
+                choice -> choose(minecraft.getValue(), choice.loader, null));
+        for (var choice : Choice.values()) {
+            if (choice.loader == null) {
+                continue;
+            }
+            var button = (ToggleButton) control.getChildren().get(choice.ordinal());
+            var name = label(choice.loader);
+            button.setGraphic(marks.loader(choice.loader.name(), 18));
+            button.setAccessibleText(name);
+            button.setTooltip(Ui.tip(name));
+        }
+        return control;
     }
 
     private static String label(Loader loader) {

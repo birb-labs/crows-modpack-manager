@@ -98,6 +98,10 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         table.tools().getChildren().addAll(0, List.of(groupMenu, newFolder, tagsButton, recommended));
     }
 
+    void marks(InstanceIcons pictures) {
+        table.marks(pictures);
+    }
+
     void icons(IconLibrary library) {
         table.icons(library);
     }

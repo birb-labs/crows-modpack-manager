@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Optional;
 import javafx.scene.Scene;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -75,6 +76,20 @@ class NewInstanceDialogTest {
 
             assertFalse(box.isVisible());
             assertFalse(box.isManaged());
+        });
+    }
+
+    @Test
+    void loaderButtonsShowTheMarkAndKeepTheirName() {
+        FxToolkit.run(() -> {
+            var dialog = shown(new Start.None());
+
+            var fabric = FxToolkit.find(dialog, ToggleButton.class, "loader-FABRIC");
+
+            assertEquals("", fabric.getText());
+            assertEquals("Fabric", fabric.getAccessibleText());
+            assertEquals("loader-fabric", fabric.getGraphic().getId());
+            assertEquals("Fabric", fabric.getTooltip().getText());
         });
     }
 }

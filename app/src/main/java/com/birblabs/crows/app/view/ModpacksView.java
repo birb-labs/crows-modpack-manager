@@ -9,13 +9,10 @@ import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Tag;
 import java.io.File;
-import java.io.IOException;
 import java.net.URI;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,7 +27,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -50,7 +46,7 @@ public final class ModpacksView extends VBox {
     private enum Home { INSTANCES, COLLECTIONS }
 
     private final ModpackActions actions;
-    private final Map<Path, Image> icons = new HashMap<>();
+    private final InstanceIcons marks;
 
     private final VBox notices = new VBox(8);
 
@@ -115,6 +111,12 @@ public final class ModpacksView extends VBox {
 
     public ModpacksView(ModpackActions actions, Consumer<URI> openLink, Consumer<UiPrefs> prefs, ColorStore colors,
             UserIcons userIcons) {
+        this(actions, openLink, prefs, colors, userIcons, InstanceIcons.none());
+    }
+
+    public ModpacksView(ModpackActions actions, Consumer<URI> openLink, Consumer<UiPrefs> prefs, ColorStore colors,
+            UserIcons userIcons, InstanceIcons marks) {
+        this.marks = marks;
         this.actions = actions;
         var images = new RemoteImages(Platform::runLater, this::imagesArrived);
         this.installed = new InstalledPane(actions, images::get);
@@ -135,6 +137,7 @@ public final class ModpacksView extends VBox {
         var chooser = new ColorWindow(colors);
         var icons = new IconLibrary(userIcons);
         installed.icons(icons);
+        installed.marks(marks);
         this.folderDialog = new FolderDialog(actions, () -> {
             editingFolder = false;
             update(view, state);
@@ -147,6 +150,7 @@ public final class ModpacksView extends VBox {
         results.onColumns(columns -> prefs.accept(view.prefs().withSearch(columns)));
         this.page = new ModPage(actions, openLink, images);
         page.icons(icons);
+        results.marks(marks);
         page.onFirstTag(tagColumn);
         page.onTags(manageTags);
         this.versions = new VersionDialog(actions);
@@ -160,7 +164,7 @@ public final class ModpacksView extends VBox {
         }, openLink);
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
-        this.creation = new NewInstanceDialog(actions);
+        this.creation = new NewInstanceDialog(actions, marks);
         search.setId("modrinth-search");
         HBox.setHgrow(search, Priority.ALWAYS);
         search.textProperty().addListener((observable, before, value) -> typing.playFromStart());
@@ -543,8 +547,7 @@ public final class ModpacksView extends VBox {
             details.getStyleClass().addAll("muted", "small");
             var text = new VBox(title, details);
             text.setMinWidth(0);
-            var row = new HBox(12, summary.icon().map(this::icon).map(ModpacksView::picture)
-                    .orElseGet(() -> Ui.avatar(found.name().isBlank() ? "?" : found.name(), null, 40)), text);
+            var row = new HBox(12, marks.node(found, summary.icon(), 40), text);
             row.setAlignment(Pos.CENTER_LEFT);
             var card = new Button();
             card.setId("instance-" + found.root().getFileName());
@@ -561,24 +564,6 @@ public final class ModpacksView extends VBox {
             nodes.add(Ui.label(messages.get(state.busy() ? "modpacks.loading" : "modpacks.no_instances"), "muted"));
         }
         cards.getChildren().setAll(nodes);
-    }
-
-    private Image icon(Path file) {
-        return icons.computeIfAbsent(file, path -> {
-            try {
-                return Icons.decode(Files.readAllBytes(path));
-            } catch (IOException e) {
-                return null;
-            }
-        });
-    }
-
-    private static Node picture(Image image) {
-        var view = new ImageView(image);
-        view.setFitWidth(40);
-        view.setFitHeight(40);
-        view.setPreserveRatio(true);
-        return view;
     }
 
     static String version(Instance instance) {
