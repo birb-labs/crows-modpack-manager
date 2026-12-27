@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":modpack"))
     implementation("io.nayuki:qrcodegen:1.8.0")
     implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
+    implementation("com.github.weisj:jsvg:2.2.0")
     implementation("org.commonmark:commonmark:0.33.0")
     implementation("org.commonmark:commonmark-ext-gfm-tables:0.33.0")
     implementation("org.jsoup:jsoup:1.24.1")
