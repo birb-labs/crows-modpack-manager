@@ -21,7 +21,9 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -47,7 +49,14 @@ public final class ModpacksView extends VBox {
     private enum Home { INSTANCES, COLLECTIONS }
 
     private final ModpackActions actions;
+    private static final int NARROWEST_LIST = 360;
+    private static final int HANDLE = 14;
+
     private final InstanceIcons marks;
+    private final Consumer<UiPrefs> prefs;
+    private final Region handle = new Region();
+    private double dragStart = -1;
+    private double startWidth;
 
     private final VBox notices = new VBox(8);
 
@@ -89,7 +98,7 @@ public final class ModpacksView extends VBox {
     private boolean managingTags;
     private final FolderDialog folderDialog;
     private boolean editingFolder;
-    private final HBox split = new HBox(14);
+    private final HBox split = new HBox();
     private final InstallDialog install;
     private final BlockedDialog blocked;
     private final NewInstanceDialog creation;
@@ -118,6 +127,7 @@ public final class ModpacksView extends VBox {
     public ModpacksView(ModpackActions actions, Consumer<URI> openLink, Consumer<UiPrefs> prefs, ColorStore colors,
             UserIcons userIcons, InstanceIcons marks) {
         this.marks = marks;
+        this.prefs = prefs;
         this.actions = actions;
         var images = new RemoteImages(Platform::runLater, this::imagesArrived);
         this.installed = new InstalledPane(actions, images::get);
@@ -262,8 +272,11 @@ public final class ModpacksView extends VBox {
         VBox.setVgrow(past, Priority.ALWAYS);
         VBox.setVgrow(config, Priority.ALWAYS);
         split.setFillHeight(true);
-        page.setMinWidth(320);
-        page.setPrefWidth(340);
+        page.setMinWidth(UiPrefs.NARROWEST_PANEL);
+        // Whatever width is asked for, the list keeps room to be read.
+        page.maxWidthProperty().bind(Bindings.max(UiPrefs.NARROWEST_PANEL,
+                split.widthProperty().subtract(NARROWEST_LIST + HANDLE)));
+        resizable();
         instance = new VBox(14, bar(back, name, tag, Ui.spacer(), loading, check, history, settings, undo, updates), options, warning,
                 content);
 
@@ -274,6 +287,26 @@ public final class ModpacksView extends VBox {
     /** Saves what is still being typed; closing the window takes no focus away. */
     public void flush() {
         page.leave();
+    }
+
+    private void resizable() {
+        handle.setId("panel-handle");
+        handle.getStyleClass().add("panel-handle");
+        handle.setMinWidth(HANDLE);
+        handle.setMaxWidth(HANDLE);
+        handle.setCursor(Cursor.H_RESIZE);
+        handle.setOnMousePressed(event -> {
+            dragStart = event.getScreenX();
+            startWidth = page.getWidth();
+        });
+        handle.setOnMouseDragged(event -> {
+            var widest = Math.max(UiPrefs.NARROWEST_PANEL, split.getWidth() - NARROWEST_LIST - HANDLE);
+            page.setPrefWidth(Math.clamp(startWidth + dragStart - event.getScreenX(), UiPrefs.NARROWEST_PANEL, widest));
+        });
+        handle.setOnMouseReleased(event -> {
+            dragStart = -1;
+            prefs.accept(view.prefs().withPanelWidth((int) Math.round(page.getPrefWidth())));
+        });
     }
 
     public void dark(boolean value) {
@@ -487,7 +520,10 @@ public final class ModpacksView extends VBox {
         var panel = open.panel();
         if (panel != null && (panel.file() != null || open.page() != null)) {
             page.update(messages, language.locale(), open, busy, dark);
-            set(split, List.of(list, page));
+            if (!handle.isPressed() && dragStart < 0) {
+                page.setPrefWidth(view.prefs().panelWidth());
+            }
+            set(split, List.of(list, handle, page));
         } else {
             page.leave();
             set(split, List.of(list));

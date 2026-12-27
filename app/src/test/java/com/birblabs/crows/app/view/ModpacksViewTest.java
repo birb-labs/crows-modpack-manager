@@ -194,6 +194,50 @@ class ModpacksViewTest {
                 .count());
     }
 
+    private static javafx.scene.input.MouseEvent mouse(
+            javafx.event.EventType<javafx.scene.input.MouseEvent> type, double x) {
+        return new javafx.scene.input.MouseEvent(type, 0, 0, x, 0, javafx.scene.input.MouseButton.PRIMARY, 1,
+                false, false, false, false, true, false, false, false, false, false, null);
+    }
+
+    @Test
+    void draggingTheHandleWidensThePanelAndRemembersIt() throws java.io.IOException {
+        FxToolkit.require();
+        var views = new Views();
+        var jar = java.nio.file.Files.writeString(noteDir.resolve("a.jar"), "a");
+        var item = new com.birblabs.crows.modpack.Installed(jar, true, false, java.util.Optional.empty(),
+                java.util.Optional.empty());
+        var saved = new java.util.ArrayList<com.birblabs.crows.app.UiPrefs>();
+        FxToolkit.run(() -> {
+            var view = new ModpacksView(views.record(ModpackActions.class), uri -> {}, saved::add);
+            var scene = new javafx.scene.Scene(view, 1200, 700);
+            view.update(views.view(Tab.MODPACKS, Views.state(Views.signedIn())), shown(Opens.of().installed(item)
+                    .panel(new ModpacksState.Panel(item.file(), true, 1)).build()));
+            view.applyCss();
+            view.layout();
+            var handle = FxToolkit.find(view, javafx.scene.layout.Region.class, "panel-handle");
+            var page = (javafx.scene.layout.Region) handle.getParent().getChildrenUnmodifiable().getLast();
+            assertEquals(340, page.getWidth(), 1);
+
+            handle.fireEvent(mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, 800));
+            handle.fireEvent(mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, 700));
+            view.layout();
+            assertEquals(440, page.getWidth(), 1);
+            assertTrue(saved.isEmpty());
+            handle.fireEvent(mouse(javafx.scene.input.MouseEvent.MOUSE_RELEASED, 700));
+            assertEquals(440, saved.getLast().panelWidth());
+
+            handle.fireEvent(mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, 800));
+            handle.fireEvent(mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, -2000));
+            view.layout();
+            var list = (javafx.scene.layout.Region) handle.getParent().getChildrenUnmodifiable().getFirst();
+            assertTrue(list.getWidth() >= 359, "list " + list.getWidth());
+            handle.fireEvent(mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, 2000));
+            view.layout();
+            assertEquals(320, page.getWidth(), 1);
+        });
+    }
+
     @org.junit.jupiter.api.io.TempDir
     java.nio.file.Path noteDir;
 }

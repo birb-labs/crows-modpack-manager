@@ -203,3 +203,5 @@
 .menu-button.row-action > .arrow-button > .arrow { -fx-shape: ""; -fx-padding: 0; }
 .menu-button.row-action .icon { -fx-stroke: -c-muted; }
 .menu-button.row-action:hover .icon { -fx-stroke: -c-text; }
+.panel-handle { -fx-background-insets: 0 6; -fx-background-radius: 1; }
+.panel-handle:hover, .panel-handle:pressed { -fx-background-color: -c-line; }

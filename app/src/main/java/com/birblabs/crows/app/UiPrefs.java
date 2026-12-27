@@ -11,21 +11,26 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> search, Grouping grouping) {
+public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> search, Grouping grouping,
+        int panelWidth) {
+    public static final int NARROWEST_PANEL = 320;
+    private static final int PANEL = 340;
+
     public UiPrefs {
         installed = fixed(installed);
         search = fixed(search);
+        panelWidth = Math.max(NARROWEST_PANEL, panelWidth);
     }
 
     public static UiPrefs defaults() {
-        return new UiPrefs(true, Column.defaults(), Column.defaults(), Grouping.NONE);
+        return new UiPrefs(true, Column.defaults(), Column.defaults(), Grouping.NONE, PANEL);
     }
 
     public static UiPrefs load(Path file) {
         var stored = PropertiesFile.read(file);
         return new UiPrefs(!"closed".equals(stored.getProperty("sidebar")),
                 columns(stored.getProperty("columns.installed")), columns(stored.getProperty("columns.search")),
-                grouping(stored.getProperty("group")));
+                grouping(stored.getProperty("group")), number(stored.getProperty("panel.width"), PANEL));
     }
 
     public void save(Path file) {
@@ -34,23 +39,36 @@ public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> se
         stored.setProperty("columns.installed", names(installed));
         stored.setProperty("columns.search", names(search));
         stored.setProperty("group", grouping.name());
+        stored.setProperty("panel.width", Integer.toString(panelWidth));
         PropertiesFile.write(file, stored);
     }
 
     public UiPrefs withSidebar(boolean open) {
-        return new UiPrefs(open, installed, search, grouping);
+        return new UiPrefs(open, installed, search, grouping, panelWidth);
     }
 
     public UiPrefs withInstalled(Set<Column> columns) {
-        return new UiPrefs(sidebarOpen, columns, search, grouping);
+        return new UiPrefs(sidebarOpen, columns, search, grouping, panelWidth);
     }
 
     public UiPrefs withSearch(Set<Column> columns) {
-        return new UiPrefs(sidebarOpen, installed, columns, grouping);
+        return new UiPrefs(sidebarOpen, installed, columns, grouping, panelWidth);
     }
 
     public UiPrefs withGrouping(Grouping chosen) {
-        return new UiPrefs(sidebarOpen, installed, search, chosen);
+        return new UiPrefs(sidebarOpen, installed, search, chosen, panelWidth);
+    }
+
+    public UiPrefs withPanelWidth(int width) {
+        return new UiPrefs(sidebarOpen, installed, search, grouping, width);
+    }
+
+    private static int number(String stored, int fallback) {
+        try {
+            return stored == null ? fallback : Integer.parseInt(stored.strip());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     private static Grouping grouping(String stored) {

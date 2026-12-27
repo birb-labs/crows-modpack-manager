@@ -49,4 +49,16 @@ class UiPrefsTest {
         assertEquals(Set.of(NAME), prefs.installed());
         assertTrue(!ACTIONS.optional() && NAME.optional());
     }
+
+    @Test
+    void the_panel_width_is_remembered_and_never_too_narrow() throws IOException {
+        var file = dir.resolve("ui.properties");
+        assertEquals(340, UiPrefs.load(file).panelWidth());
+
+        UiPrefs.defaults().withPanelWidth(512).save(file);
+        assertEquals(512, UiPrefs.load(file).panelWidth());
+
+        assertEquals(320, UiPrefs.load(Files.writeString(file, "panel.width=10")).panelWidth());
+        assertEquals(340, UiPrefs.load(Files.writeString(file, "panel.width=wide")).panelWidth());
+    }
 }
