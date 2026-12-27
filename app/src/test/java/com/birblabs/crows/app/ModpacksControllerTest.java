@@ -22,6 +22,7 @@ import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.ItemKeys;
 import com.birblabs.crows.modpack.Tag;
+import com.birblabs.crows.modpack.TagGroup;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModRecord;
@@ -290,6 +291,23 @@ class ModpacksControllerTest {
         assertEquals("Perf", controller.state().library()
                 .tagsOf(ItemKeys.read(item, Optional.empty())).getFirst().name());
         assertTrue(Files.exists(dir.resolve("library.json")));
+    }
+
+    @Test
+    void groupsAreKeptReorderedAndDeleted() throws IOException {
+        openAlpha();
+
+        controller.saveGroup(new TagGroup("", "Kind", "#112233", "line.star"));
+        controller.saveGroup(new TagGroup("", "Mood", "#445566", "line.leaf"));
+        var groups = controller.state().library().groups();
+        controller.moveGroup(groups.get(1).id(), 0);
+        controller.deleteGroup(groups.get(0).id());
+
+        assertEquals(List.of("Mood", ""),
+                controller.state().library().groups().stream().map(TagGroup::name).toList());
+        assertTrue(Files.readString(dir.resolve("library.json")).contains("Mood"));
+        controller.saveGroup(new TagGroup("", "mood", "", ""));
+        assertEquals("error.group_name", controller.state().messageKey());
     }
 
     @Test

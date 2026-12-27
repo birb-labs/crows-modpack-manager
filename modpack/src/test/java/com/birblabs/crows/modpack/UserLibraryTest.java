@@ -1,6 +1,9 @@
 package com.birblabs.crows.modpack;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
@@ -12,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class UserLibraryTest {
     private static String code(Runnable action) {
@@ -65,7 +69,7 @@ class UserLibraryTest {
         assertEquals("tag_name", code(() -> library.saveTag(new Tag("", " perf ", 0, ""))));
         assertEquals("tag_name", code(() -> library.saveTag(new Tag("", " ", 0, ""))));
         var renamed = library.saveTag(new Tag(id(library, "Perf"), "PERF", 9, " Kind "));
-        assertEquals(new Tag(id(library, "Perf"), "PERF", 1, "Kind"), renamed.tags().getFirst());
+        assertEquals(new Tag(id(library, "Perf"), "PERF", 1, "general"), renamed.tags().getFirst());
         assertEquals("collection_name", code(() -> library.createCollection("c", "  ")));
     }
 
@@ -89,7 +93,7 @@ class UserLibraryTest {
     void nullFieldsReadAsEmpty() {
         var library = new UserLibrary(Arrays.asList((Tag) null), null,
                 Arrays.asList(new ModCollection("c", "Base", null,
-                        Arrays.asList(new ModCollection.Entry(null, MODRINTH, "a", "A")))), null);
+                        Arrays.asList(new ModCollection.Entry(null, MODRINTH, "a", "A")))), null, null);
 
         assertEquals(List.of(), library.tags());
         assertEquals(Map.of(), library.tagged());
@@ -127,12 +131,96 @@ class UserLibraryTest {
 
     @Test
     void editingATagChangesOnlyWhatIsGivenAndNeverBringsOneBack() {
-        var library = UserLibrary.empty().saveTag(new Tag("", "Perf", 3, "Kind"));
+        var library = UserLibrary.empty().saveTag(new Tag("", "Perf", 3, ""));
         var id = library.tags().getFirst().id();
 
-        assertEquals(new Tag(id, "Speed", 3, "Kind"), library.editTag(id, "Speed", null, null).tags().getFirst());
-        assertEquals(new Tag(id, "Perf", 5, "Kind"), library.editTag(id, null, 5, null).tags().getFirst());
+        assertEquals(new Tag(id, "Speed", 3, "general"), library.editTag(id, "Speed", null).tags().getFirst());
         var deleted = library.deleteTag(id);
-        assertEquals(deleted, deleted.editTag(id, "Speed", null, null));
+        assertEquals(deleted, deleted.editTag(id, "Speed", null));
+    }
+
+    private static final String OLD = """
+            {"tags":[{"id":"1","name":"Fast","color":0,"group":"Tech","hex":"#112233"},
+                     {"id":"2","name":"Gears","color":3,"group":"tech","hex":""},
+                     {"id":"3","name":"Loose","color":4,"group":"","hex":""}],
+             "tagged":{"modrinth:a":["1","3"]}}""";
+
+    private static UserLibrary stored(Path folder, String json) throws IOException {
+        var file = Files.writeString(folder.resolve(UserLibrary.FILE), json);
+        return new JsonStore<>(file, UserLibrary.class, UserLibrary::empty).load().value();
+    }
+
+    @Test
+    void groupsTypedBeforeBecomeGroupsWithTheirColor(@TempDir Path folder) throws IOException {
+        var library = stored(folder, OLD);
+
+        assertEquals(List.of("Tech #112233", "general:" + Tag.PALETTE.get(4)), library.groups().stream()
+                .map(group -> group.id().equals("general")
+                        ? "general:" + group.hex()
+                        : group.name() + " " + group.hex())
+                .toList());
+        var tech = library.groups().getFirst().id();
+        assertEquals(List.of(tech, tech, "general"), library.tags().stream().map(Tag::group).toList());
+        assertEquals(Set.of("1", "3"), library.tagged().get("modrinth:a"));
+        assertEquals(library, stored(folder, OLD));
+    }
+
+    private static UserLibrary twoGroups() {
+        var library = UserLibrary.empty()
+                .saveGroup(new TagGroup("a", "Alpha", "#111111", "line.star"))
+                .saveGroup(new TagGroup("b", "Beta", "#222222", "line.leaf"))
+                .saveTag(new Tag("1", "Zed", 0, "a"))
+                .saveTag(new Tag("2", "Ant", 0, "b"));
+        return library;
+    }
+
+    @Test
+    void tagsComeWithTheirGroupsLookInTheOrderOfPriority() {
+        var library = twoGroups();
+        for (var tag : library.tags()) {
+            library = library.tag(List.of("modrinth:a"), tag.id(), true);
+        }
+        var shown = library.tagsOf(List.of("modrinth:a"));
+
+        assertEquals(List.of("Zed", "Ant"), names(shown));
+        assertEquals("#111111", shown.getFirst().shade());
+        assertEquals("line.star", shown.getFirst().icon());
+        assertEquals(List.of("Ant", "Zed"),
+                names(library.moveGroup("b", library.groups().stream().map(TagGroup::id).toList().indexOf("a"))
+                        .tagsOf(List.of("modrinth:a"))));
+    }
+
+    @Test
+    void newGroupsGoAboveTheGeneralOne() {
+        assertEquals(List.of("a", "b", "general"), twoGroups().groups().stream().map(TagGroup::id).toList());
+    }
+
+    @Test
+    void deletingAGroupKeepsItsTagsInTheGeneralOne() {
+        var library = twoGroups();
+        var changed = library.deleteGroup("a");
+
+        assertEquals("general", changed.tags().getFirst().group());
+        assertEquals(List.of("b", "general"), changed.groups().stream().map(TagGroup::id).toList());
+        assertEquals(changed, changed.deleteGroup("general"));
+    }
+
+    @Test
+    void groupNamesAreChecked() {
+        var library = twoGroups();
+
+        assertEquals("group_name", code(() -> library.saveGroup(new TagGroup("", " alpha ", "", ""))));
+        assertEquals("group_name", code(() -> library.saveGroup(new TagGroup("a", " ", "", ""))));
+        assertEquals("#333333", library.saveGroup(new TagGroup("general", "", "#333333", ""))
+                .groupOf(new Tag("9", "New", 0, "")).hex());
+    }
+
+    @Test
+    void aTagOfAGroupThatIsNotThereIsInTheGeneralOne() {
+        var library = new UserLibrary(List.of(new Tag("1", "Lost", 0, "gone")), null, null, null,
+                List.of(new TagGroup("a", "Alpha", "", "")));
+
+        assertEquals("general", library.tags().getFirst().group());
+        assertEquals(List.of("a", "general"), library.groups().stream().map(TagGroup::id).toList());
     }
 }

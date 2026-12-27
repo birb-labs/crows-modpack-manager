@@ -33,6 +33,12 @@ public enum Grouping {
     }
 
     List<Group> groups(List<ItemRow> rows, Shelf shelf, Map<String, String> folderByRow, Messages messages) {
+        return groups(rows, shelf, folderByRow, messages, List.of());
+    }
+
+    /** The tag order names tags from the highest priority to the lowest. */
+    List<Group> groups(List<ItemRow> rows, Shelf shelf, Map<String, String> folderByRow, Messages messages,
+            List<String> tagOrder) {
         return switch (this) {
             case NONE -> List.of();
             case FOLDER -> folders(rows, shelf, folderByRow, messages);
@@ -41,7 +47,16 @@ public enum Grouping {
             case TAG -> {
                 var colors = rows.stream().flatMap(row -> row.tags().stream())
                         .collect(Collectors.toMap(Tag::name, Tag::shade, (first, second) -> first));
-                yield named(rows, row -> row.tags().stream().map(Tag::name).toList(), colors, messages);
+                var icons = rows.stream().flatMap(row -> row.tags().stream())
+                        .filter(tag -> !tag.icon().isEmpty())
+                        .collect(Collectors.toMap(Tag::name, Tag::icon, (first, second) -> first));
+                var groups = named(rows, row -> row.tags().stream().map(Tag::name).toList(), colors, icons, messages);
+                var untagged = key("");
+                groups.sort(Comparator.comparingInt(group -> {
+                    var at = tagOrder.indexOf(group.title());
+                    return group.key().equals(untagged) || at < 0 ? Integer.MAX_VALUE : at;
+                }));
+                yield groups;
             }
             case NAME -> {
                 var families = Families.of(rows.stream()
@@ -73,11 +88,11 @@ public enum Grouping {
     }
 
     private List<Group> named(List<ItemRow> rows, Function<ItemRow, List<String>> names, Messages messages) {
-        return named(rows, names, Map.of(), messages);
+        return named(rows, names, Map.of(), Map.of(), messages);
     }
 
     private List<Group> named(List<ItemRow> rows, Function<ItemRow, List<String>> names, Map<String, String> colors,
-            Messages messages) {
+            Map<String, String> icons, Messages messages) {
         var members = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
         var rest = new ArrayList<String>();
         for (var row : rows) {
@@ -89,7 +104,8 @@ public enum Grouping {
         }
         var groups = new ArrayList<Group>();
         members.forEach((name, keys) -> groups.add(
-                new Group(key(name), name, List.of(), keys, icon(name), colors.getOrDefault(name, ""))));
+                new Group(key(name), name, List.of(), keys, icons.getOrDefault(name, icon(name)),
+                        colors.getOrDefault(name, ""))));
         if (!rest.isEmpty()) {
             groups.add(leftover(rest, messages));
         }
@@ -122,7 +138,7 @@ public enum Grouping {
                 .filter(folder -> folder.parent().equals(parent))
                 .sorted(Comparator.comparing(Shelf.Folder::name, String.CASE_INSENSITIVE_ORDER))
                 .map(folder -> new Group(key(folder.id()), folder.name(), tree(shelf, folder.id(), members),
-                        members.getOrDefault(folder.id(), List.of()), folder.icon(), folder.color()))
+                        members.getOrDefault(folder.id(), List.of()), folder.icon().isEmpty() ? Icon.FOLDER.name() : folder.icon(), folder.color()))
                 .toList();
     }
 }

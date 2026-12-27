@@ -595,7 +595,7 @@ final class ItemTable extends VBox {
             case TAGS -> {
                 var chips = new HBox(4);
                 chips.setAlignment(Pos.CENTER_LEFT);
-                row.tags().forEach(tag -> chips.getChildren().add(TagChips.chip(tag)));
+                row.tags().forEach(tag -> chips.getChildren().add(TagChips.chip(tag, icons)));
                 if (!row.tags().isEmpty()) {
                     Tooltip.install(chips, Ui.tip(row.tags().stream().map(Tag::name).collect(Collectors.joining(", "))));
                 }

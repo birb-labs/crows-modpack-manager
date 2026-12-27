@@ -1,5 +1,8 @@
 package com.birblabs.crows.app.view;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import javafx.scene.control.Label;
+import com.birblabs.crows.modpack.TagGroup;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
@@ -430,6 +433,32 @@ class InstalledPaneTest {
             assertEquals(1, pane.lookupAll(".tag-chip").size());
             ((RadioMenuItem) item(pane, "table-filter", "filter-tag-Perf")).setSelected(true);
             assertEquals(1, table(pane).getItems().size());
+        });
+    }
+
+    @Test
+    void chips_carry_their_groups_icon_and_color_by_priority() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false));
+            var library = UserLibrary.empty()
+                    .saveGroup(new TagGroup("k", "Kind", "#112233", "line.star"))
+                    .saveTag(new Tag("1", "Aaa", 0, ""))
+                    .saveTag(new Tag("2", "Zzz", 0, "k"));
+            for (var id : List.of("1", "2")) {
+                library = library.tag(ItemKeys.written(mods.getFirst(), Optional.empty()), id, true);
+            }
+            var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+            pane.library(library);
+            pane.update(Views.MESSAGES, shelved(mods, Shelf.EMPTY, Map.of()),
+                    EnumSet.of(Column.NAME, Column.TAGS), false);
+            new Scene(new VBox(pane, pane.tools()), 1000, 600);
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+
+            var chips = pane.lookupAll(".tag-chip").stream().map(Label.class::cast).toList();
+            assertEquals(List.of("Zzz", "Aaa"), chips.stream().map(Label::getText).toList());
+            assertTrue(chips.getFirst().getStyle().contains("#112233"));
+            assertNotNull(chips.getFirst().getGraphic());
         });
     }
 

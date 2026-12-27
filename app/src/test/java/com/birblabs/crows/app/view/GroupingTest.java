@@ -140,7 +140,7 @@ class GroupingTest {
                 new Shelf.Folder("b", "Basic", ""), new Shelf.Folder("c", "Ciphered", "", "NO_SUCH", "", null)),
                 Map.of(), Set.of());
 
-        assertEquals(List.of("Arcane WAND #AA00FF", "Basic FOLDER ", "Ciphered FOLDER ", "No folder FOLDER "),
+        assertEquals(List.of("Arcane WAND #AA00FF", "Basic FOLDER ", "Ciphered NO_SUCH ", "No folder FOLDER "),
                 looks(Grouping.FOLDER.groups(List.of(), shelf, Map.of(), MESSAGES)));
     }
 
@@ -157,10 +157,13 @@ class GroupingTest {
     void tagGroupsTakeTheColorOfTheirTag() {
         var tagged = new ItemRow("a", "a", "a.jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "", List.of(),
                 List.of(), true, false, false, List.of(), List.of(),
-                List.of(new Tag("t", "Magia", 5, ""), new Tag("u", "Own", 0, "", "#123456")), "");
+                List.of(new Tag("t", "Magia", 5, "k", "#1F66B1", "line.star"),
+                        new Tag("u", "Own", 0, "", "#123456")), "");
 
-        assertEquals(List.of("Magia TAG #1F66B1", "Own TAG #123456"),
+        assertEquals(List.of("Magia line.star #1F66B1", "Own TAG #123456"),
                 looks(Grouping.TAG.groups(List.of(tagged), null, null, MESSAGES)));
+        assertEquals(List.of("Own TAG #123456", "Magia line.star #1F66B1"),
+                looks(Grouping.TAG.groups(List.of(tagged), null, null, MESSAGES, List.of("Own", "Magia"))));
     }
 
     @Test

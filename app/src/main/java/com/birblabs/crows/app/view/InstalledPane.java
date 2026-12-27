@@ -177,7 +177,8 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         var folderByRow = new HashMap<String, String>();
         files.forEach((key, item) -> folderByRow.put(key,
                 open.shelf().folderOf(ItemKeys.read(item, twin(item)))));
-        table.group(grouping.groups(rows, open.shelf(), folderByRow, messages), open.shelf().closed());
+        var tagOrder = library.ordered().stream().map(Tag::name).toList();
+        table.group(grouping.groups(rows, open.shelf(), folderByRow, messages, tagOrder), open.shelf().closed());
         table.scope(shown);
         table.viewing(panel == null || panel.file() == null ? null : panel.file().toString());
         table.update(messages, rows, columns, messages.get(emptyKey(busy, open.installed().size())), this);

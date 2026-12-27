@@ -1,5 +1,6 @@
 package com.birblabs.crows.app.view;
 
+import com.birblabs.crows.app.UserIcons;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Insight;
@@ -97,6 +98,8 @@ final class ModPage extends VBox {
     private Runnable onTags = () -> {};
     private boolean busy;
     private boolean dark = true;
+
+    private IconLibrary icons = new IconLibrary(UserIcons.none());
 
     ModPage(ModpackActions actions, Consumer<URI> openLink, RemoteImages images) {
         this.actions = actions;
@@ -269,6 +272,10 @@ final class ModPage extends VBox {
         library = kept;
     }
 
+    void icons(IconLibrary library) {
+        icons = library;
+    }
+
     void onFirstTag(Runnable listener) {
         onFirstTag = listener;
     }
@@ -299,7 +306,7 @@ final class ModPage extends VBox {
         menu.setTooltip(Ui.tip(messages.get("tags.title")));
         menu.getItems().setAll(tagging.menu(List.of(item), messages));
         tags.getChildren().setAll(menu);
-        tagging.of(item).forEach(tag -> tags.getChildren().add(TagChips.chip(tag)));
+        tagging.of(item).forEach(tag -> tags.getChildren().add(TagChips.chip(tag, icons)));
     }
 
     void imagesArrived() {

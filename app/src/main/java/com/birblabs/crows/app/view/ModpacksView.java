@@ -142,10 +142,11 @@ public final class ModpacksView extends VBox {
         this.tags = new TagsDialog(actions, () -> {
             managingTags = false;
             update(view, state);
-        }, chooser);
+        }, chooser, icons, userIcons, this::chooseIconFile);
         this.results = new SearchPane(actions, images::get);
         results.onColumns(columns -> prefs.accept(view.prefs().withSearch(columns)));
         this.page = new ModPage(actions, openLink, images);
+        page.icons(icons);
         page.onFirstTag(tagColumn);
         page.onTags(manageTags);
         this.versions = new VersionDialog(actions);

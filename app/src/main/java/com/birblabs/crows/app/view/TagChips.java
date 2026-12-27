@@ -27,9 +27,7 @@ final class TagChips {
         List<MenuItem> menu(List<Installed> items, Messages messages) {
             var entries = new ArrayList<MenuItem>();
             var carried = items.stream().map(this::of).toList();
-            for (var tag : library.tags().stream()
-                    .sorted((first, second) -> first.name().compareToIgnoreCase(second.name()))
-                    .toList()) {
+            for (var tag : library.ordered()) {
                 var entry = new CheckMenuItem(tag.name());
                 entry.setId("menu-tag-" + tag.id());
                 entry.setMnemonicParsing(false);
@@ -57,13 +55,16 @@ final class TagChips {
     private TagChips() {
     }
 
-    static Label chip(Tag tag) {
+    static Label chip(Tag tag, IconLibrary icons) {
         var chip = new Label(tag.name());
         chip.getStyleClass().addAll("tag-chip", "tag-" + tag.color());
+        var text = "#FFFFFF";
         if (!tag.hex().isEmpty()) {
-            var light = ColorMath.light(ColorMath.parse(tag.hex()).orElse(0));
-            chip.setStyle("-fx-background-color: " + tag.hex() + "; -fx-text-fill: " + (light ? "#141414" : "white")
-                    + ";");
+            text = ColorMath.light(ColorMath.parse(tag.hex()).orElse(0)) ? "#141414" : "#FFFFFF";
+            chip.setStyle("-fx-background-color: " + tag.hex() + "; -fx-text-fill: " + text + ";");
+        }
+        if (!tag.icon().isEmpty()) {
+            chip.setGraphic(icons.node(tag.icon(), 12, text));
         }
         chip.setMinWidth(0);
         return chip;

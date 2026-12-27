@@ -2,11 +2,12 @@ package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Installed;
-import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.ModCollection;
 import com.birblabs.crows.modpack.ProjectRef;
+import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Tag;
+import com.birblabs.crows.modpack.TagGroup;
 import java.util.List;
 
 /** What organises mods: folders, tags and collections. An empty folder is the top. */
@@ -35,9 +36,15 @@ public interface OrganizeActions {
     void saveTag(Tag tag);
 
     /** Only what is given changes; a null keeps what the tag has. */
-    void editTag(String id, String name, Integer color, String group);
+    void editTag(String id, String name, String group);
 
-    void paintTag(String id, String hex);
+    /** A group without an id is new. */
+    void saveGroup(TagGroup group);
+
+    /** Its tags go to the general group, which cannot be deleted. */
+    void deleteGroup(String id);
+
+    void moveGroup(String id, int index);
 
     void deleteTag(String id);
 

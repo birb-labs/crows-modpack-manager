@@ -4,16 +4,14 @@ import com.birblabs.crows.app.view.ModpackActions;
 import com.birblabs.crows.app.view.ModpacksState;
 import com.birblabs.crows.app.view.Start;
 import com.birblabs.crows.core.AtomicFiles;
-import com.birblabs.crows.modpack.Sums;
-import com.birblabs.crows.modpack.PrismSetup;
-import com.birblabs.crows.modpack.Checkup;
-import com.birblabs.crows.modpack.CrashAnalyzer;
-import com.birblabs.crows.modpack.Crashes;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Change;
 import com.birblabs.crows.modpack.Changes;
+import com.birblabs.crows.modpack.Checkup;
 import com.birblabs.crows.modpack.ConfigFiles;
 import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.CrashAnalyzer;
+import com.birblabs.crows.modpack.Crashes;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.DownloadFolder;
 import com.birblabs.crows.modpack.FileRef;
@@ -35,6 +33,7 @@ import com.birblabs.crows.modpack.ModrinthException;
 import com.birblabs.crows.modpack.NewInstance;
 import com.birblabs.crows.modpack.Organization;
 import com.birblabs.crows.modpack.Planner;
+import com.birblabs.crows.modpack.PrismSetup;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.Restore;
@@ -42,7 +41,9 @@ import com.birblabs.crows.modpack.SearchFilters;
 import com.birblabs.crows.modpack.SearchQuery;
 import com.birblabs.crows.modpack.SearchTag;
 import com.birblabs.crows.modpack.Shelf;
+import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.Tag;
+import com.birblabs.crows.modpack.TagGroup;
 import com.birblabs.crows.modpack.Templates;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.io.IOException;
@@ -65,11 +66,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
-import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -1193,13 +1194,23 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
-    public void editTag(String id, String name, Integer color, String group) {
-        remember(current -> current.editTag(id, name, color, group));
+    public void editTag(String id, String name, String group) {
+        remember(current -> current.editTag(id, name, group));
     }
 
     @Override
-    public void paintTag(String id, String hex) {
-        remember(current -> current.paintTag(id, hex));
+    public void saveGroup(TagGroup group) {
+        remember(current -> current.saveGroup(group));
+    }
+
+    @Override
+    public void deleteGroup(String id) {
+        remember(current -> current.deleteGroup(id));
+    }
+
+    @Override
+    public void moveGroup(String id, int index) {
+        remember(current -> current.moveGroup(id, index));
     }
 
     @Override
