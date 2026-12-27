@@ -22,7 +22,12 @@ public interface Catalog {
 
     List<Project> projects(List<String> ids);
 
-    record About(String title, String iconUrl, List<String> creators, boolean library, List<String> categories) {}
+    record About(String title, String iconUrl, List<String> creators, boolean library, List<String> categories,
+            Map<String, String> photos) {
+        public About(String title, String iconUrl, List<String> creators, boolean library, List<String> categories) {
+            this(title, iconUrl, creators, library, categories, Map.of());
+        }
+    }
 
     Map<String, About> about(List<String> ids);
 

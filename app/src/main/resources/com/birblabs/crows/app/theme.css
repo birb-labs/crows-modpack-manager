@@ -185,6 +185,7 @@
 .filter-bar .button { -fx-font-family: "Barlow"; -fx-font-size: 13px; -fx-padding: 7 12; }
 .tag-chip { -fx-background-radius: 8; -fx-padding: 1 8; -fx-font-size: 12px; -fx-text-fill: white; }
 .swatch { -fx-background-radius: 8; }
+.face { -fx-background-color: -c-line; -fx-background-radius: 11; -fx-alignment: center; -fx-font-size: 11px; }
 .tags-dialog { -fx-max-width: 620; }
 .folder-dialog { -fx-max-width: 600; }
 .tag-chip.tag-0, .swatch.tag-0 { -fx-background-color: #c0392b; }

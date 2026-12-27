@@ -36,7 +36,7 @@ class UpdateServiceTest {
     }
 
     private static Settings settings(boolean autoUpdate, boolean notifications) {
-        return new Settings(Language.PT_BR, Theme.SYSTEM, Channel.STABLE, autoUpdate, notifications, Provider.MODRINTH);
+        return new Settings(Language.PT_BR, Theme.SYSTEM, Channel.STABLE, autoUpdate, notifications, Provider.MODRINTH, Provider.MODRINTH);
     }
 
     private Version staged() {

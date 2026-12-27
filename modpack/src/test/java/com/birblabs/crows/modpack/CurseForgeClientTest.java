@@ -41,7 +41,8 @@ class CurseForgeClientTest {
                 {"id":%d,"name":"%s name","slug":"%s","summary":"short","downloadCount":661461788,
                  "links":{"websiteUrl":"https://www.curseforge.com/minecraft/mc-mods/%s","wikiUrl":"",
                           "issuesUrl":"https://issues","sourceUrl":null},
-                 "authors":[{"name":"mezz"},{"name":"other"}],"categories":[{"name":"API and Library"}],
+                 "authors":[{"name":"mezz","avatarUrl":"https://media/mezz.png"},
+                   {"name":"other","avatarUrl":"https://static-cdn.jtvnw.net/user-default-pictures-uv/404_user_70x70.png"}],"categories":[{"name":"API and Library"}],
                  "logo":{"thumbnailUrl":"https://media/logo.png"},"screenshots":[{"url":"https://media/shot.png"}],
                  "dateModified":"2026-01-02T03:04:05Z","dateCreated":"2025-05-05T00:00:00Z"%s}
                 """.formatted(id, slug, slug, slug, extra);
@@ -337,7 +338,7 @@ class CurseForgeClientTest {
         var about = client.about(List.of("1", "2", "3", "4", "5"));
 
         assertEquals(new Catalog.About("cloth name", "https://media/logo.png", List.of("mezz", "other"), true,
-                List.of("API and Library")), about.get("1"));
+                List.of("API and Library"), Map.of("mezz", "https://media/mezz.png")), about.get("1"));
         assertFalse(about.get("2").library());
         assertFalse(about.get("3").library());
         assertEquals(List.of("Map and Information"), about.get("3").categories());

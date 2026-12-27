@@ -28,6 +28,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
@@ -42,6 +43,7 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
@@ -50,6 +52,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Circle;
 
 final class ItemTable extends VBox {
     /** What a row can do; asked again every time a row is drawn, as rows are reused. */
@@ -105,6 +108,8 @@ final class ItemTable extends VBox {
     private Object filterShape;
     private Object columnShape;
     private Object scope;
+
+    private static final int FACES = 4;
 
     private IconLibrary icons = new IconLibrary(UserIcons.none());
     private InstanceIcons marks = InstanceIcons.none();
@@ -551,6 +556,45 @@ final class ItemTable extends VBox {
         return box;
     }
 
+    private Node faces(ItemRow row) {
+        var box = new HBox(4);
+        box.setAlignment(Pos.CENTER_LEFT);
+        var names = row.creators();
+        for (var at = 0; at < Math.min(names.size(), FACES); at++) {
+            box.getChildren().add(face(at, names.get(at), row.photos().get(names.get(at))));
+        }
+        if (names.size() > FACES) {
+            var more = new Label("+" + (names.size() - FACES));
+            more.setId("creator-more");
+            more.getStyleClass().add("muted");
+            var rest = String.join(", ", names.subList(FACES, names.size()));
+            more.setTooltip(Ui.tip(rest));
+            more.setAccessibleText(rest);
+            box.getChildren().add(more);
+        }
+        return box;
+    }
+
+    private Label face(int at, String name, String url) {
+        var face = new Label(Ui.initial(name));
+        face.setId("creator-" + at);
+        face.getStyleClass().add("face");
+        face.setMinSize(22, 22);
+        face.setMaxSize(22, 22);
+        face.setTooltip(Ui.tip(name));
+        face.setAccessibleText(name);
+        var image = url == null ? null : images.apply(url);
+        if (image != null) {
+            var view = new ImageView(image);
+            view.setFitWidth(22);
+            view.setFitHeight(22);
+            view.setClip(new Circle(11, 11, 11));
+            face.setGraphic(view);
+            face.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        }
+        return face;
+    }
+
     private Node heading(Line.Header header) {
         var arrow = (header.open() ? Icon.CHEVRON_DOWN : Icon.CHEVRON_RIGHT).node(14);
         var title = plain(header.group().title());
@@ -603,7 +647,7 @@ final class ItemTable extends VBox {
             case SOURCES -> sources(row);
             case VERSION -> plain(row.version());
             case LOADER -> loaderMarks(row);
-            case CREATOR -> plain(String.join(", ", row.creators()));
+            case CREATOR -> toggles ? faces(row) : plain(String.join(", ", row.creators()));
             case TAGS -> {
                 var chips = new HBox(4);
                 chips.setAlignment(Pos.CENTER_LEFT);

@@ -304,13 +304,13 @@ class ModrinthClientTest {
                   "categories":["game-mechanics","library"]}]""");
         server.json("/teams", 200, """
                 [[{"team_id":"t1","role":"Member","user":{"username":"helper"}},
-                  {"team_id":"t1","role":"Owner","user":{"username":"maker"}}],
+                  {"team_id":"t1","role":"Owner","user":{"username":"maker","avatar_url":"https://cdn.modrinth.com/maker.png"}}],
                  [{"team_id":"t2","role":"Owner","user":{"username":"carto"}}],[]]""");
 
         var about = client.about(List.of("p1", "p2", "p3", "p4", "p5"));
 
         assertEquals(new Catalog.About("Api", "https://cdn.modrinth.com/i.png", List.of("maker", "helper"), true,
-                List.of("library")), about.get("p1"));
+                List.of("library"), Map.of("maker", "https://cdn.modrinth.com/maker.png")), about.get("p1"));
         assertEquals(List.of("utility"), about.get("p2").categories());
         assertFalse(about.get("p2").library());
         assertEquals(List.of("utility"), about.get("p4").categories());

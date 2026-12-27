@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
@@ -64,6 +65,8 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
     private Object scope;
     private Object groupShape;
     private Object selectionShape;
+
+    private ModRecord.Source photoSite = ModRecord.Source.MODRINTH;
 
     InstalledPane(ModpackActions actions, Function<String, Image> images) {
         this.actions = actions;
@@ -165,6 +168,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
                     open.facts().get(item.file()), titles, messages, tagging().of(item))
                     .withNote(open.shelf().noteOf(
                             ItemKeys.read(item, Optional.ofNullable(open.twins().get(item.file())))));
+            row = row.withPhotos(photos(item, row.creators()));
             files.put(row.key(), item);
             rows.add(row);
         }
@@ -389,6 +393,33 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             return "modpacks.loading";
         }
         return total == 0 ? "modpacks.empty" : "modpacks.no_match";
+    }
+
+    void photoSite(ModRecord.Source site) {
+        photoSite = site;
+    }
+
+    private Map<String, String> photos(Installed item, List<String> creators) {
+        var own = item.record().map(ModRecord::ref).orElse(null);
+        var twin = open.twins().get(item.file());
+        var preferred = own != null && own.source() == photoSite ? own : twin;
+        var other = preferred == twin ? own : twin;
+        return photos(creators, preferred == null ? null : open.about().get(preferred),
+                other == null ? null : open.about().get(other));
+    }
+
+    /** A photo for each creator named, from the preferred site when it has one. */
+    static Map<String, String> photos(List<String> creators, Catalog.About preferred, Catalog.About other) {
+        var found = new LinkedHashMap<String, String>();
+        for (var creator : creators) {
+            Stream.of(preferred, other)
+                    .filter(Objects::nonNull)
+                    .flatMap(about -> about.photos().entrySet().stream())
+                    .filter(entry -> entry.getKey().equalsIgnoreCase(creator))
+                    .findFirst()
+                    .ifPresent(entry -> found.put(creator, entry.getValue()));
+        }
+        return found;
     }
 
     static ItemRow row(Installed item, ProjectRef twin, InstallPlan.Item update, Catalog.About known,

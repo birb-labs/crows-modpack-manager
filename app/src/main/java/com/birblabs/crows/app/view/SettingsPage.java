@@ -47,10 +47,10 @@ final class SettingsPage extends VBox {
                     case LIGHT -> Icon.SUN;
                 },
                 value -> actions.apply(new Settings(settings.language(), value, settings.channel(),
-                        settings.autoUpdate(), settings.notifications(), settings.provider())));
+                        settings.autoUpdate(), settings.notifications(), settings.provider(), settings.photos())));
         var language = new SegmentedControl<>("language", List.of(Language.values()), settings.language(),
                 Language::tag, value -> actions.apply(new Settings(value, settings.theme(), settings.channel(),
-                        settings.autoUpdate(), settings.notifications(), settings.provider())));
+                        settings.autoUpdate(), settings.notifications(), settings.provider(), settings.photos())));
         return new VBox(row(messages.get("settings.theme"), null, theme),
                 row(messages.get("settings.language"), null, language));
     }
@@ -62,8 +62,14 @@ final class SettingsPage extends VBox {
                 value -> value == Provider.CURSEFORGE ? "CurseForge" : "Modrinth",
                 value -> value == Provider.CURSEFORGE ? Icon.CURSEFORGE : Icon.MODRINTH,
                 value -> actions.apply(new Settings(settings.language(), settings.theme(), settings.channel(),
-                        settings.autoUpdate(), settings.notifications(), value)));
-        return new VBox(row(messages.get("settings.provider"), messages.get("settings.provider.hint"), provider));
+                        settings.autoUpdate(), settings.notifications(), value, settings.photos())));
+        var photos = SegmentedControl.icons("photos", List.of(Provider.values()), settings.photos(),
+                value -> value == Provider.CURSEFORGE ? "CurseForge" : "Modrinth",
+                value -> value == Provider.CURSEFORGE ? Icon.CURSEFORGE : Icon.MODRINTH,
+                value -> actions.apply(new Settings(settings.language(), settings.theme(), settings.channel(),
+                        settings.autoUpdate(), settings.notifications(), settings.provider(), value)));
+        return new VBox(row(messages.get("settings.provider"), messages.get("settings.provider.hint"), provider),
+                row(messages.get("settings.photos"), messages.get("settings.photos.hint"), photos));
     }
 
     private VBox updates() {
@@ -72,10 +78,10 @@ final class SettingsPage extends VBox {
         var channel = new SegmentedControl<>("channel", List.of(Channel.values()), settings.channel(),
                 value -> messages.get("channel." + value.id()),
                 value -> actions.apply(new Settings(settings.language(), settings.theme(), value,
-                        settings.autoUpdate(), settings.notifications(), settings.provider())));
+                        settings.autoUpdate(), settings.notifications(), settings.provider(), settings.photos())));
         var automatic = new ToggleSwitch("auto-update", messages.get("settings.autoUpdate"), settings.autoUpdate(),
                 value -> actions.apply(new Settings(settings.language(), settings.theme(), settings.channel(),
-                        value, settings.notifications(), settings.provider())));
+                        value, settings.notifications(), settings.provider(), settings.photos())));
         var check = Ui.icon("check-now", Icon.REFRESH, messages.get("settings.checkNow"), "ghost", state.busy(),
                 actions::checkNow);
         var status = state.notice().map(notice -> messages.get(notice.key(), notice.argument()))
@@ -94,7 +100,7 @@ final class SettingsPage extends VBox {
         var settings = state.settings();
         var notifications = new ToggleSwitch("notifications", messages.get("settings.notifications"),
                 settings.notifications(), value -> actions.apply(new Settings(settings.language(), settings.theme(),
-                        settings.channel(), settings.autoUpdate(), value, settings.provider())));
+                        settings.channel(), settings.autoUpdate(), value, settings.provider(), settings.photos())));
         return new VBox(
                 row(messages.get("settings.notifications"), messages.get("settings.notifications.hint"), notifications),
                 row(messages.get("settings.server"), messages.get("settings.server.hint"), server()));

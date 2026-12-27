@@ -22,7 +22,7 @@ class SettingsTest {
     @Test
     void defaults_follow_the_system_language() {
         assertEquals(
-                new Settings(Language.PT_BR, Theme.SYSTEM, Channel.STABLE, true, true, Provider.MODRINTH),
+                new Settings(Language.PT_BR, Theme.SYSTEM, Channel.STABLE, true, true, Provider.MODRINTH, Provider.MODRINTH),
                 Settings.load(dir.resolve("missing"), PORTUGUESE));
         assertEquals(Language.ES, Language.fromLocale(Locale.forLanguageTag("es-AR")));
         assertEquals(Language.EN_US, Language.fromLocale(Locale.GERMANY));
@@ -31,7 +31,7 @@ class SettingsTest {
     @Test
     void invalid_values_fall_back_key_by_key() throws IOException {
         var settings = Settings.load(write("channel=nightly\ntheme=LIGHT\nautoUpdate=maybe\n"), PORTUGUESE);
-        assertEquals(new Settings(Language.PT_BR, Theme.LIGHT, Channel.STABLE, true, true, Provider.MODRINTH), settings);
+        assertEquals(new Settings(Language.PT_BR, Theme.LIGHT, Channel.STABLE, true, true, Provider.MODRINTH, Provider.MODRINTH), settings);
     }
 
     @Test
@@ -43,7 +43,7 @@ class SettingsTest {
     @Test
     void round_trips_through_a_new_directory() {
         var file = dir.resolve("a/b/settings.properties");
-        var settings = new Settings(Language.ES, Theme.DARK, Channel.ALPHA, false, false, Provider.CURSEFORGE);
+        var settings = new Settings(Language.ES, Theme.DARK, Channel.ALPHA, false, false, Provider.CURSEFORGE, Provider.CURSEFORGE);
         settings.save(file);
         assertEquals(settings, Settings.load(file, PORTUGUESE));
     }

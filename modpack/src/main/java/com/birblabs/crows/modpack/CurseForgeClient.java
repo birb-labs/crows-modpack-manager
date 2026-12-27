@@ -59,6 +59,8 @@ public final class CurseForgeClient implements Catalog {
 
     private record Named(String name) {}
 
+    private record Author(String name, String avatarUrl) {}
+
     private record Logo(String thumbnailUrl) {}
 
     private record Picture(String url) {}
@@ -66,7 +68,7 @@ public final class CurseForgeClient implements Catalog {
     private record Index(String gameVersion, long fileId, Integer modLoader) {}
 
     private record Mod(long id, String name, String slug, String summary, double downloadCount, Links links,
-            List<Named> authors, List<Named> categories, Logo logo, List<Picture> screenshots, String dateModified,
+            List<Author> authors, List<Named> categories, Logo logo, List<Picture> screenshots, String dateModified,
             List<Index> latestFilesIndexes, int primaryCategoryId, String dateCreated, int classId) {}
 
     private record Category(int id, String name) {}
@@ -150,10 +152,18 @@ public final class CurseForgeClient implements Catalog {
             var library = library(mod, categories);
             about.put(Long.toString(mod.id()), new About(text(mod.name()),
                     mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
-                    list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).toList(), library,
-                    library ? categories : Categories.notLibraries(categories)));
+                    list(mod.authors()).stream().map(Author::name).filter(Objects::nonNull).toList(), library,
+                    library ? categories : Categories.notLibraries(categories), photos(mod)));
         });
         return about;
+    }
+
+    // An author who set no picture gets the site's placeholder, which says less than the initial.
+    private static Map<String, String> photos(Mod mod) {
+        return list(mod.authors()).stream()
+                .filter(author -> author.name() != null && author.avatarUrl() != null
+                        && !author.avatarUrl().isBlank() && !author.avatarUrl().contains("/404_user"))
+                .collect(Collectors.toMap(Author::name, Author::avatarUrl, (first, second) -> first));
     }
 
     @Override
@@ -422,7 +432,7 @@ public final class CurseForgeClient implements Catalog {
         }
         return new Project(ModRecord.Source.CURSEFORGE, Long.toString(mod.id()), required(mod.slug()),
                 required(mod.name()),
-                list(mod.authors()).stream().map(Named::name).filter(Objects::nonNull).findFirst().orElse(""),
+                list(mod.authors()).stream().map(Author::name).filter(Objects::nonNull).findFirst().orElse(""),
                 text(mod.summary()), text(body), mod.logo() == null ? "" : text(mod.logo().thumbnailUrl()),
                 (long) mod.downloadCount(), 0, "",
                 library(mod, names(mod)) ? names(mod) : Categories.notLibraries(names(mod)),

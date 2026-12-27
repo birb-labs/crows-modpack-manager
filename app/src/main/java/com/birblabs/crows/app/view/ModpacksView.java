@@ -4,6 +4,7 @@ import com.birblabs.crows.app.UiPrefs;
 import com.birblabs.crows.app.UserIcons;
 import com.birblabs.crows.core.Language;
 import com.birblabs.crows.core.Messages;
+import com.birblabs.crows.core.Provider;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.ModRecord;
@@ -328,6 +329,9 @@ public final class ModpacksView extends VBox {
         results.library(modpacks.library());
         page.library(modpacks.library());
         installed.grouping(view.prefs().grouping());
+        installed.photoSite(view.settings().photos() == Provider.CURSEFORGE
+                ? ModRecord.Source.CURSEFORGE
+                : ModRecord.Source.MODRINTH);
         installed.update(messages, open, view.prefs().installed(), modpacks.busy());
         filter.setPromptText(messages.count("modpacks.filter", open.installed().size()));
         search.setPromptText(messages.get("modpacks.search_hint"));

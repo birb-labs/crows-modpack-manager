@@ -2,6 +2,9 @@ package com.birblabs.crows.app.view;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import javafx.scene.control.Label;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.WritableImage;
+import java.util.Map;
 import java.util.EnumSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -333,6 +336,34 @@ class ItemTableTest {
 
             assertEquals("Fabric", fabric.getTooltip().getText());
             assertNotNull(FxToolkit.find(table, Node.class, "loader-quilt"));
+        });
+    }
+
+    @Test
+    void creators_are_shown_as_faces_named_on_hover() {
+        FxToolkit.run(() -> {
+            var names = List.of("Ann", "Bob", "Cid", "Dee", "Eve", "Fay");
+            var row = new ItemRow("a", "a", "a.jar", "", ModRecord.Source.NONE, ModRecord.Source.NONE, "", List.of(),
+                    names, true, false, false, List.of(), List.of(), List.of(), "", Map.of("Ann", "https://x/ann.png"));
+            var face = new WritableImage(8, 8);
+            var table = new ItemTable("t", true, url -> url.equals("https://x/ann.png") ? face : null);
+            table.group(List.of(), Set.of());
+            table.update(Views.MESSAGES, List.of(row), EnumSet.of(Column.NAME, Column.CREATOR), "", found -> List.of());
+            new Scene(table, 900, 600);
+            table.applyCss();
+            table.layout();
+
+            var first = (Label) FxToolkit.find(table, Node.class, "creator-0");
+            var second = (Label) FxToolkit.find(table, Node.class, "creator-1");
+            var more = (Label) FxToolkit.find(table, Node.class, "creator-more");
+
+            assertEquals("Ann", first.getTooltip().getText());
+            assertTrue(first.getGraphic() instanceof ImageView);
+            assertEquals("B", second.getText());
+            assertEquals("Bob", second.getAccessibleText());
+            assertEquals("+2", more.getText());
+            assertEquals("Eve, Fay", more.getTooltip().getText());
+            assertEquals(22, first.getMinWidth());
         });
     }
 }

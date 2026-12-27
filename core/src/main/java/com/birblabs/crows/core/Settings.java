@@ -6,9 +6,10 @@ import java.util.Locale;
 import java.util.Properties;
 
 public record Settings(Language language, Theme theme, Channel channel, boolean autoUpdate, boolean notifications,
-        Provider provider) {
+        Provider provider, Provider photos) {
     public static Settings defaults(Locale locale) {
-        return new Settings(Language.fromLocale(locale), Theme.SYSTEM, Channel.STABLE, true, true, Provider.MODRINTH);
+        return new Settings(Language.fromLocale(locale), Theme.SYSTEM, Channel.STABLE, true, true, Provider.MODRINTH,
+                Provider.MODRINTH);
     }
 
     public static Settings load(Path file, Locale locale) {
@@ -18,7 +19,7 @@ public record Settings(Language language, Theme theme, Channel channel, boolean 
     public static Settings load(Path file, Locale locale, Version running) {
         var plain = defaults(locale);
         return load(file, new Settings(plain.language, plain.theme, running.channel(), plain.autoUpdate,
-                plain.notifications, plain.provider));
+                plain.notifications, plain.provider, plain.photos));
     }
 
     private static Settings load(Path file, Settings fallback) {
@@ -31,9 +32,14 @@ public record Settings(Language language, Theme theme, Channel channel, boolean 
                 Channel.fromId(stored.getProperty("channel")).orElse(fallback.channel),
                 flag(stored.getProperty("autoUpdate"), fallback.autoUpdate),
                 flag(stored.getProperty("notifications"), fallback.notifications),
-                Arrays.stream(Provider.values())
-                        .filter(provider -> provider.name().equals(stored.getProperty("provider")))
-                        .findFirst().orElse(fallback.provider));
+                provider(stored.getProperty("provider"), fallback.provider),
+                provider(stored.getProperty("photos"), fallback.photos));
+    }
+
+    private static Provider provider(String name, Provider fallback) {
+        return Arrays.stream(Provider.values())
+                .filter(provider -> provider.name().equals(name))
+                .findFirst().orElse(fallback);
     }
 
     public void save(Path file) {
@@ -44,6 +50,7 @@ public record Settings(Language language, Theme theme, Channel channel, boolean 
         stored.setProperty("autoUpdate", Boolean.toString(autoUpdate));
         stored.setProperty("notifications", Boolean.toString(notifications));
         stored.setProperty("provider", provider.name());
+        stored.setProperty("photos", photos.name());
         PropertiesFile.write(file, stored);
     }
 

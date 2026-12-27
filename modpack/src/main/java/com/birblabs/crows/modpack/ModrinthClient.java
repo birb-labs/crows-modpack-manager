@@ -83,7 +83,7 @@ public final class ModrinthClient implements Catalog {
 
     private record Member(@SerializedName("team_id") String team, String role, User user) {}
 
-    private record User(String username) {}
+    private record User(String username, @SerializedName("avatar_url") String avatarUrl) {}
 
     private record Hashes(String sha1, String sha512) {}
 
@@ -296,14 +296,15 @@ public final class ModrinthClient implements Catalog {
             var categories = Stream.concat(list(project.categories()).stream(), list(project.more()).stream())
                     .distinct().toList();
             about.put(required(project.id()), new About(text(project.title()), text(project.iconUrl()),
-                    creators.getOrDefault(project.team(), List.of()), library,
-                    library ? categories : Categories.notLibraries(categories)));
+                    names(creators.getOrDefault(project.team(), List.of())), library,
+                    library ? categories : Categories.notLibraries(categories),
+                    photos(creators.getOrDefault(project.team(), List.of()))));
         });
         return about;
     }
 
     // A list without creators is still useful, so a failure here stays quiet.
-    private Map<String, List<String>> creators(List<String> teams) {
+    private Map<String, List<Member>> creators(List<String> teams) {
         var members = new ArrayList<Member>();
         try {
             for (var start = 0; start < teams.size(); start += BATCH) {
@@ -315,8 +316,7 @@ public final class ModrinthClient implements Catalog {
             return Map.of();
         }
         return members.stream().filter(member -> member.team() != null)
-                .collect(Collectors.groupingBy(Member::team,
-                        Collectors.collectingAndThen(Collectors.toList(), ModrinthClient::names)));
+                .collect(Collectors.groupingBy(Member::team));
     }
 
     private static List<String> names(List<Member> members) {
@@ -325,6 +325,13 @@ public final class ModrinthClient implements Catalog {
                 .map(member -> member.user() == null ? "" : text(member.user().username()))
                 .filter(name -> !name.isEmpty())
                 .toList();
+    }
+
+    private static Map<String, String> photos(List<Member> members) {
+        return members.stream()
+                .map(Member::user)
+                .filter(user -> user != null && !text(user.username()).isEmpty() && !text(user.avatarUrl()).isEmpty())
+                .collect(Collectors.toMap(User::username, User::avatarUrl, (first, second) -> first));
     }
 
     public List<ProjectVersion> versions(String projectId, List<String> loaders, Optional<String> minecraft) {

@@ -155,6 +155,19 @@ class InstalledPaneTest {
     }
 
     @Test
+    void theCreatorsPhotoComesFromThePreferredSiteAndTheOtherFillsGaps() {
+        var first = new Catalog.About("Jade", "", List.of(), false, List.of(), Map.of("Snownee", "https://m/s.png"));
+        var second = new Catalog.About("Jade", "", List.of(), false, List.of(),
+                Map.of("snownee", "https://c/s.png", "Mezz", "https://c/m.png"));
+
+        var photos = InstalledPane.photos(List.of("Snownee", "mezz", "nobody"), first, second);
+
+        assertEquals(Map.of("Snownee", "https://m/s.png", "mezz", "https://c/m.png"), photos);
+        assertEquals(Map.of("Snownee", "https://c/s.png"), InstalledPane.photos(List.of("Snownee"), second, first));
+        assertEquals(Map.of(), InstalledPane.photos(List.of("Snownee"), null, null));
+    }
+
+    @Test
     void aRowTellsWhatTheSitesAndTheWarningsSay() {
         var mod = mod("jade", "modrinth", true, false);
         var facts = new Insight.Facts(List.of(new Insight.Link(new ProjectRef(MODRINTH, "lib"), "Some Library",
