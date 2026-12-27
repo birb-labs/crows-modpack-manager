@@ -336,6 +336,18 @@ class CrashAnalyzerTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Timeout(10)
+    void aHugeLineNeitherHangsNorFloodsTheScreen() {
+        var long1 = "mixin error " + "a".repeat(1 << 20);
+        var long2 = "java.lang.RuntimeException: " + "b".repeat(1 << 19);
+
+        var diagnosis = analyze(Source.LOG, "[12:00:01] [main/FATAL]: " + long1 + "\n" + long2 + "\n");
+
+        assertTrue(diagnosis.excerpt().length() < 2000);
+        assertTrue(diagnosis.causes().getFirst().args().getFirst().length() <= 500);
+    }
+
+    @Test
     void theExcerptOfALogStartsAtTheFailure() {
         var diagnosis = analyze(Source.LOG, "[12:00:00] [main/INFO]: fine\n[12:00:01] [main/FATAL]: Failed\n"
                 + "java.lang.IllegalStateException: no\n");

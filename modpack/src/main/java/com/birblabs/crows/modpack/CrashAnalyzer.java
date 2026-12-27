@@ -29,6 +29,9 @@ public final class CrashAnalyzer {
     public record Diagnosis(List<Finding> causes, String excerpt) {}
 
     private static final int EXCERPT_LINES = 50;
+    // A broken log can hold a line of megabytes, which would stall the patterns and the screen.
+    private static final int READ = 2000;
+    private static final int SHOWN = 500;
     private static final Set<String> PLATFORM =
             Set.of("minecraft", "java", "fabricloader", "quilt_loader", "forge", "neoforge");
     private static final Pattern CLASS_VERSION = Pattern.compile("class file version (\\d+)(?:\\.\\d+)?\\), this "
@@ -48,7 +51,7 @@ public final class CrashAnalyzer {
     private static final Pattern THROWN = Pattern.compile("(?m)^(?:Caused by: )?[\\w.$]+(?:Exception|Error)\\b.*$");
     private static final Pattern MIXIN_FAILURE =
             Pattern.compile("(?i)mixin.*(fail|error|exception)|(fail|error|exception).*mixin");
-    private static final Pattern MIXIN = Pattern.compile("([\\w.-]+\\.json):[\\w.$]+(?: from mod ([\\w-]+))?");
+    private static final Pattern MIXIN = Pattern.compile("(?<![\\w.-])([\\w.-]+\\.json):[\\w.$]+(?: from mod ([\\w-]+))?");
     private static final Pattern SYSTEM_LIBRARY = Pattern.compile("(?i)(libjvm|jvm|libjava|java|libc|libm|libpthread"
             + "|ld-linux[\\w-]*|libstdc\\+\\+|libgcc_s|ntdll|kernel32|kernelbase|msvcr\\w*|ucrtbase|vcruntime\\w*"
             + "|libnet|net|libzip|zip|lib\\w*lwjgl\\w*|lwjgl\\w*|libglfw|glfw|libopenal|openal)([.-].*)?");
@@ -70,6 +73,7 @@ public final class CrashAnalyzer {
 
     private final Evidence evidence;
     private final List<Installed> installed;
+    private final String text;
     // The part of the text that tells what happened; system details and event histories mislead.
     private final String body;
     private final Set<Finding> causes = new LinkedHashSet<>();
@@ -78,10 +82,11 @@ public final class CrashAnalyzer {
     private CrashAnalyzer(Evidence evidence, List<Installed> installed) {
         this.evidence = evidence;
         this.installed = installed;
+        this.text = evidence.text().lines().map(line -> cut(line, READ)).collect(Collectors.joining("\n"));
         this.body = switch (evidence.source()) {
-            case REPORT -> until(evidence.text(), "-- System Details --");
+            case REPORT -> until(text, "-- System Details --");
             case JVM -> header() + "\n" + javaFrames();
-            case LOG -> evidence.text();
+            case LOG -> text;
         };
     }
 
@@ -105,7 +110,8 @@ public final class CrashAnalyzer {
     }
 
     private void add(String key, List<Path> files, String missing, String... args) {
-        causes.add(new Finding(Level.PROBLEM, key, List.of(args), files, missing, ""));
+        causes.add(new Finding(Level.PROBLEM, key, Stream.of(args).map(arg -> cut(arg, SHOWN)).toList(), files, missing,
+                ""));
     }
 
     private void memory() {
@@ -171,8 +177,8 @@ public final class CrashAnalyzer {
         if (evidence.source() == Source.JVM) {
             return;
         }
-        var text = evidence.source() == Source.LOG ? fromFailure() : body;
-        var named = text.lines()
+        var told = evidence.source() == Source.LOG ? fromFailure() : body;
+        var named = told.lines()
                 .filter(line -> !line.stripLeading().startsWith("at ") && !line.contains("/WARN]")
                         && MIXIN_FAILURE.matcher(line).find())
                 .map(MIXIN::matcher)
@@ -227,14 +233,14 @@ public final class CrashAnalyzer {
 
     private List<Frame> frames() {
         var jvm = evidence.source() == Source.JVM;
-        var text = switch (evidence.source()) {
+        var stack = switch (evidence.source()) {
             case REPORT -> body;
             case JVM -> javaFrames();
             case LOG -> fromFailure();
         };
         var start = jvm ? JAVA_FRAME : STACK_FRAME;
         var frames = new ArrayList<Frame>();
-        for (var line : (Iterable<String>) text.lines()::iterator) {
+        for (var line : (Iterable<String>) stack.lines()::iterator) {
             var found = start.matcher(line);
             if (!found.find()) {
                 continue;
@@ -394,7 +400,7 @@ public final class CrashAnalyzer {
     }
 
     private String excerpt() {
-        var text = switch (evidence.source()) {
+        var told = switch (evidence.source()) {
             case REPORT -> {
                 var from = body.indexOf("Description: ");
                 yield until(body.substring(Math.max(from, 0)), "A detailed walkthrough");
@@ -402,23 +408,26 @@ public final class CrashAnalyzer {
             case JVM -> body;
             case LOG -> fromFailure();
         };
-        return text.lines().limit(EXCERPT_LINES).collect(Collectors.joining("\n")).strip();
+        return told.lines().limit(EXCERPT_LINES).map(line -> cut(line, SHOWN)).collect(Collectors.joining("\n"))
+                .strip();
     }
 
     private String fromFailure() {
-        var failure = Crashes.FAILURE.matcher(evidence.text());
-        return failure.find()
-                ? evidence.text().substring(evidence.text().lastIndexOf('\n', failure.start()) + 1)
-                : evidence.text();
+        var failure = Crashes.FAILURE.matcher(text);
+        return failure.find() ? text.substring(text.lastIndexOf('\n', failure.start()) + 1) : text;
     }
 
     private String header() {
-        return until(evidence.text(), "---------------  S U M M A R Y").strip();
+        return until(text, "---------------  S U M M A R Y").strip();
     }
 
     private String javaFrames() {
-        var from = evidence.text().indexOf("\nJava frames:");
-        return from < 0 ? "" : until(evidence.text().substring(from + 1), "\n\n");
+        var from = text.indexOf("\nJava frames:");
+        return from < 0 ? "" : until(text.substring(from + 1), "\n\n");
+    }
+
+    private static String cut(String line, int length) {
+        return line.length() <= length ? line : line.substring(0, length);
     }
 
     private static String until(String text, String mark) {
