@@ -98,8 +98,10 @@ lista.
   downloads no Modrinth, no CurseForge ou somados, seguidores, atualização ou criação. Um mod que
   existe nos dois sites aparece uma vez, e a página dele permite trocar de site. O resultado vem em
   páginas de 20, 50 ou 100, com botões para a primeira, a anterior, a próxima e a última, um campo
-  para digitar a página e as páginas vizinhas carregadas antes. Marque vários resultados para
-  instalar todos juntos. Antes de baixar, o programa mostra tudo o que vai instalar, incluindo as
+  para digitar a página e as páginas vizinhas carregadas antes. O que já está instalado aparece
+  apagado, mesmo que tenha vindo do outro site (reconhecido então pelo nome). Marque vários
+  resultados para instalar todos juntos. Antes de baixar, o programa mostra tudo o que vai
+  instalar, incluindo as
   dependências obrigatórias, cada uma buscada como mod, textura ou shader, conforme o caso. Dá para
   instalar um mod feito para outro loader, com um aviso; ele só funciona no jogo com uma camada de
   compatibilidade, como o Sinytra Connector.
@@ -139,9 +141,9 @@ lista.
   ou desligado de uma vez.
 - **Pastas:** em **Configurações da pasta** dá para trocar o nome, o ícone e a cor, ou torná-la
   dinâmica, para reunir sozinha os mods de certas categorias ou etiquetas (qualquer uma ou todas). Uma
-  pasta dinâmica não recebe itens arrastados, mas o menu de mover continua valendo. Os ícones vêm em
-  linha ou em pixel art, separados por categoria e com nome; uma imagem sua também serve e fica
-  guardada para usar de novo.
+  pasta dinâmica não recebe itens arrastados, mas o menu de mover continua valendo. Os ícones são
+  desenhos de linha, separados por categoria e com nome; uma imagem sua também serve e fica guardada
+  para usar de novo.
 - **Cores:** pastas e grupos usam um seletor com harmonias (monocromática, análoga, tríade, tétrade e
   livre), valores em HEX, RGB, HSL, HSV e CMYK, cores salvas e recentes.
 - **Tags:** cada tag pertence a um grupo, e é o grupo que tem cor, ícone e prioridade: as tags dos

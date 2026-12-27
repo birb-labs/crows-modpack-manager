@@ -1,0 +1,3 @@
+En la búsqueda, los mods instalados desde el otro sitio aparecen marcados y no se pueden volver a descargar
+Se quitaron los iconos en pixel art: quedan los de línea y los suyos
+Interruptores más bajos

@@ -96,7 +96,8 @@ do here shows up there, and the other way around. The program's own instance is 
   sorted by relevance, downloads on Modrinth, on CurseForge or added up, followers, last update or
   creation. A mod that is on both sites shows up once, and its page lets you switch sites. Results
   come in pages of 20, 50 or 100, with buttons for the first, previous, next and last page, a field
-  to type the page and the neighbouring pages loaded ahead. Tick several results to install them
+  to type the page and the neighbouring pages loaded ahead. What is already installed is dimmed, even
+  when it came from the other site (it is then told by its name). Tick several results to install them
   together. Before downloading, the program lists everything it will install, required dependencies
   included, each one looked for as a mod, resource pack or shader, as it is. A mod made for another
   loader can be installed, with a warning; it only works in the game with a compatibility layer such
@@ -135,9 +136,8 @@ do here shows up there, and the other way around. The program's own instance is 
   organize the list, no file moves. A whole group can be turned on or off at once.
 - **Folders:** **Folder settings** changes the name, icon and color, or makes the folder dynamic, so
   that it gathers on its own the mods of certain categories or tags (any or all of them). Nothing can
-  be dragged into a dynamic folder, but the move menu still works. Icons come as line drawings or
-  pixel art, split by category and named; a picture of your own works too and is kept to be used
-  again.
+  be dragged into a dynamic folder, but the move menu still works. Icons are line drawings, split by
+  category and named; a picture of your own works too and is kept to be used again.
 - **Colors:** folders and groups share a picker with harmonies (monochromatic, adjacent, triad,
   tetrad and free), values in HEX, RGB, HSL, HSV and CMYK, saved and recent colors.
 - **Tags:** every tag belongs to a group, and the group is what has the color, the icon and the

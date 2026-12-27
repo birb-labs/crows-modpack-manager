@@ -100,7 +100,9 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
   creación. Un mod que está en los dos sitios aparece una vez, y su página permite cambiar de sitio.
   Los resultados vienen en páginas de 20, 50 o 100, con botones para la primera, la anterior, la
   siguiente y la última, un campo para escribir la página y las páginas vecinas cargadas de antemano.
-  Marque varios resultados para instalarlos juntos. Antes de descargar, el programa muestra todo lo
+  Lo que ya está instalado aparece atenuado, aunque haya venido del otro sitio (entonces se
+  reconoce por el nombre). Marque varios resultados para instalarlos juntos. Antes de descargar, el
+  programa muestra todo lo
   que va a instalar, incluidas las dependencias obligatorias, cada una buscada como mod, textura o
   shader, según corresponda. Se puede instalar un mod hecho para otro loader, con un aviso; solo
   funciona en el juego con una capa de compatibilidad, como Sinytra Connector.
@@ -141,8 +143,8 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
 - **Carpetas:** en **Ajustes de la carpeta** se cambian el nombre, el icono y el color, o se la hace
   dinámica, para que reúna sola los mods de ciertas categorías o etiquetas (cualquiera o todas). A una
   carpeta dinámica no se le puede arrastrar nada, pero el menú de mover sigue funcionando. Los iconos
-  vienen de línea o en pixel art, separados por categoría y con nombre; también sirve una imagen suya,
-  que queda guardada para volver a usarla.
+  son dibujos de línea, separados por categoría y con nombre; también sirve una imagen suya, que queda
+  guardada para volver a usarla.
 - **Colores:** carpetas y grupos comparten un selector con armonías (monocromática, análoga, tríada,
   tétrada y libre), valores en HEX, RGB, HSL, HSV y CMYK, colores guardados y recientes.
 - **Etiquetas:** cada etiqueta pertenece a un grupo, y el grupo es el que tiene color, icono y

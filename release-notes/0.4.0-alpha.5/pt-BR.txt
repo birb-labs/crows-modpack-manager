@@ -1,0 +1,3 @@
+Na busca, mods instalados pelo outro site aparecem marcados e não podem ser baixados de novo
+Ícones em pixel art removidos: ficam os de linha e os seus
+Toggle mais baixo

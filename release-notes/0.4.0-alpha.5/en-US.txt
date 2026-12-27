@@ -1,0 +1,3 @@
+In search, mods installed from the other site show as installed and cannot be downloaded again
+Pixel art icons removed: line drawings and your own pictures remain
+Shorter switches
