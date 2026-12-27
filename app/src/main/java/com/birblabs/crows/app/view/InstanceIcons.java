@@ -45,11 +45,14 @@ public final class InstanceIcons {
 
     /** The user's own file wins over the icon built into Prism; the initial stands for what neither has. */
     Node node(Instance instance, Optional<Path> own, double size) {
-        var name = instance.name().isBlank() ? "?" : instance.name();
+        return picture(instance.iconKey().isEmpty() ? "default" : instance.iconKey(),
+                instance.name().isBlank() ? "?" : instance.name(), own, size);
+    }
+
+    Node picture(String key, String name, Optional<Path> own, double size) {
         var box = new StackPane(Ui.avatar(name, null, (int) size));
         box.setMinSize(size, size);
         box.setMaxSize(size, size);
-        var key = instance.iconKey().isEmpty() ? "default" : instance.iconKey();
         Consumer<Image> show = image -> box.getChildren().setAll(view(image, size));
         if (own.isPresent()) {
             load("file:" + own.get(), () -> own, show);

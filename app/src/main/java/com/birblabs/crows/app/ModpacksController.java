@@ -89,7 +89,10 @@ public final class ModpacksController implements ModpackActions {
 
     private record Grouped(InstanceGroups own, Map<String, String> prism) {}
 
-    private record Created(Instance instance, List<ModpacksState.Summary> summaries) {}
+    private record Created(Instance instance, List<ModpacksState.Summary> summaries, Grouped grouped,
+            String refused) {}
+
+    private record Offered(List<String> versions, Map<String, Path> icons) {}
 
     private record Planned(Content content, InstallPlan plan, String messageKey) {}
 
@@ -119,6 +122,8 @@ public final class ModpacksController implements ModpackActions {
 
     private List<ModpacksState.Summary> summaries = List.of();
     private final PrismGroups prismGroups;
+    private final UserIcons userIcons;
+    private Map<String, Path> prismIcons = Map.of();
     private final JsonStore<InstanceGroups> groupStore;
     private Grouped grouped = new Grouped(InstanceGroups.empty(), Map.of());
     private String messageKey;
@@ -189,12 +194,13 @@ public final class ModpacksController implements ModpackActions {
 
     public ModpacksController(Instances instances, Planner planner, Changes changes, Discovery discovery,
             Map<ModRecord.Source, Catalog> catalogs, MetaClient meta, Supplier<ModRecord.Source> preferred,
-            Path downloads, Path libraryFile, Executor background, Executor details, Executor identifier,
+            Path downloads, Path libraryFile, UserIcons userIcons, Executor background, Executor details, Executor identifier,
             Consumer<Runnable> ui, Runnable onChange) {
         this.instances = instances;
         this.prismGroups = new PrismGroups(instances.folder().toAbsolutePath().getParent());
         this.groupStore = new JsonStore<>(libraryFile.resolveSibling("instance-groups.json"), InstanceGroups.class,
                 InstanceGroups::empty);
+        this.userIcons = userIcons;
         this.planner = planner;
         this.changes = changes;
         this.history = new History(planner);
@@ -226,8 +232,12 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void newInstance() {
-        run(meta::minecraft, versions -> draft = drafted(versions,
-                versions.isEmpty() ? "" : versions.getFirst(), Optional.empty(), List.of(), "", new Start.None()));
+        run(() -> new Offered(meta.minecraft(), instances.icons()), offered -> {
+            var versions = offered.versions();
+            prismIcons = offered.icons();
+            draft = drafted(versions, versions.isEmpty() ? "" : versions.getFirst(), Optional.empty(), List.of(), "",
+                    new Start.None());
+        });
     }
 
     @Override
@@ -238,7 +248,7 @@ public final class ModpacksController implements ModpackActions {
         var chosen = Optional.ofNullable(loader);
         if (minecraft.equals(draft.minecraft()) && chosen.equals(draft.loader()) && loaderVersion != null) {
             draft = new ModpacksState.Draft(draft.minecraftVersions(), minecraft, chosen, draft.loaderVersions(),
-                    loaderVersion, draft.starts(), draft.start());
+                    loaderVersion, draft.starts(), draft.start(), prismIcons);
             onChange.run();
             return;
         }
@@ -250,7 +260,8 @@ public final class ModpacksController implements ModpackActions {
         run(() -> meta.versions(loader, minecraft), versions -> {
             if (draft != null && draft.minecraft().equals(minecraft) && draft.loader().equals(chosen)) {
                 draft = new ModpacksState.Draft(draft.minecraftVersions(), minecraft, chosen, versions,
-                        versions.isEmpty() ? "" : versions.getFirst().version(), draft.starts(), draft.start());
+                        versions.isEmpty() ? "" : versions.getFirst().version(), draft.starts(), draft.start(),
+                        prismIcons);
             }
         });
     }
@@ -274,7 +285,7 @@ public final class ModpacksController implements ModpackActions {
                 .findFirst()
                 .orElse(starts.getFirst());
         return new ModpacksState.Draft(versions, minecraft, loader, loaderVersions, loaderVersion,
-                List.copyOf(starts), start);
+                List.copyOf(starts), start, prismIcons);
     }
 
     @Override
@@ -283,7 +294,7 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         draft = new ModpacksState.Draft(draft.minecraftVersions(), draft.minecraft(), draft.loader(),
-                draft.loaderVersions(), draft.loaderVersion(), draft.starts(), start);
+                draft.loaderVersions(), draft.loaderVersion(), draft.starts(), start, prismIcons);
         onChange.run();
     }
 
@@ -406,19 +417,33 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
-    public void create(String name) {
+    public void create(String name, String icon, String group, String subId) {
         var wanted = draft;
         if (wanted == null || pending > 0 || wanted.loader().isPresent() && wanted.loaderVersion().isEmpty()) {
             return;
         }
         var start = wanted.start();
         run(() -> {
+            var key = userIcons.file(icon)
+                    .map(picture -> NewInstance.addIcon(instances.folder(), picture,
+                            icon.substring("user.".length(), icon.lastIndexOf('.'))))
+                    .orElse(icon);
             var created = NewInstance.create(instances.folder(), name, wanted.minecraft(), wanted.loader(),
-                    wanted.loaderVersion());
-            return new Created(created, summaries());
+                    wanted.loaderVersion(), key);
+            String refused = null;
+            if (!group.isEmpty()) {
+                try {
+                    write(groupStore.load().value().assign(folder(created), group, subId, ""));
+                } catch (ModrinthException e) {
+                    // The instance exists by now, so only the group is reported as missed.
+                    refused = "error." + e.code();
+                }
+            }
+            return new Created(created, summaries(), grouped(), refused);
         }, done -> {
             draft = null;
             summaries = done.summaries();
+            grouped = done.grouped();
             var made = done.instance();
             open(made);
             switch (start) {
@@ -427,6 +452,9 @@ public final class ModpacksController implements ModpackActions {
                 case Start.Copy copy -> offer(() -> copied(copy.source(), made));
                 case Start.None none -> {
                 }
+            }
+            if (done.refused() != null) {
+                messageKey = done.refused();
             }
         });
     }

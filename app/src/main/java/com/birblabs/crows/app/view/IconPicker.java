@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -22,15 +23,19 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** Chooses one icon among the drawn, the pixel art and the user's own. */
+/** Chooses one icon among the drawn, the pixel art or Prism's, and the user's own. */
 final class IconPicker extends VBox {
-    private enum Style { LINE, PIXEL, MINE }
+    private enum Style { LINE, PIXEL, PRISM, MINE }
+
+    /** Prism's icons, offered in place of the drawn ones. */
+    record Prism(List<String> keys, Function<String, String> name, Function<String, Node> picture) {}
 
     private final IconLibrary library;
     private final UserIcons users;
     private final Messages messages;
     private final Supplier<Optional<Path>> chooseFile;
     private final Consumer<String> chosen;
+    private final Prism prism;
     private final TextField search = new TextField();
     private final VBox shelves = new VBox(8);
     private final Label error;
@@ -40,21 +45,30 @@ final class IconPicker extends VBox {
 
     IconPicker(IconLibrary library, UserIcons users, Messages messages, Supplier<Optional<Path>> chooseFile,
             String selected, Consumer<String> chosen) {
+        this(library, users, messages, chooseFile, selected, chosen, null);
+    }
+
+    IconPicker(IconLibrary library, UserIcons users, Messages messages, Supplier<Optional<Path>> chooseFile,
+            String selected, Consumer<String> chosen, Prism prism) {
         super(8);
+        this.prism = prism;
         this.library = library;
         this.users = users;
         this.messages = messages;
         this.chooseFile = chooseFile;
         this.chosen = chosen;
         this.selected = selected;
-        this.style = selected.startsWith("pixel.") ? Style.PIXEL : selected.startsWith("user.") ? Style.MINE : Style.LINE;
+        this.style = selected.startsWith("user.") ? Style.MINE
+                : prism != null ? Style.PRISM
+                : selected.startsWith("pixel.") ? Style.PIXEL : Style.LINE;
         getStyleClass().add("icon-picker");
 
         search.setId("icon-search");
         search.setPromptText(messages.get("icon.search"));
         search.textProperty().addListener((observable, before, value) -> draw());
         HBox.setHgrow(search, Priority.ALWAYS);
-        var styles = new SegmentedControl<>("icon-style", List.of(Style.values()), style,
+        var styles = new SegmentedControl<>("icon-style",
+                prism == null ? List.of(Style.LINE, Style.PIXEL, Style.MINE) : List.of(Style.PRISM, Style.MINE), style,
                 value -> messages.get("icon.style." + value.name()), value -> {
                     style = value;
                     draw();
@@ -82,6 +96,12 @@ final class IconPicker extends VBox {
         shelves.getChildren().clear();
         if (style == Style.MINE) {
             mine();
+            return;
+        }
+        if (style == Style.PRISM) {
+            var pane = new FlowPane(6, 6);
+            pane.getChildren().setAll(prism.keys().stream().filter(this::matches).map(this::choice).toList());
+            shelves.getChildren().add(pane);
             return;
         }
         var prefix = style == Style.PIXEL ? "pixel." : "line.";
@@ -114,7 +134,11 @@ final class IconPicker extends VBox {
     }
 
     private boolean matches(String key) {
-        return plain(library.name(messages, key)).contains(plain(search.getText().strip()));
+        return plain(name(key)).contains(plain(search.getText().strip()));
+    }
+
+    private String name(String key) {
+        return style == Style.PRISM ? prism.name().apply(key) : library.name(messages, key);
     }
 
     private static String plain(String text) {
@@ -125,10 +149,10 @@ final class IconPicker extends VBox {
         var button = new ToggleButton();
         button.setId("icon-" + key);
         button.getStyleClass().add("icon-choice");
-        button.setGraphic(library.node(key, 18, ""));
+        button.setGraphic(style == Style.PRISM ? prism.picture().apply(key) : library.node(key, 18, ""));
         button.setToggleGroup(group);
         button.setSelected(key.equals(selected));
-        var name = library.name(messages, key);
+        var name = name(key);
         if (!name.isEmpty()) {
             button.setAccessibleText(name);
             button.setTooltip(Ui.tip(name));

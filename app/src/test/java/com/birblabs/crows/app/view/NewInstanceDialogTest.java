@@ -8,6 +8,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Loader;
 import java.nio.file.Path;
+import org.junit.jupiter.api.io.TempDir;
+import javax.imageio.ImageIO;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ListView;
+import javafx.scene.control.Button;
+import java.util.Map;
+import java.io.IOException;
+import java.awt.image.BufferedImage;
+import com.birblabs.crows.modpack.InstanceGroups;
+import com.birblabs.crows.app.UserIcons;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -76,6 +86,107 @@ class NewInstanceDialogTest {
 
             assertFalse(box.isVisible());
             assertFalse(box.isManaged());
+        });
+    }
+
+    private ModpacksState.Draft versions(String chosen, String... offered) {
+        return new ModpacksState.Draft(List.of(offered), chosen, Optional.empty(), List.of(), "",
+                List.of(new Start.None()), new Start.None());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void versionsSitUnderTheNameOfTheirUpdate() {
+        var shown = new java.util.ArrayList<ComboBox<NewInstanceDialog.Line>>();
+        FxToolkit.run(() -> {
+            var dialog = new NewInstanceDialog(views.record(ModpackActions.class));
+            dialog.update(MESSAGES, Locale.US,
+                    versions("27.1", "27.1", "1.21.11", "1.21.1", "1.21", "1.3.2"), false);
+            // Like the start box, it only tells of choices once it has its skin.
+            new Scene(dialog);
+            dialog.applyCss();
+            dialog.layout();
+            var box = (ComboBox<NewInstanceDialog.Line>) FxToolkit.find(dialog, ComboBox.class, "new-minecraft");
+
+            assertEquals(List.of("# 27.1", "27.1", "# Mounts of Mayhem", "1.21.11", "# Tricky Trials", "1.21.1",
+                            "1.21", "# 1.3", "1.3.2"),
+                    box.getItems().stream().map(line -> (line.version() == null ? "# " : "")
+                            + box.getConverter().toString(line)).toList());
+            assertEquals("27.1", box.getValue().version());
+
+            var heading = box.getCellFactory().call(new ListView<>());
+            heading.updateListView(new ListView<>(box.getItems()));
+            heading.updateIndex(2);
+            assertTrue(heading.isDisabled());
+            heading.updateIndex(3);
+            assertFalse(heading.isDisabled());
+            assertTrue(views.calls.isEmpty(), "showing is not choosing");
+
+            shown.add(box);
+        });
+        var box = shown.getFirst();
+
+        // The arrow keys pass over a heading in either direction.
+        FxToolkit.run(() -> box.getSelectionModel().select(2));
+        FxToolkit.run(() -> {
+            assertEquals("1.21.11", box.getValue().version());
+            box.getSelectionModel().select(2);
+        });
+        FxToolkit.run(() -> {
+            assertEquals("27.1", box.getValue().version());
+            assertEquals("choose 1.21.11 null null", views.calls.getFirst());
+        });
+    }
+
+    @Test
+    void theIconIsChosenAmongPrismsAndTheUsersOwn(@TempDir Path dir) throws IOException {
+        var mine = new UserIcons(dir.resolve("mine"));
+        var picture = dir.resolve("Bird.png");
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", picture.toFile());
+        var key = mine.add(picture);
+        FxToolkit.run(() -> {
+            var dialog = new NewInstanceDialog(views.record(ModpackActions.class), InstanceIcons.none(), mine,
+                    Optional::empty);
+            var draft = new ModpacksState.Draft(List.of("1.20.1"), "1.20.1", Optional.empty(), List.of(), "",
+                    List.of(new Start.None()), new Start.None(), Map.of("MyPrism", dir.resolve("MyPrism.png")));
+            dialog.update(MESSAGES, Locale.US, draft, false);
+            FxToolkit.find(dialog, TextField.class, "new-name").setText("Pack");
+
+            FxToolkit.find(dialog, Button.class, "new-icon").fire();
+            var creeper = FxToolkit.find(dialog, ToggleButton.class, "icon-creeper");
+            assertEquals("Creeper", creeper.getTooltip().getText());
+            assertTrue(FxToolkit.find(dialog, ToggleButton.class, "icon-MyPrism") != null);
+            creeper.fire();
+            FxToolkit.find(dialog, Button.class, "new-create").fire();
+
+            FxToolkit.find(dialog, Button.class, "new-icon").fire();
+            var styles = FxToolkit.find(dialog, ToggleButton.class, "icon-style-MINE");
+            styles.fire();
+            FxToolkit.find(dialog, ToggleButton.class, "icon-" + key).fire();
+            FxToolkit.find(dialog, Button.class, "new-create").fire();
+
+            assertEquals(List.of("create Pack creeper  ", "create Pack " + key + "  "), views.calls);
+        });
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theGroupOrSubgroupIsChosenFromAList() {
+        FxToolkit.run(() -> {
+            var dialog = new NewInstanceDialog(views.record(ModpackActions.class));
+            var inner = new InstanceGroups.View("Inner", "", "", List.of(), List.of(), "s1");
+            var groups = List.of(new InstanceGroups.View("Outer", "", "", List.of(), List.of(inner), ""),
+                    new InstanceGroups.View("", "", "", List.of(), List.of(), ""));
+            dialog.update(MESSAGES, Locale.US, versions("1.20.1", "1.20.1"), groups, false);
+            var box = (ComboBox<NewInstanceDialog.Place>) FxToolkit.find(dialog, ComboBox.class, "new-group");
+            FxToolkit.find(dialog, TextField.class, "new-name").setText("Pack");
+
+            assertEquals(List.of(MESSAGES.get("groups.none"), "Outer", "Outer / Inner"),
+                    box.getItems().stream().map(box.getConverter()::toString).toList());
+            box.getSelectionModel().select(2);
+            FxToolkit.find(dialog, Button.class, "new-create").fire();
+
+            assertEquals(List.of("create Pack default Outer s1"), views.calls);
         });
     }
 

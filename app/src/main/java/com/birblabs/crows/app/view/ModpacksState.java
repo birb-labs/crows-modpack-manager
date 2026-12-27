@@ -40,7 +40,14 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
 
     /** The instance being created. */
     public record Draft(List<String> minecraftVersions, String minecraft, Optional<Loader> loader,
-            List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion, List<Start> starts, Start start) {}
+            List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion, List<Start> starts, Start start,
+            Map<String, Path> prismIcons) {
+        public Draft(List<String> minecraftVersions, String minecraft, Optional<Loader> loader,
+                List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion, List<Start> starts,
+                Start start) {
+            this(minecraftVersions, minecraft, loader, loaderVersions, loaderVersion, starts, start, Map.of());
+        }
+    }
 
     /** Enabled counts the mods that would come along to another version. */
     public record Summary(Instance instance, Optional<Path> icon, int mods, int enabled) {

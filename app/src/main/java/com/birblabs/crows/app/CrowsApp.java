@@ -98,6 +98,7 @@ public final class CrowsApp extends Application implements ViewActions {
 
     private AccountController account;
     private ModpacksController modpacks;
+    private UserIcons userIcons;
     private ModpacksView modpacksView;
     private ViewState viewState;
     private DataDirs dirs;
@@ -132,11 +133,12 @@ public final class CrowsApp extends Application implements ViewActions {
 
         scene = new Scene(new Region(), 1000, 680);
         var store = new AccountStore(dirs.root());
+        userIcons = new UserIcons(dirs.root().resolve("icons"));
         modpacks = modpacks(store);
         modpacks.pageSize(prefs.pageSize());
         modpacks.recover();
         modpacksView = new ModpacksView(modpacks, CrowsApp::browse, this::prefs,
-                new ColorStore(dirs.root().resolve("colors.json")), new UserIcons(dirs.root().resolve("icons")),
+                new ColorStore(dirs.root().resolve("colors.json")), userIcons,
                 new InstanceIcons(new PrismAssets(PrismAssets.RELEASE, dirs.root().resolve("prism-icons")),
                         iconWorker));
         account = new AccountController(new AccountService(store, ApiClient::new), accounts,
@@ -294,7 +296,7 @@ public final class CrowsApp extends Application implements ViewActions {
                 Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, curseforge),
                 new MetaClient(MetaClient.DEFAULT, agent), preferred,
                 DownloadFolder.locate(env, Os.current(), Path.of(System.getProperty("user.home"))),
-                dirs.root().resolve(UserLibrary.FILE), modpacksWorker, detailsWorker, lookups, Platform::runLater,
+                dirs.root().resolve(UserLibrary.FILE), userIcons, modpacksWorker, detailsWorker, lookups, Platform::runLater,
                 this::renderModpacks);
     }
 

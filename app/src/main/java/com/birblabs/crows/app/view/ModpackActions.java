@@ -20,7 +20,7 @@ public interface ModpackActions extends OrganizeActions {
 
     void startWith(Start start);
 
-    void create(String name);
+    void create(String name, String icon, String group, String subId);
 
     /** For the open instance, when its version has a list. */
     void addRecommended();

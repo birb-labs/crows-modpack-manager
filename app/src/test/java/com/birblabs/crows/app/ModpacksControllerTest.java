@@ -76,17 +76,20 @@ class ModpacksControllerTest {
 
     private CurseForgeClient forge;
 
+    private UserIcons userIcons;
+
     @BeforeEach
     void start() throws IOException {
         instance("alpha", "Alpha");
         mod("alpha", "a", "a-1.jar");
         var client = new ModrinthClient(server.uri(), "tests");
         forge = new CurseForgeClient(server::uri, () -> "session", "tests");
+        userIcons = new UserIcons(dir.resolve("user-icons"));
         controller = new ModpacksController(new Instances(dir.resolve("instances"), dir.resolve("own")),
                 new Planner(client, forge, () -> preferred), new Changes(dir.resolve("undo"), client, target -> running),
                 new Discovery(client, forge, () -> preferred),
                 Map.of(ModRecord.Source.MODRINTH, client, ModRecord.Source.CURSEFORGE, forge),
-                new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), dir.resolve("library.json"), task -> worker.execute(task),
+                new MetaClient(server.uri(), "tests"), () -> preferred, dir.resolve("downloads"), dir.resolve("library.json"), userIcons, task -> worker.execute(task),
                 task -> details.execute(task), task -> identifier.execute(task), ui::add, () -> {});
         server.json("/versions", 200, "[]");
     }
@@ -635,11 +638,11 @@ class ModpacksControllerTest {
         drain();
         assertEquals("47.4.10", controller.state().draft().loaderVersion());
 
-        controller.create(" ");
+        controller.create(" ", "default", "", "");
         drain();
         assertEquals("error.invalid_name", controller.state().messageKey());
 
-        controller.create("My pack");
+        controller.create("My pack", "default", "", "");
         drain();
 
         assertNull(controller.state().draft());
@@ -1888,6 +1891,52 @@ class ModpacksControllerTest {
         drain();
     }
 
+    private Path readyToCreate() {
+        server.json("/net.minecraft/index.json", 200, """
+                {"versions":[{"version":"1.20.1","type":"release","releaseTime":"2023-06-12T00:00:00+00:00"}]}""");
+        controller.refresh();
+        drain();
+        controller.newInstance();
+        drain();
+        return dir.resolve("instances");
+    }
+
+    @Test
+    void aNewInstanceTakesTheChosenIconAndGroup() throws IOException {
+        Files.createDirectories(dir.resolve("icons"));
+        Files.write(dir.resolve("icons/kept.png"), new byte[] {1});
+        var instances = readyToCreate();
+
+        assertEquals(java.util.Set.of("kept"), controller.state().draft().prismIcons().keySet());
+
+        controller.create("My pack", "creeper", "Fresh", "");
+        drain();
+
+        var made = open().instance();
+        assertEquals("creeper", made.iconKey());
+        var groups = Files.readString(dir.resolve("instgroups.json"));
+        assertTrue(groups.contains("Fresh") && groups.contains("My pack"), groups);
+        var fresh = controller.state().groups().stream().filter(view -> view.name().equals("Fresh")).findFirst();
+        assertEquals(List.of("My pack"), fresh.orElseThrow().instances());
+        assertTrue(Files.isDirectory(instances.resolve("My pack")));
+    }
+
+    @Test
+    void anUploadedIconIsCopiedIntoPrism() throws IOException {
+        var picture = dir.resolve("Bird.png");
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8, 8,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", picture.toFile());
+        var key = userIcons.add(picture);
+        readyToCreate();
+
+        controller.create("My pack", key, "", "");
+        drain();
+
+        var uuid = key.substring("user.".length(), key.length() - ".png".length());
+        assertEquals("crows-" + uuid, open().instance().iconKey());
+        assertTrue(Files.isRegularFile(dir.resolve("icons/crows-" + uuid + ".png")));
+    }
+
     private void offers(String id) {
         catalogue(id);
         server.json("/project/" + id + "/version", 200,
@@ -1920,7 +1969,7 @@ class ModpacksControllerTest {
         forgeDraft();
         controller.startWith(new Start.Copy(alpha()));
 
-        controller.create("Next");
+        controller.create("Next", "default", "", "");
         drain();
 
         assertEquals("Next", open().instance().name());
@@ -1935,7 +1984,7 @@ class ModpacksControllerTest {
         forgeDraft();
         controller.startWith(new Start.Copy(alpha()));
 
-        controller.create("Next");
+        controller.create("Next", "default", "", "");
         drain();
 
         assertEquals(List.of("A"), pendingTitles());
@@ -1954,7 +2003,7 @@ class ModpacksControllerTest {
         forgeDraft();
         controller.startWith(new Start.Copy(alpha()));
 
-        controller.create("Next");
+        controller.create("Next", "default", "", "");
         drain();
 
         assertEquals(List.of("A"), pendingTitles());
@@ -2003,7 +2052,7 @@ class ModpacksControllerTest {
         forgeDraft();
         controller.startWith(new Start.Recommended(13));
 
-        controller.create("Next");
+        controller.create("Next", "default", "", "");
         drain();
 
         assertEquals("Next", open().instance().name());
@@ -2023,7 +2072,7 @@ class ModpacksControllerTest {
         forgeDraft();
         controller.startWith(new Start.Copy(alpha()));
 
-        controller.create("Next");
+        controller.create("Next", "default", "", "");
         drain();
 
         assertEquals("Next", open().instance().name());
@@ -2042,7 +2091,7 @@ class ModpacksControllerTest {
         forgeDraft();
         controller.startWith(new Start.Copy(alpha()));
 
-        controller.create("Next");
+        controller.create("Next", "default", "", "");
         drain();
 
         assertEquals("Next", open().instance().name());

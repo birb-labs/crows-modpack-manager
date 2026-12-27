@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +22,7 @@ public final class NewInstance {
     }
 
     public static Instance create(Path instancesFolder, String name, String minecraft, Optional<Loader> loader,
-            String loaderVersion) {
+            String loaderVersion, String iconKey) {
         if (name.isBlank()) {
             throw new ModrinthException("invalid_name");
         }
@@ -29,7 +30,9 @@ public final class NewInstance {
         config.put("ConfigVersion", "1.3");
         config.put("InstanceType", "OneSix");
         config.put("name", name.strip());
-        config.put("iconKey", "default");
+        config.put("iconKey", iconKey.isBlank() || iconKey.contains("/") || iconKey.contains("\\")
+                ? "default"
+                : iconKey);
         var components = new ArrayList<Map<String, Object>>();
         components.add(Map.of("uid", "net.minecraft", "version", minecraft, "important", true));
         loader.ifPresent(chosen -> {
@@ -62,6 +65,19 @@ public final class NewInstance {
                 }
             }
         }
+    }
+
+    /** Copies a picture among Prism's icons and gives the key it is known by there. */
+    public static String addIcon(Path instancesFolder, Path picture, String id) {
+        var key = "crows-" + id;
+        try {
+            var icons = instancesFolder.toAbsolutePath().resolveSibling("icons");
+            Files.createDirectories(icons);
+            Files.copy(picture, icons.resolve(key + ".png"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new ModrinthException("disk_error", e);
+        }
+        return key;
     }
 
     private static String folderName(String name) {

@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.TreeMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 public final class Instances {
+    private static final List<String> PICTURES = List.of("png", "svg", "webp", "jpg", "jpeg", "gif");
     private static final String PRISM = "PrismLauncher/instances";
     private static final String FLATPAK = ".var/app/org.prismlauncher.PrismLauncher/data/" + PRISM;
 
@@ -58,13 +60,34 @@ public final class Instances {
         }
     }
 
+    /** The icons the user added to Prism, by key. */
+    public Map<String, Path> icons() {
+        var folder = this.folder.toAbsolutePath().resolveSibling("icons");
+        if (!Files.isDirectory(folder)) {
+            return Map.of();
+        }
+        var found = new TreeMap<String, Path>(String.CASE_INSENSITIVE_ORDER.thenComparing(key -> key));
+        try (var files = Files.list(folder)) {
+            files.filter(Files::isRegularFile).forEach(file -> {
+                var name = file.getFileName().toString();
+                var dot = name.lastIndexOf('.');
+                if (dot > 0 && PICTURES.contains(name.substring(dot + 1))) {
+                    found.put(name.substring(0, dot), file);
+                }
+            });
+        } catch (IOException | UncheckedIOException e) {
+            return Map.of();
+        }
+        return found;
+    }
+
     public Optional<Path> icon(Instance instance) {
         var icons = folder.resolveSibling("icons");
         var key = instance.iconKey();
         if (key.contains("/") || key.contains("\\")) {
             return Optional.empty();
         }
-        return Stream.of("png", "svg", "webp", "jpg", "jpeg", "gif")
+        return PICTURES.stream()
                 .flatMap(extension -> {
                     try {
                         return Stream.of(icons.resolve(key + "." + extension));

@@ -79,6 +79,7 @@
 .combo-box-popup .list-view { -fx-background-color: -c-panel; -fx-border-color: -c-line; }
 .combo-box-popup .list-cell { -fx-background-color: -c-panel; -fx-text-fill: -c-text; -fx-padding: 5 10; }
 .combo-box-popup .list-cell:hover, .combo-box-popup .list-cell:selected { -fx-background-color: -c-teal; -fx-text-fill: -c-ink; }
+.combo-box-popup .list-cell.version-heading { -fx-background-color: -c-bg; -fx-text-fill: -c-amber; -fx-opacity: 1; -fx-font-weight: bold; }
 .text-area .content { -fx-background-color: -c-bg; }
 .text-area { -fx-padding: 0; }
 

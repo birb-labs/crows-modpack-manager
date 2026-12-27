@@ -196,7 +196,7 @@ public final class ModpacksView extends VBox {
         }, openLink);
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
-        this.creation = new NewInstanceDialog(actions, marks);
+        this.creation = new NewInstanceDialog(actions, marks, userIcons, this::chooseIconFile);
         search.setId("modrinth-search");
         HBox.setHgrow(search, Priority.ALWAYS);
         search.textProperty().addListener((observable, before, value) -> typing.playFromStart());
@@ -350,7 +350,7 @@ public final class ModpacksView extends VBox {
             if (before == null || before.draft() == null) {
                 creation.reset();
             }
-            creation.update(messages, language.locale(), modpacks.draft(), modpacks.busy());
+            creation.update(messages, language.locale(), modpacks.draft(), modpacks.groups(), modpacks.busy());
             show(creation);
             keepFocus(creation);
             return;
