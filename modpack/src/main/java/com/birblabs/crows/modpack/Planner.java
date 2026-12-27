@@ -85,7 +85,16 @@ public final class Planner {
     /** The wanted projects that are not there yet, newest compatible first, and what they require. */
     public InstallPlan collection(Instance instance, ContentKind kind, Map<ProjectRef, String> wanted,
             List<Installed> installed, Collection<ProjectRef> twins) {
+        return collection(instance, kind, wanted, installed, twins, List.of());
+    }
+
+    /** Versions are taken for the first of the loaders that has one, or else for the instance's. */
+    public InstallPlan collection(Instance instance, ContentKind kind, Map<ProjectRef, String> wanted,
+            List<Installed> installed, Collection<ProjectRef> twins, List<Loader> preference) {
         requireLoader(instance, kind);
+        var loaders = kind != ContentKind.MOD || preference.isEmpty()
+                ? instance.loader().stream().toList()
+                : preference;
         var present = new Present(installed);
         var projects = new Projects();
         projects.load(wanted.keySet());
@@ -104,7 +113,7 @@ public final class Planner {
             if (project.isPresent() && planned(ref, steps.keySet(), projects)) {
                 return;
             }
-            var version = project.flatMap(found -> newest(instance, kind, ref, instance.loader().stream().toList()));
+            var version = project.flatMap(found -> newest(instance, kind, ref, loaders));
             if (version.isPresent()) {
                 steps.put(ref, new Step(InstallPlan.Action.INSTALL, version.get(), Optional.empty()));
             } else {

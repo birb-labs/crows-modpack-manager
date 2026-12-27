@@ -51,7 +51,19 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             boolean further, Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings,
             String undoable, Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
             Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
-            Chooser chooser, Shelf shelf, Past past, Editor editor, Searching search, Check check) {}
+            Chooser chooser, Shelf shelf, Past past, Editor editor, Searching search, Check check,
+            Map<ProjectRef, String> picked) {
+        public Open(Instance instance, ContentKind kind, boolean searching, String filter, List<Installed> installed,
+                Map<Path, InstallPlan.Item> updates, List<Discovery.Listing> results, boolean further,
+                Map<String, String> missing, Page page, InstallPlan pending, List<String> warnings, String undoable,
+                Map<Path, ProjectRef> twins, List<Waiting> blocked, Map<Path, Insight.Facts> facts,
+                Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
+                Chooser chooser, Shelf shelf, Past past, Editor editor, Searching search, Check check) {
+            this(instance, kind, searching, filter, installed, updates, results, further, missing, page, pending,
+                    warnings, undoable, twins, blocked, facts, about, latest, panel, chooser, shelf, past, editor,
+                    search, check, Map.of());
+        }
+    }
 
     /**
      * What a search of the open instance asks for, and what there is to choose from; base is what the instance

@@ -147,6 +147,9 @@ public final class ModpacksController implements ModpackActions {
     private int chooserRequest;
     private final Set<String> fetching = new HashSet<>();
     private InstallPlan plan;
+    // Search results marked to be installed together, and whether the plan on screen is of them.
+    private final Map<ProjectRef, String> picked = new LinkedHashMap<>();
+    private boolean planOfPicked;
     private List<String> warnings = List.of();
     private List<Path> warned = List.of();
     private String undoable;
@@ -204,7 +207,7 @@ public final class ModpacksController implements ModpackActions {
                 found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
                 new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past, editor,
-                searchingNow(), check);
+                searchingNow(), check, new LinkedHashMap<>(picked));
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user, messageArg,
                 Map.copyOf(about));
     }
@@ -349,6 +352,7 @@ public final class ModpacksController implements ModpackActions {
         var present = installed;
         run(() -> assembled(target, present, wanted.get()), made -> {
             plan = made.plan();
+            planOfPicked = false;
             if (made.problem() != null) {
                 messageKey = made.problem();
             }
@@ -360,7 +364,7 @@ public final class ModpacksController implements ModpackActions {
         var unchecked = List.<String>of();
         InstallPlan made = null;
         try {
-            made = collection(target, ContentKind.MOD, asked.mods(), present);
+            made = collection(target, ContentKind.MOD, asked.mods(), present, List.of());
         } catch (ModrinthException e) {
             // One site that does not answer must not hold back what the other one has.
             var sites = asked.mods().keySet().stream().map(ProjectRef::source).distinct().toList();
@@ -371,7 +375,7 @@ public final class ModpacksController implements ModpackActions {
                     continue;
                 }
                 try {
-                    made = collection(target, ContentKind.MOD, rest, present);
+                    made = collection(target, ContentKind.MOD, rest, present, List.of());
                     unchecked = asked.mods().entrySet().stream()
                             .filter(entry -> entry.getKey().source() == site)
                             .map(Map.Entry::getValue)
@@ -937,8 +941,45 @@ public final class ModpacksController implements ModpackActions {
                 joined(present, companions(target, content)), twin, loaders),
                 planned -> {
                     plan = planned;
+                    planOfPicked = false;
                     closeChooser();
                 });
+    }
+
+    @Override
+    public void pick(ProjectRef project, String title, boolean on) {
+        if (instance == null) {
+            return;
+        }
+        if (on) {
+            picked.put(project, title);
+        } else {
+            picked.remove(project);
+        }
+        onChange.run();
+    }
+
+    @Override
+    public void clearPicked() {
+        picked.clear();
+        onChange.run();
+    }
+
+    @Override
+    public void installPicked() {
+        if (instance == null || pending > 0 || picked.isEmpty()) {
+            return;
+        }
+        var target = instance;
+        var content = kind;
+        var present = installed;
+        var wanted = new LinkedHashMap<>(picked);
+        var loaders = loaders();
+        run(() -> collection(target, content, wanted, present, loaders), planned -> {
+            plan = planned;
+            planOfPicked = true;
+            closeChooser();
+        });
     }
 
     @Override
@@ -950,6 +991,9 @@ public final class ModpacksController implements ModpackActions {
             var content = kind;
             var items = plan.items();
             plan = null;
+            if (planOfPicked) {
+                picked.clear();
+            }
             hold(items.stream().map(item -> new Changes.Step(content, new Change.Put(item))).toList(),
                     History.Kind.CHANGE, label(items.stream().map(item -> item.project().title()).toList()));
         } else if (past != null && past.plan() != null && !past.plan().steps().isEmpty()) {
@@ -1395,14 +1439,14 @@ public final class ModpacksController implements ModpackActions {
     private Planned planned(Instance target, ContentKind content, Map<ProjectRef, String> wanted) {
         var found = content(target, content);
         try {
-            return new Planned(found, collection(target, content, wanted, found.installed()), null);
+            return new Planned(found, collection(target, content, wanted, found.installed(), List.of()), null);
         } catch (ModrinthException e) {
             return new Planned(found, null, "error." + e.code());
         }
     }
 
     private InstallPlan collection(Instance target, ContentKind content, Map<ProjectRef, String> wanted,
-            List<Installed> present) {
+            List<Installed> present, List<Loader> loaders) {
         Collection<ProjectRef> elsewhere = List.of();
         try {
             var identified = planner.identify(present);
@@ -1411,7 +1455,8 @@ public final class ModpacksController implements ModpackActions {
         } catch (ModrinthException e) {
             // Files nobody can name are left to the names they have.
         }
-        return planner.collection(target, content, wanted, joined(present, companions(target, content)), elsewhere);
+        return planner.collection(target, content, wanted, joined(present, companions(target, content)), elsewhere,
+                loaders);
     }
 
     private boolean remember(UnaryOperator<UserLibrary> change) {
@@ -1940,6 +1985,7 @@ public final class ModpacksController implements ModpackActions {
         panel = null;
         closeChooser();
         plan = null;
+        picked.clear();
         drop();
         warnings = List.of();
         warned = List.of();

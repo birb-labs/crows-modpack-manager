@@ -57,6 +57,13 @@ public interface ModpackActions extends OrganizeActions {
 
     void closePage();
 
+    /** Marks a search result to be installed together with others. */
+    void pick(ProjectRef project, String title, boolean on);
+
+    void clearPicked();
+
+    void installPicked();
+
     void install(ProjectRef project, String versionId);
 
     void scanDownloads();

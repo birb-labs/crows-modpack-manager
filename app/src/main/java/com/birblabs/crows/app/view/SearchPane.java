@@ -22,6 +22,7 @@ import java.util.stream.Stream;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
@@ -39,6 +40,8 @@ final class SearchPane extends VBox implements ItemTable.Cells {
     private Object pagerShape;
     private int total = 1;
     private final VBox missing = new VBox(8);
+    private final HBox picks = new HBox(6);
+    private Map<ProjectRef, String> picked = Map.of();
     private final Map<String, Discovery.Listing> found = new HashMap<>();
     private Messages messages;
     private List<Discovery.Listing> results = List.of();
@@ -58,8 +61,10 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         pageField.setId("search-page-field");
         pageField.setPrefColumnCount(4);
         pageField.setOnAction(event -> typed());
+        picks.setId("search-picks");
+        picks.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(table, Priority.ALWAYS);
-        getChildren().addAll(filters, missing, table, pager);
+        getChildren().addAll(filters, missing, picks, table, pager);
     }
 
     void marks(InstanceIcons pictures) {
@@ -95,6 +100,8 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         this.messages = messages;
         this.busy = busy;
         installed = installed(open);
+        picked = open.picked();
+        picks(messages);
         filters.update(messages, open.kind(), open.search());
         missing.getChildren().setAll(open.missing().entrySet().stream()
                 .map(site -> Ui.notice(notice(messages, site.getKey(), site.getValue()), "error"))
@@ -118,6 +125,34 @@ final class SearchPane extends VBox implements ItemTable.Cells {
             table.top();
         }
         pages(open);
+    }
+
+    private void picks(Messages messages) {
+        var count = picked.size();
+        picks.setVisible(count > 0);
+        picks.setManaged(count > 0);
+        if (count == 0) {
+            picks.getChildren().clear();
+            return;
+        }
+        var key = count == 1 ? "search.install_picked.one" : "search.install_picked";
+        picks.getChildren().setAll(
+                Ui.button("search-install-picked", messages.get(key, count), "primary", busy, actions::installPicked),
+                Ui.button("search-clear-picked", messages.get("selection.clear"), "ghost", false,
+                        actions::clearPicked));
+    }
+
+    private CheckBox pick(Discovery.Listing entry) {
+        var project = entry.shown();
+        var box = new CheckBox();
+        box.setId("pick-" + project.slug());
+        box.setSelected(picked.containsKey(project.ref()));
+        box.setDisable(busy || from(entry).isPresent());
+        var name = messages.get("search.pick", project.title());
+        box.setAccessibleText(name);
+        box.setTooltip(Ui.tip(name));
+        box.setOnAction(event -> actions.pick(project.ref(), project.title(), box.isSelected()));
+        return box;
     }
 
     private void pages(ModpacksState.Open open) {
@@ -188,9 +223,9 @@ final class SearchPane extends VBox implements ItemTable.Cells {
             var name = entry.other().isPresent()
                     ? messages.get("modpacks.installed_from", Badges.name(from.get()))
                     : messages.get("modpacks.installed_already");
-            return List.of(view, collect(entry), icon("present-" + slug, Icon.CHECK, name, true, () -> {}));
+            return List.of(pick(entry), view, collect(entry), icon("present-" + slug, Icon.CHECK, name, true, () -> {}));
         }
-        return List.of(view, collect(entry), icon("install-" + slug, Icon.DOWN, messages.get("modpacks.install"), busy,
+        return List.of(pick(entry), view, collect(entry), icon("install-" + slug, Icon.DOWN, messages.get("modpacks.install"), busy,
                 () -> actions.install(entry.shown().ref(), null)));
     }
 

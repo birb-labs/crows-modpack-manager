@@ -41,6 +41,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
@@ -101,6 +102,8 @@ class SearchPaneTest {
             pane.getScene().getRoot().applyCss();
             pane.getScene().getRoot().layout();
 
+            assertTrue(FxToolkit.find(pane, CheckBox.class, "pick-a").isDisabled());
+            assertTrue(!FxToolkit.find(pane, CheckBox.class, "pick-b").isDisabled());
             assertThrows(AssertionError.class, () -> FxToolkit.find(pane, Button.class, "install-a"));
             assertEquals(true, FxToolkit.find(pane, Button.class, "present-a").isDisabled());
             FxToolkit.find(pane, Button.class, "install-b").fire();
@@ -117,6 +120,38 @@ class SearchPaneTest {
         return new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(), Map.of(), results, false,
                 Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null,
                 com.birblabs.crows.modpack.Shelf.EMPTY, null, null, filtered(defaults()), null);
+    }
+
+    @Test
+    void results_can_be_marked_and_installed_together() {
+        FxToolkit.run(() -> {
+            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
+            pane.update(Views.MESSAGES, Locale.US, searching("a", "b"), Column.defaults(), false);
+            new Scene(new VBox(pane), 900, 600);
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+            assertTrue(!FxToolkit.find(pane, HBox.class, "search-picks").isManaged());
+
+            FxToolkit.find(pane, CheckBox.class, "pick-a").fire();
+            assertEquals("pick " + new ProjectRef(MODRINTH, "a") + " A true", views.calls.getFirst());
+
+            var open = searching("a", "b");
+            var marked = new ModpacksState.Open(open.instance(), ContentKind.MOD, true, "", List.of(), Map.of(),
+                    open.results(), false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(),
+                    Map.of(), Map.of(), null, null, com.birblabs.crows.modpack.Shelf.EMPTY, null, null, open.search(),
+                    null, Map.of(new ProjectRef(MODRINTH, "a"), "A", new ProjectRef(MODRINTH, "z"), "Z"));
+            pane.update(Views.MESSAGES, Locale.US, marked, Column.defaults(), false);
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+            var install = button(pane, "search-install-picked");
+
+            assertEquals("Install 2 selected", install.getText());
+            assertTrue(FxToolkit.find(pane, CheckBox.class, "pick-a").isSelected());
+            install.fire();
+            button(pane, "search-clear-picked").fire();
+
+            assertEquals(List.of("installPicked", "clearPicked"), views.calls.subList(1, 3));
+        });
     }
 
     private static ModpacksState.Open onPage(int page, int pages, boolean further) {

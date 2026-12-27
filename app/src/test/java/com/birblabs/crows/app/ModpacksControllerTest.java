@@ -971,6 +971,84 @@ class ModpacksControllerTest {
         assertEquals(SearchFilters.of("1.20.1", Optional.of(Loader.FORGE)), open().search().base());
     }
 
+    private void findsTwoMods() {
+        server.json("/projects", 200,
+                "[{\"id\":\"b\",\"slug\":\"b\",\"title\":\"B\"},{\"id\":\"c\",\"slug\":\"c\",\"title\":\"C\"}]");
+        server.json("/project/b/version", 200, "[" + version("b", "b-1", "2026-01-01T00:00:00Z") + "]");
+        server.json("/project/c/version", 200, "[" + version("c", "c-1", "2026-01-01T00:00:00Z") + "]");
+    }
+
+    @Test
+    void severalMarkedResultsAreInstalledInOnePlan() {
+        openAlpha();
+        findsTwoMods();
+        controller.pick(onModrinth("b"), "B", true);
+        controller.pick(onModrinth("c"), "C", true);
+        assertEquals(Set.of(onModrinth("b"), onModrinth("c")), open().picked().keySet());
+
+        controller.installPicked();
+        drain();
+        assertEquals(2, open().pending().items().size());
+
+        controller.cancel();
+        assertEquals(2, open().picked().size());
+
+        controller.installPicked();
+        drain();
+        controller.confirm();
+        drain();
+
+        assertTrue(open().picked().isEmpty());
+        assertEquals(List.of("A", "B", "C"), titles());
+    }
+
+    @Test
+    void marksAreDroppedOnRequestAndWithAnotherKindOfContent() {
+        openAlpha();
+        controller.pick(onModrinth("b"), "B", true);
+        controller.pick(onModrinth("b"), "B", false);
+        assertTrue(open().picked().isEmpty());
+
+        controller.pick(onModrinth("b"), "B", true);
+        controller.clearPicked();
+        assertTrue(open().picked().isEmpty());
+
+        controller.pick(onModrinth("b"), "B", true);
+        controller.kind(ContentKind.RESOURCE_PACK);
+        drain();
+        assertTrue(open().picked().isEmpty());
+    }
+
+    @Test
+    void aSingleInstallKeepsTheMarks() {
+        openAlpha();
+        findsTwoMods();
+        controller.pick(onModrinth("c"), "C", true);
+
+        controller.install(onModrinth("b"), null);
+        drain();
+        controller.confirm();
+        drain();
+
+        assertEquals(Set.of(onModrinth("c")), open().picked().keySet());
+    }
+
+    @Test
+    void markedResultsTakeTheLoaderSearchedFor() {
+        openAlpha();
+        findsAFabricMod();
+        controller.searching(true);
+        drain();
+        controller.filters(open().search().filters().withLoaders(Set.of(Loader.FABRIC)));
+        drain();
+        controller.pick(onModrinth("b"), "B", true);
+
+        controller.installPicked();
+        drain();
+
+        assertEquals("b-2", open().pending().items().getFirst().version().id());
+    }
+
     private void findsFortyMods() {
         server.json("/search", 200, hits(IntStream.range(0, 20).mapToObj(i -> "m" + i).toArray(String[]::new)));
         forgeSearch(IntStream.range(0, 20).mapToObj(i -> forgeMod(100 + i, "c" + i)).toArray(String[]::new));
