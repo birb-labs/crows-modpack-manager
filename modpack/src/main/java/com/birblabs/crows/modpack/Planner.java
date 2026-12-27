@@ -454,6 +454,20 @@ public final class Planner {
         return Optional.empty();
     }
 
+    /** The installed item that was recorded on the other site under the project's name or slug. */
+    public static Optional<Installed> elsewhere(Project project, List<Installed> installed) {
+        return installed.stream()
+                .filter(item -> recordedElsewhere(item, project.source()))
+                .filter(item -> same(item.title(), project.title())
+                        || same(item.record().orElseThrow().slug(), project.slug()))
+                .findFirst();
+    }
+
+    private static boolean same(String first, String second) {
+        var name = plain(first);
+        return !name.isEmpty() && name.equals(plain(second));
+    }
+
     static String plain(String title) {
         return title.toLowerCase(Locale.ROOT).codePoints().filter(Character::isLetterOrDigit)
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();

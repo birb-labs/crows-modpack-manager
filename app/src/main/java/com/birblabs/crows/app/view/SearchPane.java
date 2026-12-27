@@ -2,7 +2,9 @@ package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Discovery;
+import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.ModRecord;
+import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.SearchPager;
@@ -46,6 +48,7 @@ final class SearchPane extends VBox implements ItemTable.Cells {
     private Messages messages;
     private List<Discovery.Listing> results = List.of();
     private Map<ProjectRef, ModRecord.Source> installed = Map.of();
+    private List<Installed> items = List.of();
     private UserLibrary library = UserLibrary.empty();
     private boolean busy;
 
@@ -100,6 +103,7 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         this.messages = messages;
         this.busy = busy;
         installed = installed(open);
+        items = open.installed();
         picked = open.picked();
         picks(messages);
         filters.update(messages, open.kind(), open.search());
@@ -256,7 +260,10 @@ final class SearchPane extends VBox implements ItemTable.Cells {
 
     private Optional<ModRecord.Source> from(Discovery.Listing entry) {
         return Stream.concat(Stream.of(entry.shown().ref()), entry.other().stream())
-                .map(installed::get).filter(Objects::nonNull).findFirst();
+                .map(installed::get).filter(Objects::nonNull).findFirst()
+                // The two sites' files may differ, leaving nothing but the name to tie them.
+                .or(() -> Planner.elsewhere(entry.shown(), items)
+                        .map(item -> item.record().orElseThrow().source()));
     }
 
     // Each project the instance has, with the site it was installed from.

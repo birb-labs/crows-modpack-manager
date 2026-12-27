@@ -115,6 +115,36 @@ class SearchPaneTest {
         });
     }
 
+    @Test
+    void a_mod_installed_from_the_other_site_is_marked_though_the_files_differ() throws IOException {
+        var named = Files.writeString(dir.resolve("voice.pw.toml"),
+                "name = 'Voice Chat'\nfilename = 'voice.jar'\n[update.curseforge]\nproject-id = 1\nfile-id = 2\n");
+        var slugged = Files.writeString(dir.resolve("cloth.pw.toml"),
+                "name = 'Cloth Config (Forge)'\nfilename = 'cloth.jar'\n[update.curseforge]\nproject-id = 3\nfile-id = 4\n");
+        var installed = List.of(
+                new Installed(dir.resolve("voice.jar"), true, false, ModRecord.read(named), Optional.of(named)),
+                new Installed(dir.resolve("cloth.jar"), true, false, ModRecord.read(slugged), Optional.of(slugged)));
+        var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
+        var results = Stream.of("voicechat", "cloth", "other")
+                .map(id -> new Discovery.Listing(project(id), Optional.empty())).toList();
+        var open = new ModpacksState.Open(instance, ContentKind.MOD, true, "", installed, Map.of(), results,
+                false, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null,
+                com.birblabs.crows.modpack.Shelf.EMPTY, null, null, filtered(defaults()), null);
+
+        FxToolkit.run(() -> {
+            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
+            pane.update(Views.MESSAGES, Locale.US, open, Column.defaults(), false);
+            new Scene(new VBox(pane), 900, 600);
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+
+            assertTrue(FxToolkit.find(pane, CheckBox.class, "pick-voicechat").isDisabled());
+            assertTrue(FxToolkit.find(pane, CheckBox.class, "pick-cloth").isDisabled());
+            assertTrue(!FxToolkit.find(pane, CheckBox.class, "pick-other").isDisabled());
+            assertThrows(AssertionError.class, () -> FxToolkit.find(pane, Button.class, "install-voicechat"));
+        });
+    }
+
     private static ModpacksState.Open searching(String... ids) {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.empty(), "");
         var results = Stream.of(ids).map(id -> new Discovery.Listing(project(id), Optional.empty())).toList();
