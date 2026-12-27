@@ -1,0 +1,8 @@
+Novo painel de filtros, salto entre páginas e vários mods instalados de uma vez
+Ações em lote com caixas de seleção na lista de uma instância
+Grupos de tags com cor, ícone e prioridade próprios
+Mais ícones para pastas, por categoria e com nome, além das suas imagens
+Instâncias separadas por grupo e subgrupo, com os ícones do Prism
+Escolha ícone e grupo ao criar uma instância, com as versões pelo nome da atualização
+Dependências procuradas como mod, textura ou shader, conforme o caso
+Painel lateral redimensionável, logos dos loaders e fotos dos autores

@@ -80,18 +80,27 @@ lista.
 
 - **Instalados:** mods, texturas e shaders da instância, numa tabela que dá para ordenar, filtrar e
   com colunas que dá para mostrar ou esconder. Dá para ligar, desligar, remover, travar e trocar de
-  versão. Ao remover um mod de que outro depende, o programa avisa antes.
+  versão. Ao remover um mod de que outro depende, o programa avisa antes. Os loaders aparecem pelo
+  logo e os autores pela foto, com o nome ao passar o mouse; em **Configurações > Fotos dos autores**
+  você escolhe qual site vale quando as fotos são diferentes. O painel lateral pode ser
+  redimensionado.
+- **Ações em lote:** marque as caixas dos itens e das pastas para atualizar, adicionar ou remover
+  tag, mover, ligar, desligar ou excluir vários de uma vez.
 - **Detalhes e avisos:** clicar num item mostra as dependências presentes e ausentes, quem depende
   dele e as incompatibilidades declaradas. Um ícone de aviso marca dependência ausente ou biblioteca
   que nenhum mod usa.
 - **Buscar:** pesquisa no Modrinth e no CurseForge ao mesmo tempo. Os filtros começam com a versão
   do Minecraft e o loader da instância e podem ser mudados: até 4 versões, vários loaders, categorias
-  e ambiente (cliente, servidor ou os dois). Com várias versões ou loaders basta um; com várias
-  categorias o mod precisa ter todas. O CurseForge não informa o ambiente, então com esse filtro ficam
-  só os mods que o Modrinth confirma. A lista pode ser ordenada por relevância, downloads no Modrinth,
-  no CurseForge ou somados, seguidores, atualização ou criação. Um mod que existe nos dois sites
-  aparece uma vez, e a página dele permite trocar de site. O resultado vem em páginas de 20. Antes de
-  baixar, o programa mostra tudo o que vai instalar, incluindo as dependências obrigatórias. Dá para
+  e ambiente (cliente, servidor ou os dois). O painel pode ser recolhido; cada site tem o seu quadro,
+  que dá para desligar, e uma categoria filtra só o site dela. Com várias versões ou loaders basta
+  um; com várias categorias o mod precisa ter todas. O CurseForge não informa o ambiente, então com
+  esse filtro ficam só os mods que o Modrinth confirma. A lista pode ser ordenada por relevância,
+  downloads no Modrinth, no CurseForge ou somados, seguidores, atualização ou criação. Um mod que
+  existe nos dois sites aparece uma vez, e a página dele permite trocar de site. O resultado vem em
+  páginas de 20, 50 ou 100, com botões para a primeira, a anterior, a próxima e a última, um campo
+  para digitar a página e as páginas vizinhas carregadas antes. Marque vários resultados para
+  instalar todos juntos. Antes de baixar, o programa mostra tudo o que vai instalar, incluindo as
+  dependências obrigatórias, cada uma buscada como mod, textura ou shader, conforme o caso. Dá para
   instalar um mod feito para outro loader, com um aviso; ele só funciona no jogo com uma camada de
   compatibilidade, como o Sinytra Connector.
 - **Atualizações:** **Verificar atualizações** e depois **Atualizar**. Mods travados ficam de fora, no
@@ -130,11 +139,15 @@ lista.
   ou desligado de uma vez.
 - **Pastas:** em **Configurações da pasta** dá para trocar o nome, o ícone e a cor, ou torná-la
   dinâmica, para reunir sozinha os mods de certas categorias ou etiquetas (qualquer uma ou todas). Uma
-  pasta dinâmica não recebe itens arrastados, mas o menu de mover continua valendo.
-- **Cores:** pastas e tags usam um seletor com harmonias (monocromática, análoga, tríade, tétrade e
+  pasta dinâmica não recebe itens arrastados, mas o menu de mover continua valendo. Os ícones vêm em
+  linha ou em pixel art, separados por categoria e com nome; uma imagem sua também serve e fica
+  guardada para usar de novo.
+- **Cores:** pastas e grupos usam um seletor com harmonias (monocromática, análoga, tríade, tétrade e
   livre), valores em HEX, RGB, HSL, HSV e CMYK, cores salvas e recentes.
-- **Tags:** crie as suas, com cor e grupo opcional. A tag acompanha o mod em todas as instâncias e
-  serve para filtrar e agrupar. Selecione vários itens para marcar ou mover todos juntos.
+- **Tags:** cada tag pertence a um grupo, e é o grupo que tem cor, ícone e prioridade: as tags dos
+  grupos de cima aparecem primeiro. Os grupos são criados e ordenados na aba **Grupos**, e tags sem
+  outro grupo ficam em **Geral**. A tag acompanha o mod em todas as instâncias e serve para filtrar
+  e agrupar.
 - **Coleções:** listas de mods, texturas e shaders que você monta a partir do que está instalado ou da
   busca, e instala em outra instância. O programa escolhe a versão certa para ela e mostra tudo antes
   de baixar. A aba fica ao lado de **Instâncias**.
@@ -144,8 +157,12 @@ lista.
 - **Outra versão:** ao criar uma instância, **Começar com** copia os mods de outra para a versão e o
   loader escolhidos, junto com `options.txt` e `servers.dat`. A confirmação mostra o que não tem
   versão, o que não foi reconhecido e o que não pôde ser verificado. A pasta `config` não é copiada.
-- **Nova instância:** escolha nome, versão do Minecraft e loader (Fabric, Forge, NeoForge, Quilt ou
-  nenhum). O Prism baixa o jogo na primeira abertura.
+- **Nova instância:** escolha nome, ícone (do Prism ou uma imagem sua, que é copiada para o Prism),
+  grupo ou subgrupo, versão do Minecraft (separada pelo nome da atualização) e loader (Fabric, Forge,
+  NeoForge, Quilt ou nenhum). O Prism baixa o jogo na primeira abertura.
+- **Lista de instâncias:** separada pelos grupos do Prism, com os ícones dele. Dá para criar grupos e
+  subgrupos, escolher cor e ícone e mover instâncias. Subgrupos, cores e ícones valem só neste
+  programa, e o Prism mostra mudanças de grupo depois de reiniciado.
 
 Cada mod continua ligado ao site de onde veio, inclusive os instalados pelo Prism: as atualizações
 são procuradas lá. Instâncias sem loader não recebem mods, e texturas ou shaders em pasta só podem ser
@@ -206,4 +223,5 @@ Os arquivos de distribuição ficam em `build/dist`.
 
 ## Licença
 
-[MIT](LICENSE). Componentes de terceiros: [THIRD-PARTY.md](THIRD-PARTY.md).
+[MIT](LICENSE). Ícones de linha do [Lucide](https://lucide.dev) (licença ISC); desenhos SVG com
+[jsvg](https://github.com/weisJ/jsvg). Componentes de terceiros: [THIRD-PARTY.md](THIRD-PARTY.md).

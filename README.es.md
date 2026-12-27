@@ -81,20 +81,29 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
 
 - **Instalados:** mods, texturas y shaders de la instancia, en una tabla que se puede ordenar y
   filtrar, con columnas que se pueden mostrar u ocultar. Se pueden activar, desactivar, quitar,
-  bloquear y cambiar de versión. Al quitar un mod del que depende otro, el programa avisa antes.
+  bloquear y cambiar de versión. Al quitar un mod del que depende otro, el programa avisa antes. Los
+  loaders aparecen con su logo y los autores con su foto, con el nombre al pasar el ratón; en
+  **Configuración > Fotos de los autores** se elige qué sitio vale cuando las fotos son distintas. El
+  panel lateral se puede redimensionar.
+- **Acciones en lote:** marque las casillas de elementos y carpetas para actualizar, añadir o quitar
+  una etiqueta, mover, activar, desactivar o eliminar varios a la vez.
 - **Detalles y avisos:** al pulsar un elemento se ven las dependencias presentes y ausentes, quién
   depende de él y las incompatibilidades declaradas. Un icono de aviso marca una dependencia ausente
   o una biblioteca que ningún mod usa.
 - **Buscar:** busca en Modrinth y CurseForge a la vez. Los filtros empiezan con la versión de
   Minecraft y el loader de la instancia y se pueden cambiar: hasta 4 versiones, varios loaders,
-  categorías y entorno (cliente, servidor o ambos). Con varias versiones o loaders basta uno; con
-  varias categorías el mod necesita tenerlas todas. CurseForge no indica el entorno, así que con ese
-  filtro solo quedan los mods que Modrinth confirma. La lista se puede ordenar por relevancia,
-  descargas en Modrinth, en CurseForge o sumadas, seguidores, actualización o creación. Un mod que
-  está en los dos sitios aparece una vez, y su página permite cambiar de sitio. Antes de
-  descargar, el programa muestra todo lo que va a instalar, incluidas las dependencias obligatorias.
-  Los resultados vienen en páginas de 20. Se puede instalar un mod hecho para otro loader, con un
-  aviso; solo funciona en el juego con una capa de compatibilidad, como Sinytra Connector.
+  categorías y entorno (cliente, servidor o ambos). El panel se puede plegar; cada sitio tiene su
+  cuadro, que se puede apagar, y una categoría solo filtra su propio sitio. Con varias versiones o
+  loaders basta uno; con varias categorías el mod necesita tenerlas todas. CurseForge no indica el
+  entorno, así que con ese filtro solo quedan los mods que Modrinth confirma. La lista se puede
+  ordenar por relevancia, descargas en Modrinth, en CurseForge o sumadas, seguidores, actualización o
+  creación. Un mod que está en los dos sitios aparece una vez, y su página permite cambiar de sitio.
+  Los resultados vienen en páginas de 20, 50 o 100, con botones para la primera, la anterior, la
+  siguiente y la última, un campo para escribir la página y las páginas vecinas cargadas de antemano.
+  Marque varios resultados para instalarlos juntos. Antes de descargar, el programa muestra todo lo
+  que va a instalar, incluidas las dependencias obligatorias, cada una buscada como mod, textura o
+  shader, según corresponda. Se puede instalar un mod hecho para otro loader, con un aviso; solo
+  funciona en el juego con una capa de compatibilidad, como Sinytra Connector.
 - **Actualizaciones:** **Buscar actualizaciones** y luego **Actualizar**. Los mods bloqueados quedan
   fuera, aquí y en Prism.
 - **Deshacer:** revierte el último cambio.
@@ -131,12 +140,15 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
   entero se puede activar o desactivar de una vez.
 - **Carpetas:** en **Ajustes de la carpeta** se cambian el nombre, el icono y el color, o se la hace
   dinámica, para que reúna sola los mods de ciertas categorías o etiquetas (cualquiera o todas). A una
-  carpeta dinámica no se le puede arrastrar nada, pero el menú de mover sigue funcionando.
-- **Colores:** carpetas y etiquetas comparten un selector con armonías (monocromática, análoga,
-  tríada, tétrada y libre), valores en HEX, RGB, HSL, HSV y CMYK, colores guardados y recientes.
-- **Etiquetas:** cree las suyas, con color y grupo opcional. La etiqueta acompaña al mod en todas las
-  instancias y sirve para filtrar y agrupar. Seleccione varios elementos para marcarlos o moverlos
-  juntos.
+  carpeta dinámica no se le puede arrastrar nada, pero el menú de mover sigue funcionando. Los iconos
+  vienen de línea o en pixel art, separados por categoría y con nombre; también sirve una imagen suya,
+  que queda guardada para volver a usarla.
+- **Colores:** carpetas y grupos comparten un selector con armonías (monocromática, análoga, tríada,
+  tétrada y libre), valores en HEX, RGB, HSL, HSV y CMYK, colores guardados y recientes.
+- **Etiquetas:** cada etiqueta pertenece a un grupo, y el grupo es el que tiene color, icono y
+  prioridad: las etiquetas de los grupos de arriba aparecen primero. Los grupos se crean y ordenan en
+  la pestaña **Grupos**, y las etiquetas sin otro grupo quedan en **General**. La etiqueta acompaña al
+  mod en todas las instancias y sirve para filtrar y agrupar.
 - **Colecciones:** listas de mods, texturas y shaders que se arman con lo instalado o con la búsqueda,
   y se instalan en otra instancia. El programa elige la versión adecuada y muestra todo antes de
   descargar. La pestaña está al lado de **Instancias**.
@@ -146,8 +158,12 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
 - **Otra versión:** al crear una instancia, **Empezar con** copia los mods de otra a la versión y el
   loader elegidos, junto con `options.txt` y `servers.dat`. La confirmación muestra lo que no tiene
   versión, lo que no se reconoció y lo que no se pudo comprobar. La carpeta `config` no se copia.
-- **Nueva instancia:** elija nombre, versión de Minecraft y loader (Fabric, Forge, NeoForge, Quilt o
-  ninguno). Prism descarga el juego en el primer inicio.
+- **Nueva instancia:** elija nombre, icono (de Prism o una imagen suya, que se copia a Prism), grupo
+  o subgrupo, versión de Minecraft (separada por el nombre de la actualización) y loader (Fabric,
+  Forge, NeoForge, Quilt o ninguno). Prism descarga el juego en el primer inicio.
+- **Lista de instancias:** separada por los grupos de Prism, con sus iconos. Se pueden crear grupos y
+  subgrupos, elegir color e icono y mover instancias. Subgrupos, colores e iconos solo valen en este
+  programa, y Prism muestra los cambios de grupo después de reiniciarse.
 
 Cada mod sigue ligado al sitio del que vino, incluidos los instalados con Prism: las actualizaciones
 se buscan allí. Las instancias sin loader no reciben mods, y las texturas o shaders en carpeta solo se
@@ -207,4 +223,5 @@ Los archivos de distribución quedan en `build/dist`.
 
 ## Licencia
 
-[MIT](LICENSE). Componentes de terceros: [THIRD-PARTY.md](THIRD-PARTY.md).
+[MIT](LICENSE). Iconos de línea de [Lucide](https://lucide.dev) (licencia ISC); dibujos SVG con
+[jsvg](https://github.com/weisJ/jsvg). Componentes de terceros: [THIRD-PARTY.md](THIRD-PARTY.md).

@@ -79,18 +79,26 @@ do here shows up there, and the other way around. The program's own instance is 
 
 - **Installed:** the instance's mods, resource packs and shaders, in a table you can sort and filter,
   with columns you can show or hide. Turn them on or off, remove, lock or change their version.
-  Removing a mod another one needs asks first.
+  Removing a mod another one needs asks first. Loaders show as their logo and creators as their
+  photo, with the name on hover; **Settings > Creator photos** picks which site wins when the photos
+  differ. The side panel can be resized.
+- **Bulk actions:** tick the boxes of items and folders to update, add or remove a tag, move, turn
+  on, turn off or delete many at once.
 - **Details and warnings:** clicking an item shows the dependencies that are there and missing, what
   depends on it and the declared incompatibilities. A warning icon marks a missing dependency or a
   library no mod uses.
 - **Search:** searches Modrinth and CurseForge at once. The filters start with the instance's
   Minecraft version and loader and can be changed: up to 4 versions, several loaders, categories and
-  environment (client, server or both). With several versions or loaders one is enough; with several
-  categories a mod needs all of them. CurseForge does not say where a mod runs, so with that filter
-  only the mods Modrinth confirms are left. The list can be sorted by relevance, downloads on Modrinth,
-  on CurseForge or added up, followers, last update or creation. A mod that is on both sites shows up
-  once, and its page lets you switch sites. Results come in pages of 20. Before downloading, the
-  program lists everything it will install, required dependencies included. A mod made for another
+  environment (client, server or both). The panel can be folded away; each site has its own box,
+  which can be switched off, and a category only narrows its own site. With several versions or
+  loaders one is enough; with several categories a mod needs all of them. CurseForge does not say
+  where a mod runs, so with that filter only the mods Modrinth confirms are left. The list can be
+  sorted by relevance, downloads on Modrinth, on CurseForge or added up, followers, last update or
+  creation. A mod that is on both sites shows up once, and its page lets you switch sites. Results
+  come in pages of 20, 50 or 100, with buttons for the first, previous, next and last page, a field
+  to type the page and the neighbouring pages loaded ahead. Tick several results to install them
+  together. Before downloading, the program lists everything it will install, required dependencies
+  included, each one looked for as a mod, resource pack or shader, as it is. A mod made for another
   loader can be installed, with a warning; it only works in the game with a compatibility layer such
   as Sinytra Connector.
 - **Updates:** **Check for updates**, then **Update**. Locked mods are left out, both here and in
@@ -127,11 +135,15 @@ do here shows up there, and the other way around. The program's own instance is 
   organize the list, no file moves. A whole group can be turned on or off at once.
 - **Folders:** **Folder settings** changes the name, icon and color, or makes the folder dynamic, so
   that it gathers on its own the mods of certain categories or tags (any or all of them). Nothing can
-  be dragged into a dynamic folder, but the move menu still works.
-- **Colors:** folders and tags share a picker with harmonies (monochromatic, adjacent, triad, tetrad
-  and free), values in HEX, RGB, HSL, HSV and CMYK, saved and recent colors.
-- **Tags:** make your own, with a color and an optional group. A tag follows the mod into every
-  instance and can be used to filter and group. Select several items to tag or move them together.
+  be dragged into a dynamic folder, but the move menu still works. Icons come as line drawings or
+  pixel art, split by category and named; a picture of your own works too and is kept to be used
+  again.
+- **Colors:** folders and groups share a picker with harmonies (monochromatic, adjacent, triad,
+  tetrad and free), values in HEX, RGB, HSL, HSV and CMYK, saved and recent colors.
+- **Tags:** every tag belongs to a group, and the group is what has the color, the icon and the
+  priority: tags of the groups on top come first. Groups are made and ordered in the **Groups** tab,
+  and tags with no other group stay in **General**. A tag follows the mod into every instance and can
+  be used to filter and group.
 - **Collections:** lists of mods, resource packs and shaders that you build from what is installed or
   from the search, and install into another instance. The program picks the right version for it and
   shows everything before downloading. The tab is next to **Instances**.
@@ -142,8 +154,12 @@ do here shows up there, and the other way around. The program's own instance is 
   chosen version and loader, along with `options.txt` and `servers.dat`. The confirmation shows what
   has no version, what was not recognised and what could not be checked. The `config` folder is not
   copied.
-- **New instance:** pick a name, Minecraft version and loader (Fabric, Forge, NeoForge, Quilt or
-  none). Prism downloads the game on the first launch.
+- **New instance:** pick a name, an icon (Prism's or a picture of your own, which is copied into
+  Prism), a group or subgroup, the Minecraft version (split by the name of the update) and a loader
+  (Fabric, Forge, NeoForge, Quilt or none). Prism downloads the game on the first launch.
+- **Instance list:** split by Prism's groups, with its icons. You can make groups and subgroups, pick
+  a color and an icon and move instances around. Subgroups, colors and icons only apply in this
+  program, and Prism shows group changes after it is restarted.
 
 Each mod stays tied to the site it came from, including those installed by Prism: updates are looked
 for there. Instances without a loader take no mods, and resource or shader packs kept as folders can
@@ -203,4 +219,5 @@ Distribution files are written to `build/dist`.
 
 ## License
 
-[MIT](LICENSE). Third-party components: [THIRD-PARTY.md](THIRD-PARTY.md).
+[MIT](LICENSE). Line icons by [Lucide](https://lucide.dev) (ISC License); SVG drawings rendered by
+[jsvg](https://github.com/weisJ/jsvg). Third-party components: [THIRD-PARTY.md](THIRD-PARTY.md).

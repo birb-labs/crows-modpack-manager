@@ -17,3 +17,17 @@ names and containment data of [Unicode CLDR](https://github.com/unicode-org/cldr
 ## libphonenumber
 
 Phone formats come from [libphonenumber](https://github.com/google/libphonenumber), Apache License 2.0.
+
+## Lucide
+
+The line icons come from [Lucide](https://lucide.dev), under the ISC License, with parts derived from Feather
+under the MIT License. The full texts are in
+[LICENSE-lucide.txt](app/src/main/resources/com/birblabs/crows/app/icons/LICENSE-lucide.txt).
+
+## jsvg
+
+Drawings in SVG are rendered by [jsvg](https://github.com/weisJ/jsvg), MIT License.
+
+## TwelveMonkeys ImageIO
+
+WebP pictures are read by [TwelveMonkeys ImageIO](https://github.com/haraldk/TwelveMonkeys), BSD 3-Clause License.

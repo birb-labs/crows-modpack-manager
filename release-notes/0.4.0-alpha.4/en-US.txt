@@ -1,0 +1,8 @@
+New filter panel, jumps between pages and several mods installed at once
+Bulk actions with check boxes in the list of an instance
+Tag groups with their own color, icon and priority
+More folder icons, by category and with names, plus your own pictures
+Instances split by group and subgroup, with Prism's icons
+Pick an icon and a group for a new instance, with versions named by update
+Dependencies looked for as mods, resource packs or shaders, as they are
+Side panel you can resize, loader logos and creator photos
