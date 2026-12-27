@@ -4,17 +4,25 @@ import com.birblabs.crows.modpack.Checkup.Finding;
 import com.birblabs.crows.modpack.Checkup.Level;
 import com.birblabs.crows.modpack.Crashes.Evidence;
 import com.birblabs.crows.modpack.Crashes.Source;
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 
 /** Why a run failed, as far as what it left behind says. A mod is only named when the error points at it. */
 public final class CrashAnalyzer {
@@ -38,6 +46,27 @@ public final class CrashAnalyzer {
     private static final Pattern DRIVER = Pattern.compile("(?i)(nvoglv|nvwgf2um|nvd3dum|atio6axx|atiglpxx|atig6pxx"
             + "|amdxc|amdvlk|ig\\w*icd|igd\\w*um|libnvidia|libGLX_nvidia|libvulkan_|libgallium|\\w+_dri\\.so).*");
     private static final Pattern THROWN = Pattern.compile("(?m)^(?:Caused by: )?[\\w.$]+(?:Exception|Error)\\b.*$");
+    private static final Pattern MIXIN_FAILURE =
+            Pattern.compile("(?i)mixin.*(fail|error|exception)|(fail|error|exception).*mixin");
+    private static final Pattern MIXIN = Pattern.compile("([\\w.-]+\\.json):[\\w.$]+(?: from mod ([\\w-]+))?");
+    private static final Pattern SYSTEM_LIBRARY = Pattern.compile("(?i)(libjvm|jvm|libjava|java|libc|libm|libpthread"
+            + "|ld-linux[\\w-]*|libstdc\\+\\+|libgcc_s|ntdll|kernel32|kernelbase|msvcr\\w*|ucrtbase|vcruntime\\w*"
+            + "|libnet|net|libzip|zip|lib\\w*lwjgl\\w*|lwjgl\\w*|libglfw|glfw|libopenal|openal)([.-].*)?");
+    private static final Pattern STACK_FRAME =
+            Pattern.compile("^\\s+at (?:[^/\\s]*/{1,2})*([\\w$.]+)\\.[\\w$<>-]+\\(");
+    private static final Pattern JAVA_FRAME =
+            Pattern.compile("^[Jj]\\s+(?:\\d+%?\\s+)?(?:c[12]\\s+)?([\\w$.]+)\\.[\\w$<>-]+\\(");
+    private static final Pattern TRANSFORMED = Pattern.compile("TRANSFORMER/([a-z][a-z0-9_.-]*)@");
+    private static final Pattern FRAME_MOD = Pattern.compile("\\)\\S* ([a-z][a-z0-9_.-]*)@");
+    private static final Pattern HANDLER = Pattern.compile("\\$[a-z]{3}\\d{3}\\$([a-z][a-z0-9_-]*)\\$");
+    private static final Pattern JAR = Pattern.compile("\\[([^\\[\\]\n%!]+?\\.jar)");
+    private static final Pattern GAME = Pattern.compile("(java|javax|jdk|sun|com\\.sun|net\\.minecraft|com\\.mojang"
+            + "|net\\.minecraftforge|net\\.neoforged|cpw\\.mods|net\\.fabricmc|org\\.quiltmc|org\\.spongepowered"
+            + "|org\\.lwjgl|org\\.objectweb|org\\.apache|org\\.slf4j|io\\.netty|it\\.unimi|com\\.google|oshi|kotlin"
+            + "|scala|org\\.prismlauncher|io\\.github\\.zekerzhayard)\\.");
+    private static final int FRAMES = 200;
+    private static final int SUSPECTS = 3;
+    private static final long PACKED_LIMIT = 64 << 20;
 
     private final Evidence evidence;
     private final List<Installed> installed;
@@ -64,6 +93,11 @@ public final class CrashAnalyzer {
         analyzer.fabricNeeds();
         analyzer.modSections();
         analyzer.driver();
+        analyzer.mixin();
+        analyzer.nativeLibrary();
+        if (analyzer.causes.isEmpty()) {
+            analyzer.suspects();
+        }
         if (analyzer.causes.isEmpty()) {
             analyzer.add("crash_unknown", List.of(), "", analyzer.error());
         }
@@ -130,6 +164,154 @@ public final class CrashAnalyzer {
         if (evidence.source() == Source.JVM && frame.find() && DRIVER.matcher(frame.group(1)).matches()) {
             add("crash_driver", List.of(), "", frame.group(1));
         }
+    }
+
+    // Frames also list the mixins applied to their class, so only the messages are read.
+    private void mixin() {
+        if (evidence.source() == Source.JVM) {
+            return;
+        }
+        var text = evidence.source() == Source.LOG ? fromFailure() : body;
+        var named = text.lines()
+                .filter(line -> !line.stripLeading().startsWith("at ") && !line.contains("/WARN]")
+                        && MIXIN_FAILURE.matcher(line).find())
+                .map(MIXIN::matcher)
+                .filter(Matcher::find)
+                .findFirst();
+        if (named.isEmpty()) {
+            return;
+        }
+        var config = named.get().group(1);
+        var id = named.get().group(2);
+        var file = Optional.ofNullable(id == null ? null : ids().get(id))
+                .or(() -> Optional.ofNullable(holders(Set.of(config), Function.identity()).get(config)));
+        if (file.isPresent()) {
+            add("crash_mixin", List.of(file.get()), "", title(file.get()), config);
+        } else if (id != null) {
+            add("crash_mixin", List.of(), "", id, config);
+        }
+    }
+
+    // A library no system provides belongs to the jar bringing it, or to the mod that was calling it.
+    private void nativeLibrary() {
+        var frame = NATIVE_FRAME.matcher(body);
+        if (evidence.source() != Source.JVM || !frame.find()) {
+            return;
+        }
+        var library = frame.group(1);
+        if (DRIVER.matcher(library).matches() || SYSTEM_LIBRARY.matcher(library).matches()) {
+            return;
+        }
+        var file = Optional.ofNullable(holders(Set.of(library), name -> name.substring(name.lastIndexOf('/') + 1))
+                        .get(library))
+                .or(() -> frames().stream().limit(1).flatMap(first -> accused(first, Map.of()).stream()).findFirst());
+        file.ifPresent(found -> add("crash_native", List.of(found), "", library, title(found)));
+    }
+
+    private void suspects() {
+        var frames = frames();
+        var unnamed = frames.stream()
+                .filter(frame -> accused(frame, Map.of()).isEmpty() && !frame.fromGame())
+                .map(Frame::entry)
+                .collect(Collectors.toSet());
+        var classes = unnamed.isEmpty() ? Map.<String, Path>of() : holders(unnamed, Function.identity());
+        frames.stream()
+                .flatMap(frame -> accused(frame, classes).stream())
+                .distinct()
+                .limit(SUSPECTS)
+                .forEach(file -> add("crash_suspect", List.of(file), "", title(file)));
+    }
+
+    /** One line of a stack: the class it runs and whatever it says about who wrote it. */
+    private record Frame(String entry, boolean fromGame, List<String> handlers, List<String> ids, String jar) {}
+
+    private List<Frame> frames() {
+        var jvm = evidence.source() == Source.JVM;
+        var text = switch (evidence.source()) {
+            case REPORT -> body;
+            case JVM -> javaFrames();
+            case LOG -> fromFailure();
+        };
+        var start = jvm ? JAVA_FRAME : STACK_FRAME;
+        var frames = new ArrayList<Frame>();
+        for (var line : (Iterable<String>) text.lines()::iterator) {
+            var found = start.matcher(line);
+            if (!found.find()) {
+                continue;
+            }
+            var name = found.group(1);
+            var jar = JAR.matcher(line);
+            frames.add(new Frame(name.split("\\$", 2)[0].replace('.', '/') + ".class", GAME.matcher(name).lookingAt(),
+                    groups(HANDLER, line), groups(jvm ? FRAME_MOD : TRANSFORMED, line),
+                    !jvm && jar.find() ? jar.group(1) : ""));
+            if (frames.size() == FRAMES) {
+                break;
+            }
+        }
+        return frames;
+    }
+
+    private static List<String> groups(Pattern pattern, String line) {
+        // What follows the brace is the list of transformations, not the frame.
+        return pattern.matcher(until(line, " {")).results().map(result -> result.group(1)).toList();
+    }
+
+    private List<Path> accused(Frame frame, Map<String, Path> classes) {
+        var found = new ArrayList<Path>();
+        frame.handlers().stream().map(ids()::get).filter(Objects::nonNull).forEach(found::add);
+        // The game and the loaders call every mod, so their own classes blame nobody.
+        if (!frame.fromGame()) {
+            var named = frame.ids().stream().map(ids()::get).filter(Objects::nonNull).toList();
+            found.addAll(named);
+            if (named.isEmpty()) {
+                var jar = frame.jar().isEmpty() ? List.<Path>of() : named(frame.jar());
+                found.addAll(jar);
+                if (jar.isEmpty() && classes.containsKey(frame.entry())) {
+                    found.add(classes.get(frame.entry()));
+                }
+            }
+        }
+        return found;
+    }
+
+    private String title(Path file) {
+        return installed.stream().filter(item -> item.file().equals(file)).map(Installed::title).findFirst()
+                .orElseGet(() -> file.getFileName().toString());
+    }
+
+    // The first jar with each entry wanted, looked for in the jars themselves before the ones packed in them.
+    private Map<String, Path> holders(Set<String> wanted, Function<String, String> key) {
+        var found = new HashMap<String, Path>();
+        var jars = installed.stream().filter(item -> !item.directory()).map(Installed::file).toList();
+        for (var file : jars) {
+            try (var zip = new ZipFile(file.toFile())) {
+                zip.stream().map(entry -> key.apply(entry.getName())).filter(wanted::contains)
+                        .forEach(name -> found.putIfAbsent(name, file));
+            } catch (IOException e) {
+                // A damaged jar holds nothing.
+            }
+        }
+        for (var file : jars) {
+            if (found.size() == wanted.size()) {
+                break;
+            }
+            try (var zip = new ZipFile(file.toFile())) {
+                for (var packed : zip.stream()
+                        .filter(entry -> entry.getName().endsWith(".jar") && entry.getSize() <= PACKED_LIMIT).toList()) {
+                    try (var inner = new ZipInputStream(zip.getInputStream(packed))) {
+                        for (var entry = inner.getNextEntry(); entry != null; entry = inner.getNextEntry()) {
+                            var name = key.apply(entry.getName());
+                            if (wanted.contains(name)) {
+                                found.putIfAbsent(name, file);
+                            }
+                        }
+                    }
+                }
+            } catch (IOException e) {
+                // A damaged jar holds nothing.
+            }
+        }
+        return found;
     }
 
     // The installed file a path written by the loader ends in.

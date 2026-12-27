@@ -178,6 +178,163 @@ class CrashAnalyzerTest {
         assertTrue(!diagnosis.excerpt().contains("Events ("));
     }
 
+    private Path forge(String id, String... more) {
+        var entries = new java.util.ArrayList<Object>(List.of("META-INF/mods.toml", "[[mods]]\nmodId=\"" + id + "\"\n"));
+        entries.addAll(List.of((Object[]) more));
+        return jar(id + ".jar", entries.toArray());
+    }
+
+    private List<String> accused(Source source, String text) {
+        return analyze(source, text).causes().stream()
+                .map(found -> found.key() + " " + String.join(" ", found.args()))
+                .toList();
+    }
+
+    private static String frames(String... lines) {
+        return report("Ticking entity", "java.lang.NullPointerException: boom\n\tat " + String.join("\n\tat ", lines),
+                "");
+    }
+
+    @Test
+    void theModsOfTheStackAreSuspectsInTheirOrder() {
+        forge("create");
+        forge("sodium");
+
+        var causes = analyze(Source.REPORT, frames(
+                "TRANSFORMER/create@0.5.1/com.simibubi.create.Belt.tick(Belt.java:1)",
+                "a.B.c(B.java:2) ~[sodium.jar%2342!/:?] {re:classloading}",
+                "TRANSFORMER/create@0.5.1/com.simibubi.create.Belt.run(Belt.java:3)")).causes();
+
+        assertEquals(List.of("crash_suspect", "crash_suspect"), causes.stream().map(Finding::key).toList());
+        assertEquals(List.of("create.jar"), names(causes.get(0)));
+        assertEquals(List.of("sodium.jar"), names(causes.get(1)));
+    }
+
+    @Test
+    void noMoreThanThreeAreAccused() {
+        List.of("aa", "bb", "cc", "dd").forEach(this::forge);
+
+        var accused = accused(Source.REPORT, frames("TRANSFORMER/aa@1/x.Y.z(Y.java:1)",
+                "TRANSFORMER/bb@1/x.Y.z(Y.java:1)", "TRANSFORMER/cc@1/x.Y.z(Y.java:1)",
+                "TRANSFORMER/dd@1/x.Y.z(Y.java:1)"));
+
+        assertEquals(List.of("crash_suspect aa.jar", "crash_suspect bb.jar", "crash_suspect cc.jar"), accused);
+    }
+
+    @Test
+    void aClassIsLookedForInTheJarsAndTheOnesPackedInThem() {
+        jar("outer.jar", "me/owner/Thing.class", "x");
+        jar("holder.jar", "META-INF/jars/lib.jar", Jars.bytes("me/lib/Other.class", "x"));
+
+        var accused = accused(Source.REPORT, frames("knot//me.owner.Thing.run(Thing.java:1)",
+                "me.lib.Other$Inner.run(Other.java:1)"));
+
+        assertEquals(List.of("crash_suspect outer.jar", "crash_suspect holder.jar"), accused);
+    }
+
+    @Test
+    void theGameAndTheLoadersAccuseNobody() {
+        jar("fabric-api.jar", "net/fabricmc/fabric/impl/Event.class", "x");
+        jar("shadowed.jar", "com/google/gson/Gson.class", "x", "net/minecraft/Thing.class", "x");
+
+        var accused = accused(Source.REPORT, frames("net.fabricmc.fabric.impl.Event.fire(Event.java:1) "
+                + "~[fabric-api.jar:?]", "net.minecraft.Thing.run(Thing.java:1) ~[shadowed.jar:?]",
+                "com.google.gson.Gson.toJson(Gson.java:1)", "gone.Mod.run(Mod.java:1) ~[removed.jar:?]"));
+
+        assertEquals(List.of("crash_unknown Ticking entity: java.lang.NullPointerException: boom"), accused);
+    }
+
+    @Test
+    void aKnownCauseIsNotBuriedUnderSuspects() {
+        forge("create");
+
+        var accused = accused(Source.REPORT, report("Tick", "java.lang.OutOfMemoryError: Java heap space\n"
+                + "\tat TRANSFORMER/create@0.5.1/com.simibubi.create.Belt.tick(Belt.java:1)", ""));
+
+        assertEquals(List.of("crash_memory"), accused.stream().map(String::strip).toList());
+    }
+
+    // The frames of a real Java error: ids after each method, and mixin handlers inside game classes.
+    @Test
+    void aNativeCrashUnderTheCodeOfAModIsItsLibrary() {
+        forge("physicsmod");
+
+        var found = only(Source.JVM, javaError("#  SIGSEGV (0xb)\n# Problematic frame:\n"
+                + "# C  [libPhysXJniBindings_64.so+0x367e47]  physx::Sc::NPhaseCore::remove()+0x57\n",
+                "J 70344  physx.physics.PxScene._removeActor(JJ)V physicsmod@3.0.20 (0 bytes) @ 0x0\n"
+                        + "j  net.minecraft.client.main.Main.main([Ljava/lang/String;)V+1586 minecraft@1.20.1\n"));
+
+        assertEquals("crash_native", found.key());
+        assertEquals(List.of("libPhysXJniBindings_64.so", "physicsmod.jar"), found.args());
+        assertEquals(List.of("physicsmod.jar"), names(found));
+    }
+
+    @Test
+    void aNativeLibraryIsTracedToTheJarThatBringsIt() {
+        jar("voice.jar", "natives/linux/libopus4j.so", "x");
+
+        var found = only(Source.JVM, javaError(
+                "#  SIGSEGV (0xb)\n# Problematic frame:\n# C  [libopus4j.so+0x1]\n", ""));
+
+        assertEquals(List.of("libopus4j.so", "voice.jar"), found.args());
+    }
+
+    @Test
+    void aJavaLibraryIsNotBlamedOnTheModThatWasRunning() {
+        forge("physicsmod");
+
+        var accused = accused(Source.JVM, javaError("#  SIGSEGV (0xb)\n# Problematic frame:\n# V  [libjvm.so+0x1]\n",
+                "j  a.B.c()V+1 physicsmod@3.0.20\n"));
+
+        assertEquals(List.of("crash_suspect physicsmod.jar"), accused);
+    }
+
+    @Test
+    void aMixinHandlerNamesTheModThatPutItThere() {
+        forge("physicsmod");
+
+        var accused = accused(Source.JVM, javaError("#  SIGSEGV (0xb)\n# Problematic frame:\n# V  [libjvm.so+0x1]\n",
+                "J 90060 c2 net.minecraft.client.renderer.GameRenderer.handler$ike000$physicsmod$render(F)V "
+                        + "minecraft@1.20.1 (431 bytes)\n"));
+
+        assertEquals(List.of("crash_suspect physicsmod.jar"), accused);
+    }
+
+    @Test
+    void aFailedMixinNamesItsMod() {
+        forge("create");
+
+        var found = only(Source.LOG, "[12:00:00] [main/FATAL]: Mixin apply for mod create failed "
+                + "create.mixins.json:BeltMixin from mod create -> net.minecraft.world.Level: broke\n"
+                + "\tat TRANSFORMER/create@1/a.B.c(B.java:1)\n");
+
+        assertEquals("crash_mixin", found.key());
+        assertEquals(List.of("create.jar", "create.mixins.json"), found.args());
+        assertEquals(List.of("create.jar"), names(found));
+    }
+
+    @Test
+    void aMixinWithoutAModIsTracedByItsSettings() {
+        jar("lights.jar", "mixins.lights.json", "{}");
+
+        var accused = accused(Source.REPORT, report("Init", "org.spongepowered.asm.mixin.injection.throwables."
+                + "InjectionError: Critical injection failure in [PREINJECT Applicator Phase -> "
+                + "mixins.lights.json:client.LightMixin -> Prepare Injections]", ""));
+
+        assertEquals(List.of("crash_mixin lights.jar mixins.lights.json"), accused);
+    }
+
+    // Every transformed frame lists the mixins applied to its class; that is not a failure.
+    @Test
+    void theMixinsListedBesideAFrameAccuseNobody() {
+        forge("other");
+
+        var accused = accused(Source.REPORT, frames("net.minecraft.world.Level.tick(Level.java:1) "
+                + "{re:mixin,pl:accesstransformer:B,pl:mixin:APP:other.mixins.json:LevelMixin from mod other,pl:mixin:A}"));
+
+        assertEquals(List.of("crash_unknown Ticking entity: java.lang.NullPointerException: boom"), accused);
+    }
+
     @Test
     void theExcerptOfALogStartsAtTheFailure() {
         var diagnosis = analyze(Source.LOG, "[12:00:00] [main/INFO]: fine\n[12:00:01] [main/FATAL]: Failed\n"
