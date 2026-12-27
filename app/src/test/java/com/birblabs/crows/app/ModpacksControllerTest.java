@@ -1042,6 +1042,31 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void anUnreadableGroupFileIsSaidAndCostsNothing() throws IOException {
+        var file = dir.resolve("instgroups.json");
+        var original = "{\"formatVersion\":\"1\",\"groups\":{"
+                + "\"Old\":{\"hidden\":false,\"instances\":[\"alpha\"]}}}";
+        Files.writeString(file, original);
+        controller.refresh();
+        drain();
+        controller.moveInstance(controller.state().instances().getFirst().instance(), "Mine", "");
+        drain();
+
+        Files.writeString(file, "broken");
+        controller.refresh();
+        drain();
+        assertEquals("error.groups_file", controller.state().messageKey());
+        controller.deleteInstanceGroup("Old");
+        drain();
+        assertEquals("error.groups_file", controller.state().messageKey());
+
+        Files.writeString(file, original);
+        controller.refresh();
+        drain();
+        assertEquals("Mine", new PrismGroups(dir).read().get("alpha"));
+    }
+
+    @Test
     void aGroupCannotTakeTheNameOfAnother() throws IOException {
         var file = dir.resolve("instgroups.json");
         Files.writeString(file, "{\"formatVersion\":\"1\",\"groups\":{"

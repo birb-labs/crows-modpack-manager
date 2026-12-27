@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /** Prism's own list of which instance is in which group. */
 public final class PrismGroups {
@@ -26,11 +27,21 @@ public final class PrismGroups {
 
     /** The group of each instance folder that has one; empty when the file cannot be understood. */
     public Map<String, String> read() {
+        return understood().orElseGet(Map::of);
+    }
+
+    /** For changes, which would pass for done on a file that only looks empty. */
+    public Map<String, String> require() {
+        return understood().orElseThrow(() -> new ModrinthException("groups_file"));
+    }
+
+    /** The groups, or nothing at all for a file that is there and cannot be understood. */
+    public Optional<Map<String, String>> understood() {
         var found = new LinkedHashMap<String, String>();
         try {
             var file = file();
             if (Files.notExists(file)) {
-                return found;
+                return Optional.of(found);
             }
             for (var group : parse(file).getAsJsonObject("groups").entrySet()) {
                 for (var folder : group.getValue().getAsJsonObject().getAsJsonArray("instances")) {
@@ -38,9 +49,9 @@ public final class PrismGroups {
                 }
             }
         } catch (IOException | RuntimeException e) {
-            return new LinkedHashMap<>();
+            return Optional.empty();
         }
-        return found;
+        return Optional.of(found);
     }
 
     /** Puts an instance in one group, or in none for an empty name, leaving the rest of the file as it was. */

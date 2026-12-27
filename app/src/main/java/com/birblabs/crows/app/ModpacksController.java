@@ -87,7 +87,7 @@ public final class ModpacksController implements ModpackActions {
 
     private record Listed(List<ModpacksState.Summary> summaries, JsonStore.Loaded<UserLibrary> library, Grouped grouped) {}
 
-    private record Grouped(InstanceGroups own, Map<String, String> prism) {}
+    private record Grouped(InstanceGroups own, Map<String, String> prism, boolean unreadable) {}
 
     private record Created(Instance instance, List<ModpacksState.Summary> summaries, Grouped grouped,
             String refused) {}
@@ -125,7 +125,7 @@ public final class ModpacksController implements ModpackActions {
     private final UserIcons userIcons;
     private Map<String, Path> prismIcons = Map.of();
     private final JsonStore<InstanceGroups> groupStore;
-    private Grouped grouped = new Grouped(InstanceGroups.empty(), Map.of());
+    private Grouped grouped = new Grouped(InstanceGroups.empty(), Map.of(), false);
     private final Set<String> movedNow = ConcurrentHashMap.newKeySet();
     private String messageKey;
     private ModRecord.Source messageSite;
@@ -468,6 +468,9 @@ public final class ModpacksController implements ModpackActions {
             keep(listed.library());
             if (instance != null) {
                 load();
+            }
+            if (grouped.unreadable()) {
+                messageKey = "error.groups_file";
             }
         });
     }
@@ -991,18 +994,23 @@ public final class ModpacksController implements ModpackActions {
     // Reads both files, writing again the moves Prism undid.
     private Grouped grouped() {
         var own = groupStore.load().value();
-        var prism = prismGroups.read();
+        var read = prismGroups.understood();
+        if (read.isEmpty()) {
+            // Settling moves against a file that only looks empty would forget them.
+            return new Grouped(own, Map.of(), true);
+        }
+        var prism = read.get();
         var done = own.reconcile(prism, movedNow);
         if (done.state().equals(own) && done.write().isEmpty()) {
-            return new Grouped(own, prism);
+            return new Grouped(own, prism, false);
         }
         try {
             write(done);
         } catch (ModrinthException e) {
             // Tried again the next time the list is read.
-            return new Grouped(own, prism);
+            return new Grouped(own, prism, false);
         }
-        return new Grouped(done.state(), prismGroups.read());
+        return new Grouped(done.state(), prismGroups.read(), false);
     }
 
     // Prism's file first, so a group file that refuses the change leaves nothing half done.
@@ -1019,7 +1027,8 @@ public final class ModpacksController implements ModpackActions {
         run(() -> {
             var update = change.apply(groupStore.load().value(), prismGroups.read());
             write(update);
-            return new Grouped(update.state(), prismGroups.read());
+            var now = prismGroups.understood();
+            return new Grouped(update.state(), now.orElseGet(Map::of), now.isEmpty());
         }, done -> grouped = done);
     }
 
@@ -1029,13 +1038,14 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void moveInstance(Instance moved, String group, String subId) {
-        regroup((own, prism) -> own.assign(folder(moved), group, subId, prism.getOrDefault(folder(moved), "")));
+        regroup((own, prism) -> own.assign(folder(moved), group, subId,
+                prismGroups.require().getOrDefault(folder(moved), "")));
     }
 
     @Override
     public void saveInstanceGroup(String name, String newName, String color, String icon) {
         if (!newName.isBlank()) {
-            regroup((own, prism) -> own.saveGroup(name, newName.strip(), color, icon, prism));
+            regroup((own, prism) -> own.saveGroup(name, newName.strip(), color, icon, prismGroups.require()));
         }
     }
 
@@ -1050,7 +1060,7 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void deleteInstanceGroup(String name) {
-        regroup((own, prism) -> own.deleteGroup(name, prism));
+        regroup((own, prism) -> own.deleteGroup(name, prismGroups.require()));
     }
 
     @Override
