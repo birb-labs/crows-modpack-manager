@@ -11,6 +11,9 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -94,6 +97,29 @@ class CrashesTest {
 
         assertEquals(Source.REPORT, latest().source());
         assertFalse(latest().ranAgain());
+    }
+
+    private static String started(Duration after, String format) {
+        return "[" + DateTimeFormatter.ofPattern(format, Locale.US).withZone(ZoneId.systemDefault())
+                .format(THEN.plus(after)) + "] [main/INFO]: Loading\n";
+    }
+
+    @Test
+    void aFailureOfARunStartedRightAfterACrashReplacesItsReport() throws IOException {
+        game("crash-reports/crash-a.txt", "report", Duration.ZERO);
+        game("logs/latest.log", started(Duration.ofSeconds(20), "HH:mm:ss") + BROKEN, Duration.ofSeconds(60));
+
+        assertEquals(Source.LOG, latest().source());
+    }
+
+    @Test
+    void aGoodRunStartedRightAfterACrashIsTold() throws IOException {
+        game("crash-reports/crash-a.txt", "report", Duration.ZERO);
+        game("logs/latest.log", started(Duration.ofSeconds(20), "ddMMMyyyy HH:mm:ss.SSS")
+                + "[12:00:00] [main/INFO]: Stopping!\n", Duration.ofSeconds(60));
+
+        assertEquals(Source.REPORT, latest().source());
+        assertTrue(latest().ranAgain());
     }
 
     @Test

@@ -349,6 +349,12 @@ class CrashAnalyzerTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Timeout(3)
+    void manyLongMixinLinesAreReadQuickly() {
+        analyze(Source.LOG, "[12:00:01] [main/FATAL]: boom\n" + ("mixin ".repeat(330) + "\n").repeat(1000));
+    }
+
+    @Test
     void theExcerptOfALogStartsAtTheFailure() {
         var diagnosis = analyze(Source.LOG, "[12:00:00] [main/INFO]: fine\n[12:00:01] [main/FATAL]: Failed\n"
                 + "java.lang.IllegalStateException: no\n");

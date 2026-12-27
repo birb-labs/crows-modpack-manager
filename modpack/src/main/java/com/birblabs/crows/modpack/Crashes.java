@@ -7,6 +7,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -32,6 +34,8 @@ public final class Crashes {
     // Runs that go well log these too, so they only count when the game did not close normally.
     private static final Pattern DOUBTFUL = Pattern.compile("/FATAL]|Mixin apply .{0,200}failed");
     private static final Pattern HARMLESS = Pattern.compile("/WARN]|\\[TrustManager/]");
+    private static final Pattern LINE_TIME =
+            Pattern.compile("^\\[[^\\]\n]*?([01]\\d|2[0-3]):([0-5]\\d):([0-5]\\d)");
 
     private record Found(Path file, Source source, Instant when) {}
 
@@ -47,7 +51,8 @@ public final class Crashes {
         var report = reports.stream().max(Comparator.comparing(Found::when));
         var log = found(game.resolve("logs").resolve("latest.log"), Source.LOG);
         var later = log.filter(found -> report.isEmpty()
-                || found.when().isAfter(report.get().when().plus(SAME_RUN)));
+                || found.when().isAfter(report.get().when().plus(SAME_RUN))
+                || found.when().isAfter(report.get().when()) && startedAfter(found.file(), report.get().when()));
         var text = later.map(Crashes::read).orElse("");
         // A log that names the report is of the same run, however long the error screen stayed open.
         var ranAgain = later.isPresent()
@@ -56,6 +61,23 @@ public final class Crashes {
             return Optional.of(evidence(instance, later.get(), text, false));
         }
         return report.map(found -> evidence(instance, found, read(found), ranAgain));
+    }
+
+    // Log lines carry only the time of day, which is enough to tell a run that began just after the crash.
+    private static boolean startedAfter(Path log, Instant crash) {
+        try (var in = Files.newInputStream(log)) {
+            var time = LINE_TIME.matcher(new String(in.readNBytes(200), StandardCharsets.UTF_8));
+            if (!time.find()) {
+                return false;
+            }
+            var start = LocalTime.of(Integer.parseInt(time.group(1)), Integer.parseInt(time.group(2)),
+                    Integer.parseInt(time.group(3)));
+            var after = Math.floorMod(Duration.between(LocalTime.ofInstant(crash, ZoneId.systemDefault()), start)
+                    .toSeconds(), Duration.ofDays(1).toSeconds());
+            return after > 0 && after <= SAME_RUN.toSeconds();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** Where the first line telling of a failure starts, or -1 when the log shows none. */

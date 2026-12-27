@@ -28,12 +28,15 @@ final class CheckPane extends VBox {
     private final ModpackActions actions;
     private final Consumer<String> search;
     private final Consumer<URI> open;
+    private static final int CAUSES = 10;
+
     private final Label heading = Ui.label("", "heading");
     private final Button again = new Button();
     private final Button close = new Button();
     private final VBox found = new VBox(12);
     private Shown shown;
     private Messages messages;
+    private Path everyCauseOf;
 
     CheckPane(ModpackActions actions, Consumer<String> search, Consumer<URI> open) {
         this.actions = actions;
@@ -113,7 +116,22 @@ final class CheckPane extends VBox {
         } else if (crash.ranAgain()) {
             found.getChildren().add(Ui.notice(messages.get("check.crash.ran_again"), "error"));
         }
-        crash.causes().forEach(cause -> found.getChildren().add(card(cause, crash.causes())));
+        var causes = new VBox(12);
+        var all = crash.file().equals(everyCauseOf);
+        crash.causes().stream().limit(all ? Long.MAX_VALUE : CAUSES)
+                .forEach(cause -> causes.getChildren().add(card(cause, crash.causes())));
+        found.getChildren().add(causes);
+        if (!all && crash.causes().size() > CAUSES) {
+            var more = Ui.button("crash-more", messages.count("crash.more", crash.causes().size() - CAUSES), "ghost",
+                    false, () -> {});
+            more.setOnAction(event -> {
+                everyCauseOf = crash.file();
+                crash.causes().stream().skip(CAUSES)
+                        .forEach(cause -> causes.getChildren().add(card(cause, crash.causes())));
+                found.getChildren().remove(more);
+            });
+            found.getChildren().add(more);
+        }
         var excerpt = new TextArea(crash.excerpt());
         excerpt.setEditable(false);
         excerpt.setPrefRowCount(8);

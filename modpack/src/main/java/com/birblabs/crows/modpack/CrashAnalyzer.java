@@ -60,8 +60,8 @@ public final class CrashAnalyzer {
             + "|amdxc|amdvlk|ig\\w*icd|igd\\w*um|libnvidia|libGL(X\\w*|dispatch)?\\.so|libEGL|libLLVM|libvulkan_"
             + "|libgallium|opengl32|AppleMetal|\\w+_dri\\.so).*");
     private static final Pattern THROWN = Pattern.compile("(?m)^(?:Caused by: )?[\\w.$]+(?:Exception|Error)\\b.*$");
-    private static final Pattern MIXIN_FAILURE =
-            Pattern.compile("(?i)mixin.*(fail|error|exception)|(fail|error|exception).*mixin");
+    private static final Pattern MIXIN_WORD = Pattern.compile("(?i)mixin");
+    private static final Pattern TROUBLE = Pattern.compile("(?i)fail|error|exception");
     private static final Pattern MIXIN = Pattern.compile("(?<![\\w.-])([\\w.-]+\\.json):[\\w.$]+(?: from mod ([\\w-]+))?");
     private static final Pattern SYSTEM_LIBRARY = Pattern.compile("(?i)(libjvm|jvm|libjava|java|libc|libm|libpthread"
             + "|ld-linux[\\w-]*|libstdc\\+\\+|libgcc_s|ntdll|kernel32|kernelbase|msvcr\\w*|ucrtbase|vcruntime\\w*"
@@ -236,7 +236,7 @@ public final class CrashAnalyzer {
         var told = evidence.source() == Source.LOG ? fromFailure() : body;
         var named = told.lines()
                 .filter(line -> !line.stripLeading().startsWith("at ") && !line.contains("/WARN]")
-                        && MIXIN_FAILURE.matcher(line).find())
+                        && MIXIN_WORD.matcher(line).find() && TROUBLE.matcher(line).find())
                 .map(MIXIN::matcher)
                 .filter(Matcher::find)
                 .findFirst();

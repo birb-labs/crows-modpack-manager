@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
 import java.util.Optional;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -223,6 +224,27 @@ class CheckPaneTest {
             assertFalse(texts(failed(false, false)).contains(changed));
             assertFalse(texts(failed(false, false)).contains(ran));
             assertFalse(texts(shown(List.of(), false)).contains(MESSAGES.get("check.crash.heading")));
+        });
+    }
+
+    @Test
+    void manyCausesAreShownAFewAtATime() {
+        FxToolkit.run(() -> {
+            var causes = IntStream.range(0, 12)
+                    .mapToObj(n -> finding(Level.PROBLEM, "crash_suspect", List.of(), "", "", "Mod " + n))
+                    .toList();
+            var pane = new CheckPane(views.record(ModpackActions.class), id -> {}, uri -> {});
+            var open = Opens.of().check(new ModpacksState.Check(List.of(), new ModpacksState.Crash(REPORT,
+                    Instant.parse("2026-01-10T12:00:00Z"), false, false, causes, "boom"))).build();
+            pane.update(MESSAGES, Locale.US, open, false);
+            var title = MESSAGES.get("check.title.crash_suspect");
+            assertEquals(10, texts(pane).stream().filter(title::equals).count());
+
+            FxToolkit.find(pane, Button.class, "crash-more").fire();
+            assertEquals(12, texts(pane).stream().filter(title::equals).count());
+            pane.update(MESSAGES, Locale.US, open, true);
+            assertEquals(12, texts(pane).stream().filter(title::equals).count());
+            assertFalse(buttons(pane).contains("crash-more"));
         });
     }
 
