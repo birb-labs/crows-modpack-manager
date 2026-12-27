@@ -7,6 +7,8 @@ import com.birblabs.crows.core.AtomicFiles;
 import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.PrismSetup;
 import com.birblabs.crows.modpack.Checkup;
+import com.birblabs.crows.modpack.CrashAnalyzer;
+import com.birblabs.crows.modpack.Crashes;
 import com.birblabs.crows.modpack.Catalog;
 import com.birblabs.crows.modpack.Change;
 import com.birblabs.crows.modpack.Changes;
@@ -1613,14 +1615,22 @@ public final class ModpacksController implements ModpackActions {
         var asked = ++checkRequest;
         run(() -> {
             var root = instances.folder().getParent();
-            return new ModpacksState.Check(Checkup.run(target, Library.list(target, ContentKind.MOD),
-                    PrismSetup.read(target, root, PrismSetup.totalMemory()),
-                    PrismSetup.majors(target.minecraft(), root, meta), sums));
+            var mods = Library.list(target, ContentKind.MOD);
+            var findings = Checkup.run(target, mods, PrismSetup.read(target, root, PrismSetup.totalMemory()),
+                    PrismSetup.majors(target.minecraft(), root, meta), sums);
+            return new ModpacksState.Check(findings, Crashes.latest(target).map(found -> crash(found, mods))
+                    .orElse(null));
         }, made -> {
             if (asked == checkRequest) {
                 check = made;
             }
         });
+    }
+
+    private static ModpacksState.Crash crash(Crashes.Evidence evidence, List<Installed> mods) {
+        var diagnosis = CrashAnalyzer.analyze(evidence, mods);
+        return new ModpacksState.Crash(evidence.file(), evidence.when(), evidence.modsChanged(), evidence.ranAgain(),
+                diagnosis.causes(), diagnosis.excerpt());
     }
 
     @Override

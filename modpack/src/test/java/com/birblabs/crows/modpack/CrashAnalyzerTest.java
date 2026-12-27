@@ -175,6 +175,7 @@ class CrashAnalyzerTest {
 
         assertTrue(diagnosis.excerpt().contains("libfoo.so+0x1"));
         assertTrue(diagnosis.excerpt().contains("a.B.c()V"));
+        assertTrue(diagnosis.excerpt().lines().noneMatch(line -> line.equals("#")));
         assertTrue(!diagnosis.excerpt().contains("Events ("));
     }
 

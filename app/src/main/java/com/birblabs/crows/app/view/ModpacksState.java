@@ -22,6 +22,7 @@ import com.birblabs.crows.modpack.SearchTag;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -74,8 +75,16 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
     /** The settings files of the open instance; selected and text are null until one is read. */
     public record Editor(List<String> files, String selected, String text) {}
 
-    /** What the check of the open instance found; findings are null until it answers. */
-    public record Check(List<Checkup.Finding> findings) {}
+    /** What the check of the open instance found; findings are null until it answers, crash when none is known. */
+    public record Check(List<Checkup.Finding> findings, Crash crash) {
+        public Check(List<Checkup.Finding> findings) {
+            this(findings, null);
+        }
+    }
+
+    /** The last failure, as far as what it left behind says. */
+    public record Crash(Path file, Instant when, boolean modsChanged, boolean ranAgain, List<Checkup.Finding> causes,
+            String excerpt) {}
 
     /** Other is the same mod on the other site. */
     public record Page(Project project, Optional<ProjectRef> other) {}

@@ -12,6 +12,7 @@ import com.birblabs.crows.modpack.ModRecord;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -21,6 +22,8 @@ import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.Clipboard;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,7 +49,8 @@ class CheckPaneTest {
     }
 
     private CheckPane shown(List<Checkup.Finding> findings, boolean busy) {
-        var pane = new CheckPane(views.record(ModpackActions.class), id -> views.calls.add("search " + id));
+        var pane = new CheckPane(views.record(ModpackActions.class), id -> views.calls.add("search " + id),
+                uri -> views.calls.add("open " + uri));
         var open = Opens.of().installed(item(ON, true), item(OFF, false))
                 .check(new ModpacksState.Check(findings)).build();
         pane.update(MESSAGES, Locale.US, open, busy);
@@ -158,13 +162,67 @@ class CheckPaneTest {
         var record = Files.writeString(dir.resolve("copy.pw.toml"), "filename = 'on.jar'\nname = 'Vehicles'\n");
         var named = new Installed(ON, true, false, ModRecord.read(record), Optional.of(record));
         FxToolkit.run(() -> {
-            var pane = new CheckPane(views.record(ModpackActions.class), id -> {});
+            var pane = new CheckPane(views.record(ModpackActions.class), id -> {}, uri -> {});
             var open = Opens.of().installed(named, item(OFF, false)).check(new ModpacksState.Check(List.of(
                     finding(Level.WARNING, "duplicate_unused", List.of(ON, OFF), "", "", "mts")))).build();
             pane.update(MESSAGES, Locale.US, open, false);
 
             assertTrue(texts(pane).containsAll(List.of("Vehicles", "on.jar", "off.jar")), texts(pane).toString());
             assertEquals(1L, texts(pane).stream().filter(text -> text.equals("off.jar")).count());
+        });
+    }
+
+    private static final Path REPORT = Path.of("alpha/minecraft/crash-reports/crash-a.txt");
+
+    private CheckPane failed(boolean changed, boolean ranAgain) {
+        var crash = new ModpacksState.Crash(REPORT, Instant.parse("2026-01-10T12:00:00Z"), changed, ranAgain,
+                List.of(finding(Level.PROBLEM, "crash_suspect", List.of(ON), "", "", "On Mod")), "Description: boom");
+        var pane = new CheckPane(views.record(ModpackActions.class), id -> {}, uri -> views.calls.add("open " + uri));
+        var open = Opens.of().installed(item(ON, true)).check(new ModpacksState.Check(
+                List.of(finding(Level.PROBLEM, "broken", List.of(ON), "", "", "Broken Mod")), crash)).build();
+        pane.update(MESSAGES, Locale.US, open, false);
+        return pane;
+    }
+
+    @Test
+    void theLastFailureComesFirstWithWhatCanBeDoneAboutIt() {
+        FxToolkit.run(() -> {
+            var pane = failed(false, false);
+            var text = String.join("\n", texts(pane));
+
+            assertTrue(text.indexOf(MESSAGES.get("check.crash.heading")) >= 0);
+            assertTrue(text.indexOf(MESSAGES.get("check.crash.heading"))
+                    < text.indexOf(MESSAGES.get("check.title.crash_suspect")));
+            assertTrue(text.indexOf(MESSAGES.get("check.title.crash_suspect"))
+                    < text.indexOf(MESSAGES.get("check.crash.instance")));
+            assertTrue(text.indexOf(MESSAGES.get("check.crash.instance")) < text.indexOf("Broken Mod"));
+            assertTrue(text.contains("crash-a.txt"));
+            assertTrue(buttons(pane).containsAll(List.of("fix-show", "fix-off", "crash-copy", "crash-open")));
+            var all = new ArrayList<Node>();
+            collect(pane, all);
+            var excerpt = all.stream().filter(TextArea.class::isInstance).map(TextArea.class::cast).findFirst()
+                    .orElseThrow();
+            assertEquals("Description: boom", excerpt.getText());
+            assertFalse(excerpt.isEditable());
+
+            FxToolkit.find(pane, Button.class, "crash-copy").fire();
+            assertEquals("Description: boom", Clipboard.getSystemClipboard().getString());
+            FxToolkit.find(pane, Button.class, "crash-open").fire();
+        });
+        assertEquals(List.of("open " + REPORT.toUri()), views.calls);
+    }
+
+    @Test
+    void aFailureThatMayBeOverIsSaidToBe() {
+        FxToolkit.run(() -> {
+            var changed = MESSAGES.get("check.crash.changed");
+            var ran = MESSAGES.get("check.crash.ran_again");
+
+            assertTrue(texts(failed(true, false)).contains(changed));
+            assertTrue(texts(failed(false, true)).contains(ran));
+            assertFalse(texts(failed(false, false)).contains(changed));
+            assertFalse(texts(failed(false, false)).contains(ran));
+            assertFalse(texts(shown(List.of(), false)).contains(MESSAGES.get("check.crash.heading")));
         });
     }
 

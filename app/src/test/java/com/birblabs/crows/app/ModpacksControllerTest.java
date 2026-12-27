@@ -2094,6 +2094,26 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void theCheckTellsWhyTheLastRunFailed() throws IOException {
+        openAlpha();
+        controller.check();
+        drain();
+        assertNull(open().check().crash());
+        var report = dir.resolve("instances/alpha/minecraft/crash-reports/crash-a.txt");
+        Files.createDirectories(report.getParent());
+        Files.writeString(report, "---- Minecraft Crash Report ----\nDescription: Init\n\n"
+                + "java.lang.OutOfMemoryError: Java heap space\n");
+
+        controller.check();
+        drain();
+
+        var crash = open().check().crash();
+        assertEquals(report, crash.file());
+        assertEquals(List.of("crash_memory"), crash.causes().stream().map(Checkup.Finding::key).toList());
+        assertTrue(crash.excerpt().startsWith("Description: Init"));
+    }
+
+    @Test
     void theCheckRunsAgainAfterAFix() {
         openAlpha();
         controller.check();

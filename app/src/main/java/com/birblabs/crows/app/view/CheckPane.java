@@ -3,7 +3,11 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Checkup;
 import com.birblabs.crows.modpack.Installed;
+import java.net.URI;
 import java.nio.file.Path;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -12,6 +16,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -22,6 +27,7 @@ final class CheckPane extends VBox {
 
     private final ModpackActions actions;
     private final Consumer<String> search;
+    private final Consumer<URI> open;
     private final Label heading = Ui.label("", "heading");
     private final Button again = new Button();
     private final Button close = new Button();
@@ -29,9 +35,10 @@ final class CheckPane extends VBox {
     private Shown shown;
     private Messages messages;
 
-    CheckPane(ModpackActions actions, Consumer<String> search) {
+    CheckPane(ModpackActions actions, Consumer<String> search, Consumer<URI> open) {
         this.actions = actions;
         this.search = search;
+        this.open = open;
         setSpacing(12);
         heading.setWrapText(false);
         again.setId("check-again");
@@ -70,6 +77,11 @@ final class CheckPane extends VBox {
             }
             return;
         }
+        var crash = open.check().crash();
+        if (crash != null) {
+            failure(crash, locale);
+            found.getChildren().add(Ui.label(messages.get("check.crash.instance"), "heading"));
+        }
         if (findings.isEmpty()) {
             found.getChildren().add(Ui.label(messages.get("check.clean"), "muted"));
             return;
@@ -89,6 +101,27 @@ final class CheckPane extends VBox {
             }
             found.getChildren().add(card(finding, ordered));
         }
+    }
+
+    private void failure(ModpacksState.Crash crash, Locale locale) {
+        var when = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withLocale(locale)
+                .withZone(ZoneId.systemDefault()).format(crash.when());
+        found.getChildren().addAll(Ui.label(messages.get("check.crash.heading"), "heading"),
+                Ui.label(messages.get("check.crash.from", crash.file().getFileName(), when), "muted"));
+        if (crash.modsChanged()) {
+            found.getChildren().add(Ui.notice(messages.get("check.crash.changed"), "error"));
+        } else if (crash.ranAgain()) {
+            found.getChildren().add(Ui.notice(messages.get("check.crash.ran_again"), "error"));
+        }
+        crash.causes().forEach(cause -> found.getChildren().add(card(cause, crash.causes())));
+        var excerpt = new TextArea(crash.excerpt());
+        excerpt.setEditable(false);
+        excerpt.setPrefRowCount(8);
+        var buttons = new HBox(10, Ui.spacer(),
+                Ui.button("crash-copy", messages.get("crash.copy"), "ghost", false, () -> Ui.copy(crash.excerpt())),
+                Ui.button("crash-open", messages.get("crash.open"), "ghost", false,
+                        () -> open.accept(crash.file().toUri())));
+        found.getChildren().addAll(excerpt, buttons);
     }
 
     private Node card(Checkup.Finding finding, List<Checkup.Finding> all) {

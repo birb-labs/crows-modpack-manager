@@ -408,7 +408,7 @@ public final class CrashAnalyzer {
             case JVM -> body;
             case LOG -> fromFailure();
         };
-        return told.lines().limit(EXCERPT_LINES).map(line -> cut(line, SHOWN)).collect(Collectors.joining("\n"))
+        return told.lines().filter(line -> !line.equals("#")).limit(EXCERPT_LINES).map(line -> cut(line, SHOWN)).collect(Collectors.joining("\n"))
                 .strip();
     }
 

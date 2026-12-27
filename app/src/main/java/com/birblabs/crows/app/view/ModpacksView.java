@@ -146,7 +146,7 @@ public final class ModpacksView extends VBox {
             typing.stop();
             searched = id;
             actions.searchFor(id);
-        });
+        }, openLink);
         this.install = new InstallDialog(actions);
         this.blocked = new BlockedDialog(actions, openLink);
         this.creation = new NewInstanceDialog(actions);
