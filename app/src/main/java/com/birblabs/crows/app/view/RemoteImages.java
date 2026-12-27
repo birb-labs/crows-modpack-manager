@@ -33,6 +33,8 @@ import javafx.scene.image.Image;
  */
 final class RemoteImages {
     private static final int LIMIT = 8 << 20;
+    // Icons fit; gallery pictures are larger and seen once, so they would only fill the disk.
+    private static final int KEPT_ON_DISK = 512 << 10;
     // Twice the width the gallery shows, so memory stays small and screens with scaling stay sharp.
     private static final int SIDE = 640;
     // More than any one page shows, or pictures would push each other out and be asked for forever.
@@ -147,7 +149,7 @@ final class RemoteImages {
             try (var body = response.body()) {
                 var bytes = response.statusCode() == 200 ? body.readNBytes(LIMIT + 1) : new byte[0];
                 var image = bytes.length == 0 || bytes.length > LIMIT ? null : Icons.decode(bytes, SIDE);
-                if (image != null && file != null) {
+                if (image != null && file != null && bytes.length <= KEPT_ON_DISK) {
                     keep(file, bytes);
                 }
                 return image;

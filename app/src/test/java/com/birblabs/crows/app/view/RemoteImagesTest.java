@@ -8,6 +8,7 @@ import com.birblabs.crows.account.FakeServer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -72,6 +73,21 @@ class RemoteImagesTest {
         assertEquals(1, (int) again.get(server.uri() + "/a.png").getWidth());
         assertEquals(List.of("/a.png", "/b.png", "/b.png"),
                 server.requests.stream().map(FakeServer.Request::path).toList());
+    }
+
+    // Gallery pictures are large and seen once; keeping them would fill the disk.
+    @Test
+    void aLargePictureIsNotKeptOnDisk(@TempDir Path folder) throws InterruptedException {
+        server.reply("/a.png", 200, "image/png", Arrays.copyOf(PNG, 600_000));
+        var first = kept(folder);
+        first.get(server.uri() + "/a.png");
+        answer();
+        assertNotNull(first.get(server.uri() + "/a.png"));
+
+        kept(folder).get(server.uri() + "/a.png");
+        answer();
+
+        assertEquals(2, server.requests.size());
     }
 
     @AfterEach
