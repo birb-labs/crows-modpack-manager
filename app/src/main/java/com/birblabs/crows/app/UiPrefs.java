@@ -13,7 +13,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> search, Grouping grouping,
-        int panelWidth, int pageSize) {
+        int panelWidth, int pageSize, boolean filtersOpen) {
     public static final List<Integer> PAGE_SIZES = List.of(20, 50, 100);
     public static final int NARROWEST_PANEL = 320;
     private static final int PANEL = 340;
@@ -26,7 +26,8 @@ public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> se
     }
 
     public static UiPrefs defaults() {
-        return new UiPrefs(true, Column.defaults(), Column.defaults(), Grouping.NONE, PANEL, PAGE_SIZES.getFirst());
+        return new UiPrefs(true, Column.defaults(), Column.defaults(), Grouping.NONE, PANEL, PAGE_SIZES.getFirst(),
+                false);
     }
 
     public static UiPrefs load(Path file) {
@@ -34,7 +35,7 @@ public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> se
         return new UiPrefs(!"closed".equals(stored.getProperty("sidebar")),
                 columns(stored.getProperty("columns.installed")), columns(stored.getProperty("columns.search")),
                 grouping(stored.getProperty("group")), number(stored.getProperty("panel.width"), PANEL),
-                number(stored.getProperty("page.size"), PAGE_SIZES.getFirst()));
+                number(stored.getProperty("page.size"), PAGE_SIZES.getFirst()), "open".equals(stored.getProperty("filters")));
     }
 
     public void save(Path file) {
@@ -45,31 +46,36 @@ public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> se
         stored.setProperty("group", grouping.name());
         stored.setProperty("panel.width", Integer.toString(panelWidth));
         stored.setProperty("page.size", Integer.toString(pageSize));
+        stored.setProperty("filters", filtersOpen ? "open" : "closed");
         PropertiesFile.write(file, stored);
     }
 
     public UiPrefs withSidebar(boolean open) {
-        return new UiPrefs(open, installed, search, grouping, panelWidth, pageSize);
+        return new UiPrefs(open, installed, search, grouping, panelWidth, pageSize, filtersOpen);
     }
 
     public UiPrefs withInstalled(Set<Column> columns) {
-        return new UiPrefs(sidebarOpen, columns, search, grouping, panelWidth, pageSize);
+        return new UiPrefs(sidebarOpen, columns, search, grouping, panelWidth, pageSize, filtersOpen);
     }
 
     public UiPrefs withSearch(Set<Column> columns) {
-        return new UiPrefs(sidebarOpen, installed, columns, grouping, panelWidth, pageSize);
+        return new UiPrefs(sidebarOpen, installed, columns, grouping, panelWidth, pageSize, filtersOpen);
     }
 
     public UiPrefs withGrouping(Grouping chosen) {
-        return new UiPrefs(sidebarOpen, installed, search, chosen, panelWidth, pageSize);
+        return new UiPrefs(sidebarOpen, installed, search, chosen, panelWidth, pageSize, filtersOpen);
     }
 
     public UiPrefs withPanelWidth(int width) {
-        return new UiPrefs(sidebarOpen, installed, search, grouping, width, pageSize);
+        return new UiPrefs(sidebarOpen, installed, search, grouping, width, pageSize, filtersOpen);
     }
 
     public UiPrefs withPageSize(int size) {
-        return new UiPrefs(sidebarOpen, installed, search, grouping, panelWidth, size);
+        return new UiPrefs(sidebarOpen, installed, search, grouping, panelWidth, size, filtersOpen);
+    }
+
+    public UiPrefs withFiltersOpen(boolean open) {
+        return new UiPrefs(sidebarOpen, installed, search, grouping, panelWidth, pageSize, open);
     }
 
     private static int number(String stored, int fallback) {

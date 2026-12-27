@@ -4,87 +4,341 @@ import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Environment;
 import com.birblabs.crows.modpack.Loader;
+import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.SearchFilters;
 import com.birblabs.crows.modpack.SearchSort;
 import com.birblabs.crows.modpack.SearchTag;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import javafx.geometry.Pos;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.CustomMenuItem;
-import javafx.scene.control.MenuButton;
-import javafx.scene.control.RadioMenuItem;
-import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 
-/** What the sites are asked for, apart from the words searched. */
-final class SearchFilterBar extends FlowPane {
+/** What the sites are asked for, apart from the words searched. It opens and closes, to leave room for results. */
+final class SearchFilterBar extends VBox {
     // Neither site takes more in one search.
     private static final int MOST_VERSIONS = 4;
+    private static final double VERSION_STEP = 240;
 
     private final ModpackActions actions;
-    private final MenuButton loaders = menu("search-loaders");
-    private final MenuButton versions = menu("search-versions");
-    private final MenuButton tags = menu("search-tags");
-    private final MenuButton environment = menu("search-environment");
-    private final MenuButton sort = menu("search-sort");
-    private final Button reset = new Button();
-    private final Map<Loader, CheckBox> loaderBoxes = new HashMap<>();
-    private final Map<String, CheckBox> versionBoxes = new HashMap<>();
-    private final Map<SearchTag, CheckBox> tagBoxes = new HashMap<>();
-    private final Map<Environment, RadioMenuItem> environmentChoices = new HashMap<>();
-    private final Map<SearchSort, RadioMenuItem> sortChoices = new HashMap<>();
+    private final Button toggle = new Button();
+    private final VBox body = new VBox(8);
+    private final ScrollPane scroll = new ScrollPane(body);
+    private final HBox versionRow = new HBox(6);
+    private final ScrollPane versionScroll = new ScrollPane(versionRow);
+    private final Map<String, ToggleButton> choices = new HashMap<>();
+    private InstanceIcons pictures = InstanceIcons.none();
+    private Consumer<Boolean> onOpen = value -> {};
+    private IntConsumer onSize = value -> {};
     private Messages messages;
+    private ContentKind kind;
+    private ModpacksState.Searching searching;
     private SearchFilters current;
+    private int size;
+    private boolean open;
     private Object shape;
-    private boolean complete;
-    private Runnable latest;
 
     SearchFilterBar(ModpackActions actions) {
+        super(8);
         this.actions = actions;
         getStyleClass().add("filter-bar");
-        setAlignment(Pos.CENTER_LEFT);
-        reset.setId("search-reset");
-        reset.getStyleClass().add("ghost");
-        reset.setOnAction(event -> actions.filters(null));
-        getChildren().addAll(loaders, versions, tags, environment, sort, reset);
-        for (var menu : List.of(versions, tags)) {
-            menu.showingProperty().addListener((observable, before, showing) -> {
-                if (!showing && latest != null) {
-                    latest.run();
-                }
-            });
-        }
+        toggle.setId("search-filters-toggle");
+        toggle.getStyleClass().add("ghost");
+        toggle.setGraphic(Icon.FILTER.node(14));
+        toggle.setOnAction(event -> {
+            open(!open);
+            onOpen.accept(open);
+        });
+        scroll.setId("search-filters");
+        scroll.getStyleClass().add("filter-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setMaxHeight(380);
+        scroll.setVisible(false);
+        scroll.setManaged(false);
+        versionScroll.getStyleClass().add("filter-scroll");
+        versionScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        versionScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        versionScroll.setFitToHeight(true);
+        versionScroll.setMinViewportHeight(30);
+        versionScroll.addEventFilter(ScrollEvent.SCROLL, event -> {
+            slide(-event.getDeltaY());
+            event.consume();
+        });
+        HBox.setHgrow(versionScroll, Priority.ALWAYS);
+        getChildren().addAll(new HBox(toggle), scroll);
+    }
+
+    void marks(InstanceIcons value) {
+        pictures = value;
+        shape = null;
+    }
+
+    void onOpen(Consumer<Boolean> listener) {
+        onOpen = listener;
+    }
+
+    void onSize(IntConsumer listener) {
+        onSize = listener;
+    }
+
+    void open(boolean value) {
+        open = value;
+        render();
     }
 
     void update(Messages messages, ContentKind kind, ModpacksState.Searching searching) {
-        latest = () -> update(messages, kind, searching);
         this.messages = messages;
+        this.kind = kind;
+        this.searching = searching;
         current = searching.filters();
+        size = searching.size();
+        render();
+    }
+
+    private void render() {
+        scroll.setVisible(open);
+        scroll.setManaged(open);
+        if (searching == null) {
+            return;
+        }
+        var changed = changed(current, searching.base());
+        toggle.setText(changed == 0 ? messages.get("search.filters") : messages.get("search.filters.count", changed));
         // What is chosen stays offered even when the lists did not arrive.
-        var offeredVersions = union(current.minecraft(), searching.versions());
-        var offeredTags = union(List.copyOf(current.tags()), searching.tags());
-        complete = searching.complete();
-        var now = List.of(messages, offeredVersions, offeredTags, complete);
-        // An open menu is not rebuilt under the pointer; it is once it closes.
-        if (!now.equals(shape) && !versions.isShowing() && !tags.isShowing()) {
-            shape = now;
-            fill(offeredVersions, offeredTags);
+        var versions = union(current.minecraft(), searching.versions());
+        var tags = union(List.copyOf(current.tags()), searching.tags());
+        var now = List.of(messages, kind, current, versions, tags, size);
+        if (!open || now.equals(shape)) {
+            return;
         }
-        var mods = kind == ContentKind.MOD;
-        for (var node : List.<Node>of(loaders, environment)) {
-            node.setVisible(mods);
-            node.setManaged(mods);
+        shape = now;
+        var focused = choices.values().stream().filter(Node::isFocused).map(Node::getId).findFirst().orElse(null);
+        choices.clear();
+        var blocks = new ArrayList<Node>();
+        blocks.add(new Halves(block("search.sort", sorts()), block("search.per_page", sizes())));
+        blocks.add(block("search.versions", versions(versions)));
+        if (kind == ContentKind.MOD) {
+            blocks.add(new Halves(block("search.loaders", loaders()), block("search.environment", environments())));
         }
-        show();
+        blocks.add(new Halves(site(ModRecord.Source.MODRINTH, tags), site(ModRecord.Source.CURSEFORGE, tags)));
+        var reset = Ui.button("search-reset", messages.get("search.reset"), "ghost", false, () -> actions.filters(null));
+        blocks.add(reset);
+        body.getChildren().setAll(blocks);
+        if (focused != null && choices.containsKey(focused)) {
+            choices.get(focused).requestFocus();
+        }
+    }
+
+    private void send(SearchFilters next) {
+        var differs = !next.equals(current);
+        current = next;
+        shape = null;
+        render();
+        if (differs) {
+            actions.filters(next);
+        }
+    }
+
+    private Node sorts() {
+        var row = segmented();
+        for (var sort : SearchSort.values()) {
+            var icon = switch (sort) {
+                case RELEVANCE -> Icon.SEARCH;
+                case MODRINTH_DOWNLOADS -> Icon.MODRINTH;
+                case CURSEFORGE_DOWNLOADS -> Icon.CURSEFORGE;
+                case DOWNLOADS -> Icon.DOWN;
+                case FOLLOWS -> Icon.STAR;
+                case UPDATED -> Icon.CLOCK;
+                case CREATED -> Icon.SPARKLE;
+            };
+            segment(row, choice("sort-" + sort.name(), "", icon.node(16), sort == current.sort(),
+                    messages.get("search.sort." + sort.name()), () -> send(current.withSort(sort))));
+        }
+        return row;
+    }
+
+    private Node sizes() {
+        var row = segmented();
+        for (var value : List.of(20, 50, 100)) {
+            segment(row, choice("per-page-" + value, String.valueOf(value), null, value == size, null, () -> {
+                var differs = value != size;
+                size = value;
+                shape = null;
+                render();
+                if (differs) {
+                    actions.pageSize(value);
+                    onSize.accept(value);
+                }
+            }));
+        }
+        return row;
+    }
+
+    private Node versions(List<String> offered) {
+        var chips = new ArrayList<Node>();
+        chips.add(chip("version-all", messages.get("search.all_versions"), null, current.minecraft().isEmpty(),
+                () -> send(current.withMinecraft(List.of()))));
+        var full = current.minecraft().size() >= MOST_VERSIONS;
+        for (var version : offered) {
+            var on = current.minecraft().contains(version);
+            var chip = chip("version-" + version, version, null, on,
+                    () -> send(current.withMinecraft(List.copyOf(toggled(current.minecraft(), version, !on)))));
+            chip.setDisable(full && !on);
+            chips.add(chip);
+        }
+        versionRow.getChildren().setAll(chips);
+        var left = Ui.icon("versions-left", Icon.CHEVRON_LEFT, messages.get("search.versions.earlier"), "ghost", false,
+                () -> slide(-VERSION_STEP));
+        var right = Ui.icon("versions-right", Icon.CHEVRON_RIGHT, messages.get("search.versions.later"), "ghost",
+                false, () -> slide(VERSION_STEP));
+        var row = new HBox(6, left, versionScroll, right);
+        row.getStyleClass().add("version-strip");
+        return row;
+    }
+
+    private void slide(double pixels) {
+        var hidden = versionRow.getWidth() - versionScroll.getViewportBounds().getWidth();
+        if (hidden > 0) {
+            versionScroll.setHvalue(Math.clamp(versionScroll.getHvalue() + pixels / hidden, 0, 1));
+        }
+    }
+
+    private Node loaders() {
+        var row = segmented();
+        for (var loader : Loader.values()) {
+            var logo = pictures.loader(loader.id(), 18);
+            var name = logo.getText();
+            logo.setId(null);
+            logo.setTooltip(null);
+            logo.setMouseTransparent(true);
+            var on = current.loaders().contains(loader);
+            segment(row, choice("loader-" + loader.id(), "", logo, on, name,
+                    () -> send(current.withLoaders(toggled(current.loaders(), loader, !on)))));
+        }
+        return row;
+    }
+
+    private Node environments() {
+        var row = segmented();
+        for (var environment : Environment.values()) {
+            var icon = switch (environment) {
+                case ANY -> Icon.GLOBE;
+                case CLIENT -> Icon.MONITOR;
+                case SERVER -> Icon.SERVER;
+                case BOTH -> Icon.DEVICES;
+            };
+            var name = messages.get("search.environment." + environment.name());
+            segment(row, choice("environment-" + environment.name(), "", icon.node(16),
+                    environment == current.environment(), name,
+                    () -> send(current.withEnvironment(environment))));
+        }
+        return row;
+    }
+
+    private Node site(ModRecord.Source source, List<SearchTag> tags) {
+        var id = source.name().toLowerCase(Locale.ROOT);
+        var name = Badges.name(source);
+        var on = current.sites().contains(source);
+        var modrinth = source == ModRecord.Source.MODRINTH;
+        // Only Modrinth says where a mod runs.
+        var excluded = !modrinth && kind == ContentKind.MOD && current.environment() != Environment.ANY;
+        var power = new ToggleSwitch("site-toggle-" + id, messages.get("search.site", name), on,
+                value -> send(current.withSites(toggled(current.sites(), source, value))));
+        power.setTooltip(Ui.tip(messages.get("search.site", name)));
+        power.setDisable(on && current.sites().size() == 1);
+        choices.put(power.getId(), power);
+        var space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        var header = new HBox(6, (modrinth ? Icon.MODRINTH : Icon.CURSEFORGE).node(14), new Label(name),
+                space, power);
+        header.getStyleClass().add("site-header");
+        var chips = new FlowPane();
+        chips.getStyleClass().add("chips");
+        for (var tag : tags) {
+            if (modrinth ? tag.modrinth() == null : tag.curseforge() == null) {
+                continue;
+            }
+            var chosen = current.tags().contains(tag);
+            var picture = IconLibrary.builtin(CategoryIcons.key(source, tag.name()), 16);
+            chips.getChildren().add(chip("category-" + id + "-" + tag.name(), tag.name(), picture, chosen,
+                    () -> send(current.withTags(toggled(current.tags(), tag, !chosen)))));
+        }
+        chips.setDisable(!on || excluded);
+        var panel = new VBox(header);
+        panel.setId("site-" + id);
+        panel.getStyleClass().add("filter-card");
+        if (excluded) {
+            var hint = Ui.label(messages.get("search.environment.hint"), "muted", "small");
+            hint.setWrapText(true);
+            panel.getChildren().add(hint);
+        }
+        panel.getChildren().add(chips);
+        return panel;
+    }
+
+    private Node block(String key, Node content) {
+        var block = new VBox(Ui.label(messages.get(key), "muted", "small"), content);
+        block.getStyleClass().add("filter-card");
+        return block;
+    }
+
+    private static HBox segmented() {
+        var row = new HBox();
+        row.getStyleClass().addAll("segmented", "icons", "stretched");
+        return row;
+    }
+
+    private static void segment(HBox row, ToggleButton button) {
+        button.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(button, Priority.ALWAYS);
+        row.getChildren().add(button);
+    }
+
+    private ToggleButton chip(String id, String text, Node graphic, boolean selected, Runnable chosen) {
+        var chip = choice(id, text, graphic, selected, null, chosen);
+        chip.getStyleClass().add("chip");
+        chip.setMinWidth(Region.USE_PREF_SIZE);
+        return chip;
+    }
+
+    private ToggleButton choice(String id, String text, Node graphic, boolean selected, String name, Runnable chosen) {
+        var button = new ToggleButton(text);
+        button.setId(id);
+        button.setMnemonicParsing(false);
+        button.setGraphic(graphic);
+        button.setSelected(selected);
+        if (name != null) {
+            button.setAccessibleText(name);
+            button.setTooltip(Ui.tip(name));
+        }
+        button.setOnAction(event -> chosen.run());
+        choices.put(id, button);
+        return button;
+    }
+
+    private static int changed(SearchFilters now, SearchFilters base) {
+        var count = 0;
+        for (var same : new boolean[] {Set.copyOf(now.minecraft()).equals(Set.copyOf(base.minecraft())),
+                now.loaders().equals(base.loaders()), now.tags().equals(base.tags()),
+                now.environment() == base.environment(), now.sort() == base.sort(), now.sites().equals(base.sites())}) {
+            count += same ? 0 : 1;
+        }
+        return count;
     }
 
     // The newest versions stay on top, and one the list does not know goes before them.
@@ -93,105 +347,6 @@ final class SearchFilterBar extends FlowPane {
         all.removeAll(offered);
         all.addAll(offered);
         return List.copyOf(all);
-    }
-
-    private void fill(List<String> offeredVersions, List<SearchTag> offeredTags) {
-        loaderBoxes.clear();
-        loaders.getItems().setAll(Arrays.stream(Loader.values())
-                .map(loader -> check("search-loader-" + loader.id(), name(loader), loaderBoxes, loader,
-                        on -> current.withLoaders(toggled(current.loaders(), loader, on))))
-                .toList());
-        versionBoxes.clear();
-        versions.getItems().setAll(offeredVersions.stream()
-                .map(version -> check("search-version-" + version, version, versionBoxes, version,
-                        on -> current.withMinecraft(List.copyOf(toggled(current.minecraft(), version, on)))))
-                .toList());
-        tagBoxes.clear();
-        tags.getItems().setAll(offeredTags.stream().map(this::tag).toList());
-        choices(environment, "search-environment", Environment.values(), environmentChoices,
-                value -> messages.get("search.environment." + value.name()), value -> current.withEnvironment(value));
-        choices(sort, "search-sort", SearchSort.values(), sortChoices,
-                value -> messages.get("search.sort." + value.name()), value -> current.withSort(value));
-        tip(loaders, "search.loaders");
-        tip(versions, "search.versions");
-        tip(tags, "search.tags.hint");
-        tip(environment, "search.environment.hint");
-        tip(sort, "search.sort");
-        reset.setText(messages.get("search.reset"));
-    }
-
-    // A category that only one site has says which.
-    private CustomMenuItem tag(SearchTag tag) {
-        var item = check("search-tag-" + tag.name(), tag.name(), tagBoxes, tag,
-                on -> current.withTags(toggled(current.tags(), tag, on)));
-        if (complete && (tag.modrinth() == null || tag.curseforge() == null)) {
-            tagBoxes.get(tag).setGraphic((tag.modrinth() != null ? Icon.MODRINTH : Icon.CURSEFORGE).node(14));
-        }
-        return item;
-    }
-
-    private <T> CustomMenuItem check(String id, String text, Map<T, CheckBox> boxes, T key,
-            Function<Boolean, SearchFilters> changed) {
-        var box = new CheckBox(text);
-        box.setId(id);
-        box.setMnemonicParsing(false);
-        box.setOnAction(event -> send(changed.apply(box.isSelected())));
-        boxes.put(key, box);
-        var item = new CustomMenuItem(box);
-        item.setHideOnClick(false);
-        return item;
-    }
-
-    private <T extends Enum<T>> void choices(MenuButton menu, String id, T[] values, Map<T, RadioMenuItem> items,
-            Function<T, String> label, Function<T, SearchFilters> changed) {
-        var group = new ToggleGroup();
-        items.clear();
-        var made = new ArrayList<RadioMenuItem>();
-        for (var value : values) {
-            var item = new RadioMenuItem(label.apply(value));
-            item.setId(id + "-" + value.name());
-            item.setToggleGroup(group);
-            item.setOnAction(event -> send(changed.apply(value)));
-            items.put(value, item);
-            made.add(item);
-        }
-        menu.getItems().setAll(made);
-    }
-
-    private void send(SearchFilters next) {
-        current = next;
-        show();
-        actions.filters(next);
-    }
-
-    private void show() {
-        loaderBoxes.forEach((loader, box) -> box.setSelected(current.loaders().contains(loader)));
-        var full = current.minecraft().size() >= MOST_VERSIONS;
-        versionBoxes.forEach((version, box) -> {
-            var on = current.minecraft().contains(version);
-            box.setSelected(on);
-            box.setDisable(full && !on);
-        });
-        tagBoxes.forEach((tag, box) -> box.setSelected(current.tags().contains(tag)));
-        environmentChoices.get(current.environment()).setSelected(true);
-        sortChoices.get(current.sort()).setSelected(true);
-        loaders.setText(current.loaders().isEmpty()
-                ? messages.get("search.any_loader")
-                : current.loaders().stream().map(SearchFilterBar::name).collect(Collectors.joining(", ")));
-        versions.setText(current.minecraft().isEmpty()
-                ? messages.get("search.any_version")
-                : String.join(", ", current.minecraft()));
-        tags.setText(switch (current.tags().size()) {
-            case 0 -> messages.get("search.tags");
-            case 1 -> current.tags().iterator().next().name();
-            default -> messages.get("search.tags.count", current.tags().size());
-        });
-        tags.setDisable(tagBoxes.isEmpty());
-        environment.setText(messages.get("search.environment." + current.environment().name()));
-        sort.setText(messages.get("search.sort." + current.sort().name()));
-        active(tags, !current.tags().isEmpty());
-        active(environment, current.environment() != Environment.ANY);
-        active(sort, current.sort() != SearchSort.RELEVANCE);
     }
 
     private static <T> LinkedHashSet<T> toggled(Iterable<T> chosen, T value, boolean on) {
@@ -205,27 +360,22 @@ final class SearchFilterBar extends FlowPane {
         return next;
     }
 
-    private static String name(Loader loader) {
-        return loader == Loader.NEOFORGE ? "NeoForge"
-                : loader.name().charAt(0) + loader.id().substring(1);
-    }
+    /** Two blocks side by side, one under the other when there is no room. */
+    private static final class Halves extends FlowPane {
+        private static final double NARROW = 620;
+        private static final double GAP = 8;
 
-    private static MenuButton menu(String id) {
-        var menu = new MenuButton();
-        menu.setId(id);
-        menu.getStyleClass().add("tool");
-        menu.setMnemonicParsing(false);
-        return menu;
-    }
-
-    private void tip(MenuButton menu, String key) {
-        menu.setTooltip(Ui.tip(messages.get(key)));
-    }
-
-    private static void active(MenuButton menu, boolean on) {
-        menu.getStyleClass().remove("active");
-        if (on) {
-            menu.getStyleClass().add("active");
+        Halves(Node first, Node second) {
+            setHgap(GAP);
+            setVgap(GAP);
+            getChildren().addAll(first, second);
+            widthProperty().addListener((observable, before, after) -> {
+                var width = after.doubleValue();
+                var each = width < NARROW ? width : Math.floor((width - GAP) / 2);
+                for (var child : getChildren()) {
+                    ((Region) child).setPrefWidth(each);
+                }
+            });
         }
     }
 }

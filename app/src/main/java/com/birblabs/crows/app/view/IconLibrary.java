@@ -68,14 +68,14 @@ public final class IconLibrary {
 
     /** The color applies to line drawings only; what is unknown draws as a folder. */
     public Node node(String key, double size, String color) {
-        var path = LINES.get(key);
-        if (path != null) {
-            return line(path, size, color);
+        if (ENTRIES.containsKey(key)) {
+            var drawn = builtin(key, size);
+            if (LINES.containsKey(key)) {
+                paint(((Pane) drawn).getChildren().getFirst(), color);
+            }
+            return drawn;
         }
-        var image = PIXELS.get(key);
-        if (image == null) {
-            image = picture(key);
-        }
+        var image = picture(key);
         if (image != null) {
             return framed(image, size);
         }
@@ -88,6 +88,12 @@ public final class IconLibrary {
         var drawn = icon.node(size);
         paint(((Pane) drawn).getChildren().getFirst(), color);
         return drawn;
+    }
+
+    /** One that comes with the program. */
+    static Node builtin(String key, double size) {
+        var path = LINES.get(key);
+        return path != null ? line(path, size, null) : framed(PIXELS.get(key), size);
     }
 
     private Image picture(String key) {

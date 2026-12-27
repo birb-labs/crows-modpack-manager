@@ -2,7 +2,6 @@ package com.birblabs.crows.app.view;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
 import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
@@ -11,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.modpack.ContentKind;
+import com.birblabs.crows.modpack.Environment;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.FileRef;
 import com.birblabs.crows.modpack.Installed;
@@ -21,6 +21,7 @@ import com.birblabs.crows.modpack.Project;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.SearchFilters;
+import com.birblabs.crows.modpack.SearchSort;
 import com.birblabs.crows.modpack.SearchTag;
 import javafx.event.ActionEvent;
 import javafx.scene.control.TextField;
@@ -34,11 +35,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.CustomMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
-import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
@@ -121,7 +121,7 @@ class SearchPaneTest {
 
     private static ModpacksState.Open onPage(int page, int pages, boolean further) {
         var open = searching("a");
-        var search = new ModpacksState.Searching(defaults(), List.of(), List.of(), true, page, pages);
+        var search = new ModpacksState.Searching(defaults(), List.of(), List.of(), page, pages);
         return new ModpacksState.Open(open.instance(), ContentKind.MOD, true, "", List.of(), Map.of(), open.results(),
                 further, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null,
                 null, com.birblabs.crows.modpack.Shelf.EMPTY, null, null, search, null);
@@ -207,16 +207,24 @@ class SearchPaneTest {
         });
     }
 
-    private static final SearchTag MAGIC = new SearchTag("Magic", "magic", 419);
+    private static final SearchTag MAGIC = new SearchTag("Magic", "magic", null);
+    private static final SearchTag CURSE_MAGIC = new SearchTag("Magic", null, 419);
     private static final SearchTag ADDONS = new SearchTag("Addons", null, 426);
 
     private static ModpacksState.Searching filtered(SearchFilters filters) {
-        return new ModpacksState.Searching(filters, List.of(ADDONS, MAGIC),
-                List.of("1.21.1", "1.20.1", "1.19.2", "1.18.2", "1.16.5"));
+        return new ModpacksState.Searching(filters, defaults(), List.of(MAGIC, ADDONS, CURSE_MAGIC),
+                List.of("1.21.1", "1.20.1", "1.19.2", "1.18.2", "1.16.5"), 0, 1, 20);
     }
 
     private static SearchFilters defaults() {
         return SearchFilters.of("1.20.1", Optional.of(Loader.FORGE));
+    }
+
+    private SearchFilterBar bar(ContentKind kind, SearchFilters filters) {
+        var bar = new SearchFilterBar(views.record(ModpackActions.class));
+        bar.open(true);
+        bar.update(Views.MESSAGES, kind, filtered(filters));
+        return bar;
     }
 
     @Test
@@ -231,92 +239,127 @@ class SearchPaneTest {
     @Test
     void choosing_a_filter_asks_for_it() {
         FxToolkit.run(() -> {
-            var bar = new SearchFilterBar(views.record(ModpackActions.class));
-            bar.update(Views.MESSAGES, ContentKind.MOD, filtered(defaults()));
+            var bar = bar(ContentKind.MOD, defaults());
 
-            box(bar, "search-loaders", "search-loader-neoforge").fire();
-            box(bar, "search-versions", "search-version-1.21.1").fire();
-            box(bar, "search-tags", "search-tag-Magic").fire();
-            choice(bar, "search-environment", "search-environment-CLIENT").fire();
-            choice(bar, "search-sort", "search-sort-FOLLOWS").fire();
+            toggle(bar, "loader-neoforge").fire();
+            toggle(bar, "version-1.21.1").fire();
+            toggle(bar, "category-modrinth-Magic").fire();
+            toggle(bar, "category-curseforge-Addons").fire();
+            toggle(bar, "sort-FOLLOWS").fire();
+            toggle(bar, "version-all").fire();
 
             var neoforge = defaults().withLoaders(Set.of(Loader.FORGE, Loader.NEOFORGE));
+            var two = neoforge.withMinecraft(List.of("1.20.1", "1.21.1"));
             assertEquals("filters " + neoforge, views.calls.get(0));
-            assertEquals("filters " + neoforge.withMinecraft(List.of("1.20.1", "1.21.1")), views.calls.get(1));
-            assertEquals("filters " + neoforge.withMinecraft(List.of("1.20.1", "1.21.1")).withTags(Set.of(MAGIC)),
-                    views.calls.get(2));
-            assertEquals(5, views.calls.size());
-            assertTrue(views.calls.get(4).contains("CLIENT") && views.calls.get(4).contains("FOLLOWS"));
+            assertEquals("filters " + two, views.calls.get(1));
+            assertEquals("filters " + two.withTags(Set.of(MAGIC)), views.calls.get(2));
+            assertEquals("filters " + two.withTags(Set.of(MAGIC, ADDONS)), views.calls.get(3));
+            assertEquals("filters " + two.withTags(Set.of(MAGIC, ADDONS)).withSort(SearchSort.FOLLOWS),
+                    views.calls.get(4));
+            assertEquals("filters " + neoforge.withMinecraft(List.of()).withTags(Set.of(MAGIC, ADDONS))
+                    .withSort(SearchSort.FOLLOWS), views.calls.get(5));
+            assertTrue(toggle(bar, "version-all").isSelected());
 
             FxToolkit.find(bar, Button.class, "search-reset").fire();
-            assertEquals("filters null", views.calls.get(5));
+            assertEquals("filters null", views.calls.get(6));
         });
     }
 
     @Test
-    void an_open_filter_menu_is_filled_only_once_closed() {
+    void the_filters_start_closed_and_count_what_was_changed() {
         FxToolkit.run(() -> {
             var bar = new SearchFilterBar(views.record(ModpackActions.class));
+            var kept = new java.util.ArrayList<Boolean>();
+            bar.onOpen(kept::add);
             bar.update(Views.MESSAGES, ContentKind.MOD, filtered(defaults()));
-            new Scene(new VBox(bar), 900, 100);
-            bar.applyCss();
-            bar.layout();
-            var menu = FxToolkit.find(bar, MenuButton.class, "search-tags");
-            var first = menu.getItems().getFirst();
-            menu.show();
+            var button = FxToolkit.find(bar, Button.class, "search-filters-toggle");
+
+            assertEquals("Filters", button.getText());
+            assertTrue(!FxToolkit.find(bar, ScrollPane.class, "search-filters").isManaged());
 
             bar.update(Views.MESSAGES, ContentKind.MOD,
-                    new ModpacksState.Searching(defaults(), List.of(MAGIC), List.of()));
+                    filtered(defaults().withSort(SearchSort.FOLLOWS).withTags(Set.of(MAGIC, ADDONS))));
+            assertEquals("Filters (2)", button.getText());
 
-            assertSame(first, menu.getItems().getFirst());
-            menu.hide();
-            assertEquals(1, menu.getItems().size());
+            button.fire();
+            assertTrue(FxToolkit.find(bar, ScrollPane.class, "search-filters").isManaged());
+            assertEquals(List.of(true), kept);
+        });
+    }
+
+    @Test
+    void the_page_size_is_asked_for_and_kept() {
+        FxToolkit.run(() -> {
+            var bar = bar(ContentKind.MOD, defaults());
+            var kept = new java.util.ArrayList<Integer>();
+            bar.onSize(kept::add);
+            assertTrue(toggle(bar, "per-page-20").isSelected());
+
+            toggle(bar, "per-page-50").fire();
+
+            assertEquals("pageSize 50", views.calls.getFirst());
+            assertEquals(List.of(50), kept);
         });
     }
 
     @Test
     void only_four_versions_may_be_chosen_and_packs_have_no_loader() {
         FxToolkit.run(() -> {
-            var bar = new SearchFilterBar(views.record(ModpackActions.class));
             var four = defaults().withMinecraft(List.of("1.20.1", "1.21.1", "1.19.2", "1.18.2"));
-            bar.update(Views.MESSAGES, ContentKind.MOD, filtered(four));
+            var bar = bar(ContentKind.MOD, four);
 
-            assertTrue(box(bar, "search-versions", "search-version-1.16.5").isDisabled());
-            assertTrue(!box(bar, "search-versions", "search-version-1.18.2").isDisabled());
+            assertTrue(toggle(bar, "version-1.16.5").isDisabled());
+            assertTrue(!toggle(bar, "version-1.18.2").isDisabled());
 
             bar.update(Views.MESSAGES, ContentKind.RESOURCE_PACK, filtered(defaults()));
 
-            assertTrue(!FxToolkit.find(bar, MenuButton.class, "search-loaders").isManaged());
-            assertTrue(!FxToolkit.find(bar, MenuButton.class, "search-environment").isManaged());
+            assertThrows(AssertionError.class, () -> toggle(bar, "loader-forge"));
+            assertThrows(AssertionError.class, () -> toggle(bar, "environment-CLIENT"));
         });
     }
 
     @Test
-    void a_category_of_one_site_wears_its_icon() {
+    void the_last_site_stays_on() {
         FxToolkit.run(() -> {
-            var bar = new SearchFilterBar(views.record(ModpackActions.class));
-            bar.update(Views.MESSAGES, ContentKind.MOD, filtered(defaults()));
+            var bar = bar(ContentKind.MOD, defaults().withSites(Set.of(MODRINTH)));
 
-            assertNotNull(box(bar, "search-tags", "search-tag-Addons").getGraphic());
-            assertNull(box(bar, "search-tags", "search-tag-Magic").getGraphic());
+            assertTrue(toggle(bar, "site-toggle-modrinth").isDisabled());
+            assertTrue(toggle(bar, "category-curseforge-Addons").isDisabled());
 
-            // A list missing a site cannot say what only one of them has.
-            bar.update(Views.MESSAGES, ContentKind.MOD,
-                    new ModpacksState.Searching(defaults(), List.of(ADDONS, MAGIC), List.of(), false));
+            toggle(bar, "site-toggle-curseforge").fire();
 
-            assertNull(box(bar, "search-tags", "search-tag-Addons").getGraphic());
+            assertEquals("filters " + defaults(), views.calls.getFirst());
+            assertTrue(!toggle(bar, "site-toggle-modrinth").isDisabled());
         });
     }
 
-    private static CheckBox box(SearchFilterBar bar, String menu, String id) {
-        return FxToolkit.find(bar, MenuButton.class, menu).getItems().stream()
-                .filter(CustomMenuItem.class::isInstance).map(item -> ((CustomMenuItem) item).getContent())
-                .filter(content -> id.equals(content.getId())).map(CheckBox.class::cast).findFirst().orElseThrow();
+    @Test
+    void an_environment_leaves_curseforge_out() {
+        FxToolkit.run(() -> {
+            var bar = bar(ContentKind.MOD, defaults());
+
+            toggle(bar, "environment-CLIENT").fire();
+
+            assertEquals("filters " + defaults().withEnvironment(Environment.CLIENT), views.calls.getFirst());
+            assertTrue(toggle(bar, "category-curseforge-Addons").isDisabled());
+            assertTrue(!toggle(bar, "category-modrinth-Magic").isDisabled());
+        });
     }
 
-    private static RadioMenuItem choice(SearchFilterBar bar, String menu, String id) {
-        return FxToolkit.find(bar, MenuButton.class, menu).getItems().stream()
-                .filter(item -> id.equals(item.getId())).map(RadioMenuItem.class::cast).findFirst().orElseThrow();
+    @Test
+    void every_category_and_loader_wears_a_picture() {
+        FxToolkit.run(() -> {
+            var bar = bar(ContentKind.MOD, defaults());
+
+            for (var id : List.of("category-modrinth-Magic", "category-curseforge-Addons", "loader-forge",
+                    "environment-ANY", "sort-RELEVANCE")) {
+                assertNotNull(toggle(bar, id).getGraphic(), id);
+            }
+        });
+    }
+
+    private static ToggleButton toggle(SearchFilterBar bar, String id) {
+        return FxToolkit.find(bar, ToggleButton.class, id);
     }
 
     @Test

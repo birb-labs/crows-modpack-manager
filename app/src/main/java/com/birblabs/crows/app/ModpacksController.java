@@ -68,7 +68,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
@@ -560,13 +559,17 @@ public final class ModpacksController implements ModpackActions {
 
     private ModpacksState.Searching searchingNow() {
         var offered = tags.getOrDefault(kind, new Discovery.Tags(List.of(), false));
-        return new ModpacksState.Searching(filtersNow(), offered.offered(), versions, offered.complete(),
+        return new ModpacksState.Searching(filtersNow(), ownFilters(), offered.offered(), versions,
                 found == null ? 0 : found.number(), found == null ? 1 : found.pages(), pageSize);
+    }
+
+    private SearchFilters ownFilters() {
+        return SearchFilters.of(instance.minecraft(), instance.loader());
     }
 
     private SearchFilters filtersNow() {
         var chosen = filters.get(new Scope(instance.root(), kind));
-        return chosen != null ? chosen : SearchFilters.of(instance.minecraft(), instance.loader());
+        return chosen != null ? chosen : ownFilters();
     }
 
     private List<Loader> loaders() {
@@ -586,25 +589,7 @@ public final class ModpacksController implements ModpackActions {
             choices(content, () -> {
                 var found = discovery.tags(content);
                 return found.offered().isEmpty() ? List.<Discovery.Tags>of() : List.of(found);
-            }, found -> offer(content, found.getFirst()));
-        }
-    }
-
-    // Tags chosen from a list that lacked a site learn what that site calls them.
-    private void offer(ContentKind content, Discovery.Tags offered) {
-        tags.put(content, offered);
-        if (!offered.complete()) {
-            return;
-        }
-        var byName = new TreeMap<String, SearchTag>(String.CASE_INSENSITIVE_ORDER);
-        offered.offered().forEach(tag -> byName.put(tag.name(), tag));
-        var current = instance == null ? null : new Scope(instance.root(), content);
-        var before = current == null ? null : filters.get(current);
-        filters.replaceAll((scope, chosen) -> scope.kind() != content ? chosen : chosen.withTags(chosen.tags().stream()
-                .map(tag -> byName.getOrDefault(tag.name(), tag))
-                .collect(Collectors.toSet())));
-        if (content == kind && before != null && !before.equals(filters.get(current))) {
-            search(query);
+            }, found -> tags.put(content, found.getFirst()));
         }
     }
 

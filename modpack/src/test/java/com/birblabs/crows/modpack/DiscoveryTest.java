@@ -34,16 +34,18 @@ class DiscoveryTest {
     }
 
     @Test
-    void namesTheTagsOfBothSitesOnce() {
-        modrinth.tags = List.of(new SearchTag("Magic", "magic", null), new SearchTag("Worldgen", "worldgen", null));
-        curseforge.tags = List.of(new SearchTag("Addons", null, 426), new SearchTag("Magic", null, 419));
+    void eachSiteKeepsItsOwnCategories() {
+        modrinth.tags = List.of(new SearchTag("Worldgen", "worldgen", null), new SearchTag("Magic", "magic", null));
+        curseforge.tags = List.of(new SearchTag("Magic", null, 419), new SearchTag("Addons", null, 426),
+                new SearchTag("Magic", null, 420));
 
-        assertEquals(new Discovery.Tags(List.of(new SearchTag("Addons", null, 426),
-                new SearchTag("Magic", "magic", 419), new SearchTag("Worldgen", "worldgen", null)), true),
-                discovery.tags(ContentKind.MOD));
+        assertEquals(new Discovery.Tags(List.of(new SearchTag("Magic", "magic", null),
+                new SearchTag("Worldgen", "worldgen", null), new SearchTag("Addons", null, 426),
+                new SearchTag("Magic", null, 419)), true), discovery.tags(ContentKind.MOD));
 
         curseforge.tags = null;
-        assertEquals(new Discovery.Tags(modrinth.tags, false), discovery.tags(ContentKind.MOD));
+        assertEquals(new Discovery.Tags(List.of(new SearchTag("Magic", "magic", null),
+                new SearchTag("Worldgen", "worldgen", null)), false), discovery.tags(ContentKind.MOD));
     }
 
     @Test

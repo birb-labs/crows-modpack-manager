@@ -53,20 +53,18 @@ public record ModpacksState(List<Summary> instances, Open open, Draft draft, boo
             Map<ProjectRef, Catalog.About> about, Map<ProjectRef, ProjectVersion> latest, Panel panel,
             Chooser chooser, Shelf shelf, Past past, Editor editor, Searching search, Check check) {}
 
-    /** What a search of the open instance asks for, and what there is to choose from. */
-    public record Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions, boolean complete,
+    /**
+     * What a search of the open instance asks for, and what there is to choose from; base is what the instance
+     * asks for by itself.
+     */
+    public record Searching(SearchFilters filters, SearchFilters base, List<SearchTag> tags, List<String> versions,
             int page, int pages, int size) {
         public Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions) {
-            this(filters, tags, versions, true, 0, 1);
+            this(filters, tags, versions, 0, 1);
         }
 
-        public Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions, boolean complete) {
-            this(filters, tags, versions, complete, 0, 1);
-        }
-
-        public Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions, boolean complete,
-                int page, int pages) {
-            this(filters, tags, versions, complete, page, pages, 20);
+        public Searching(SearchFilters filters, List<SearchTag> tags, List<String> versions, int page, int pages) {
+            this(filters, filters, tags, versions, page, pages, 20);
         }
     }
 

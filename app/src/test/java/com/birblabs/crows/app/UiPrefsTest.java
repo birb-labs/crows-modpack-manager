@@ -6,6 +6,7 @@ import static com.birblabs.crows.app.view.Column.NAME;
 import static com.birblabs.crows.app.view.Column.PICTURE;
 import static com.birblabs.crows.app.view.Column.VERSION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -71,5 +72,14 @@ class UiPrefsTest {
 
         assertEquals(320, UiPrefs.load(Files.writeString(file, "panel.width=10")).panelWidth());
         assertEquals(340, UiPrefs.load(Files.writeString(file, "panel.width=wide")).panelWidth());
+    }
+    @Test
+    void the_search_filters_start_closed_and_are_remembered() {
+        var file = dir.resolve("ui.properties");
+        assertFalse(UiPrefs.load(file).filtersOpen());
+
+        UiPrefs.defaults().withFiltersOpen(true).save(file);
+
+        assertTrue(UiPrefs.load(file).filtersOpen());
     }
 }

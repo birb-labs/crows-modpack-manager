@@ -159,6 +159,8 @@ public final class ModpacksView extends VBox {
         }, chooser, icons, userIcons, this::chooseIconFile);
         this.results = new SearchPane(actions, images::get);
         results.onColumns(columns -> prefs.accept(view.prefs().withSearch(columns)));
+        results.onFiltersOpen(open -> prefs.accept(view.prefs().withFiltersOpen(open)));
+        results.onPageSize(size -> prefs.accept(view.prefs().withPageSize(size)));
         this.page = new ModPage(actions, openLink, images);
         page.icons(icons);
         results.marks(marks);
@@ -508,6 +510,7 @@ public final class ModpacksView extends VBox {
         }
         Region list;
         if (open.searching()) {
+            results.filtersOpen(view.prefs().filtersOpen());
             results.update(messages, language.locale(), open, view.prefs().search(), busy);
             list = results;
         } else {

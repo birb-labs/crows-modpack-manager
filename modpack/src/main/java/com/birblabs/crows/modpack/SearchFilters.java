@@ -24,9 +24,12 @@ public record SearchFilters(List<String> minecraft, Set<Loader> loaders, Set<Sea
         chosen.addAll(loaders);
         loaders = Collections.unmodifiableSet(chosen);
         var sorted = new LinkedHashSet<SearchTag>();
-        tags.stream().sorted(Comparator.comparing(SearchTag::name)).forEach(sorted::add);
+        tags.stream().sorted(Comparator.comparing(SearchTag::name).thenComparing(tag -> tag.modrinth() == null))
+                .forEach(sorted::add);
         tags = Collections.unmodifiableSet(sorted);
-        sites = Set.copyOf(sites);
+        var where = EnumSet.noneOf(ModRecord.Source.class);
+        where.addAll(sites);
+        sites = Collections.unmodifiableSet(where);
     }
 
     /** What runs on an instance; Quilt also runs what is made for Fabric. */

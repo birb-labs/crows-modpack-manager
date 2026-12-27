@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.stream.Stream;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -63,6 +64,19 @@ final class SearchPane extends VBox implements ItemTable.Cells {
 
     void marks(InstanceIcons pictures) {
         table.marks(pictures);
+        filters.marks(pictures);
+    }
+
+    void filtersOpen(boolean open) {
+        filters.open(open);
+    }
+
+    void onFiltersOpen(Consumer<Boolean> listener) {
+        filters.onOpen(listener);
+    }
+
+    void onPageSize(IntConsumer listener) {
+        filters.onSize(listener);
     }
 
     HBox tools() {

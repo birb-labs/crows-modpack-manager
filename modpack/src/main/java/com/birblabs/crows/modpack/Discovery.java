@@ -1,5 +1,6 @@
 package com.birblabs.crows.modpack;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -28,22 +29,21 @@ public final class Discovery {
         return new SearchPager(modrinth, curseforge, preferred.get(), query, size);
     }
 
-    /** The categories of both sites under one set of names. */
+    /** The categories of each site, by name; what one site calls a category says nothing of the other. */
     public Tags tags(ContentKind kind) {
-        var byName = new TreeMap<String, SearchTag>(String.CASE_INSENSITIVE_ORDER);
+        var offered = new ArrayList<SearchTag>();
         var complete = true;
         for (var catalog : List.of(modrinth, curseforge)) {
             try {
-                catalog.tags(kind).forEach(tag -> byName.merge(tag.name(), tag, (first, second) -> new SearchTag(
-                        first.name(),
-                        first.modrinth() != null ? first.modrinth() : second.modrinth(),
-                        first.curseforge() != null ? first.curseforge() : second.curseforge())));
+                var byName = new TreeMap<String, SearchTag>(String.CASE_INSENSITIVE_ORDER);
+                catalog.tags(kind).forEach(tag -> byName.putIfAbsent(tag.name(), tag));
+                offered.addAll(byName.values());
             } catch (ModrinthException e) {
-                // The other site's tags are still worth offering.
+                // The other site's categories are still worth offering.
                 complete = false;
             }
         }
-        return new Tags(List.copyOf(byName.values()), complete);
+        return new Tags(List.copyOf(offered), complete);
     }
 
     /** The same mod on the other site, looked up by its address there. */

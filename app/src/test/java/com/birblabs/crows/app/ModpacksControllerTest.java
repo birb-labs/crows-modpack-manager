@@ -917,7 +917,8 @@ class ModpacksControllerTest {
         var search = open().search();
         assertEquals(SearchFilters.of("1.20.1", Optional.of(Loader.FORGE)), search.filters());
         assertEquals(List.of("1.21.1", "1.20.1"), search.versions());
-        assertEquals(List.of(new SearchTag("Magic", "magic", 419)), search.tags());
+        assertEquals(List.of(new SearchTag("Magic", "magic", null), new SearchTag("Magic", null, 419)),
+                search.tags());
 
         var wanted = search.filters().withMinecraft(List.of("1.21.1")).withSort(SearchSort.UPDATED);
         controller.filters(wanted);
@@ -945,19 +946,29 @@ class ModpacksControllerTest {
         openAlpha();
         controller.searching(true);
         drain();
-        var partial = open().search().tags().getFirst();
-        assertFalse(open().search().complete());
-        controller.filters(open().search().filters().withTags(Set.of(partial)));
-        drain();
-        assertEquals(0, asked("categoryIds="));
+        assertEquals(List.of(new SearchTag("Magic", "magic", null)), open().search().tags());
 
         server.json("/api/curseforge/categories", 200, "{\"data\":[{\"id\":419,\"name\":\"Magic\"}]}");
         controller.search("");
         drain();
 
-        assertTrue(open().search().complete());
-        assertEquals(Set.of(new SearchTag("Magic", "magic", 419)), open().search().filters().tags());
-        assertEquals(1, asked("categoryIds="));
+        assertEquals(List.of(new SearchTag("Magic", "magic", null), new SearchTag("Magic", null, 419)),
+                open().search().tags());
+    }
+
+    @Test
+    void theSearchSaysWhatTheInstanceAsksForByItself() {
+        server.json("/search", 200, hits("b"));
+        server.json("/projects", 200, "[]");
+        forgeSearch();
+        openAlpha();
+        controller.searching(true);
+        drain();
+
+        controller.filters(open().search().filters().withSort(SearchSort.FOLLOWS));
+        drain();
+
+        assertEquals(SearchFilters.of("1.20.1", Optional.of(Loader.FORGE)), open().search().base());
     }
 
     private void findsFortyMods() {

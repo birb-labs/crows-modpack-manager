@@ -84,7 +84,17 @@
 
 .modpacks { -fx-padding: 20; -fx-spacing: 14; }
 .bar { -fx-spacing: 10; -fx-alignment: center-left; }
-.filter-bar { -fx-hgap: 6; -fx-vgap: 6; -fx-alignment: center-left; }
+.filter-bar { -fx-spacing: 8; }
+.filter-scroll, .filter-scroll > .viewport { -fx-background-color: transparent; -fx-background: transparent; -fx-padding: 0; }
+.filter-card { -fx-background-color: -c-panel; -fx-background-radius: 6; -fx-border-color: -c-line; -fx-border-radius: 6; -fx-padding: 8 10; -fx-spacing: 6; }
+.site-header { -fx-alignment: center-left; }
+.site-header .label { -fx-font-family: "Barlow SemiBold"; }
+.version-strip { -fx-alignment: center-left; }
+.chips { -fx-hgap: 6; -fx-vgap: 6; }
+.toggle-button.chip { -fx-background-color: transparent; -fx-background-radius: 5; -fx-border-color: -c-line; -fx-border-radius: 5; -fx-text-fill: -c-text; -fx-font-size: 13px; -fx-padding: 4 10; -fx-graphic-text-gap: 6; }
+.toggle-button.chip:selected { -fx-background-color: -c-line; -fx-border-color: -c-amber; }
+.toggle-button.chip:focused { -fx-border-color: -c-amber-hover; }
+.segmented.stretched .toggle-button { -fx-padding: 6 8; }
 .color-picker-pane { -fx-background-color: -c-bg; -fx-padding: 12; -fx-spacing: 12; }
 .color-editor, .color-preview { -fx-background-color: -c-panel; -fx-background-radius: 6; -fx-padding: 12; }
 .color-picker-pane .label { -fx-font-size: 12px; }
@@ -135,7 +145,7 @@
 .button.primary .icon, .toggle-button:selected .icon { -fx-stroke: -c-ink; }
 .button.icon-button { -fx-padding: 6 8; }
 .button.icon-button.confirming { -fx-background-color: #df6277; -fx-border-color: #df6277; -fx-text-fill: -c-ink; -fx-font-size: 13px; }
-.segmented.icons .toggle-button:selected { -fx-background-color: -c-line; }
+.segmented.icons .toggle-button:selected { -fx-background-color: -c-line; -fx-text-fill: -c-amber; }
 .segmented.icons .toggle-button:selected .icon { -fx-stroke: -c-amber; }
 .segmented.icons .toggle-button:selected .icon.brand { -fx-stroke: transparent; }
 .button.danger .icon { -fx-stroke: #df6277; }
@@ -183,6 +193,7 @@
 .check-box:selected > .box > .mark { -fx-background-color: -c-ink; }
 .context-menu .menu-item:focused .check-box { -fx-text-fill: -c-ink; }
 .filter-bar .button { -fx-font-family: "Barlow"; -fx-font-size: 13px; -fx-padding: 7 12; }
+.filter-bar .version-strip .button { -fx-padding: 4 6; }
 .tag-chip { -fx-background-radius: 8; -fx-padding: 1 8; -fx-font-size: 12px; -fx-text-fill: white; }
 .swatch { -fx-background-radius: 8; }
 .face { -fx-background-color: -c-line; -fx-background-radius: 11; -fx-alignment: center; -fx-font-size: 11px; }
