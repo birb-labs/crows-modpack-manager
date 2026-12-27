@@ -11,7 +11,6 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
-import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ScrollPane;
@@ -19,7 +18,6 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /** The name, icon, color and rule of one folder. Nothing changes before saving. */
@@ -30,7 +28,6 @@ final class FolderDialog extends VBox {
     private final IconLibrary library;
     private final UserIcons users;
     private final Supplier<Optional<Path>> chooseFile;
-    private String color;
     private String icon;
 
     FolderDialog(OrganizeActions actions, Runnable close, ColorChooser colors, IconLibrary library, UserIcons users,
@@ -46,37 +43,13 @@ final class FolderDialog extends VBox {
 
     /** Draws the folder anew; categories and tags are the names that can be picked for a rule. */
     void show(Messages messages, Shelf.Folder folder, List<String> categories, List<String> tags) {
-        color = folder.color();
         var name = new TextField(folder.name());
         name.setId("folder-name");
 
         icon = folder.icon();
         var icons = new IconPicker(library, users, messages, chooseFile, icon, key -> icon = key);
 
-        var swatch = new Region();
-        swatch.getStyleClass().add("swatch");
-        swatch.setMinSize(16, 16);
-        swatch.setMaxSize(16, 16);
-        var picker = Ui.button("folder-color", "", "ghost", false, () -> {});
-        picker.setGraphic(swatch);
-        var none = Ui.button("folder-color-none", messages.get("folder.settings.no_color"), "link", false, () -> {});
-        Runnable paint = () -> {
-            swatch.setStyle(color.isEmpty() ? "" : "-fx-background-color: " + color + ";");
-            swatch.setVisible(!color.isEmpty());
-            picker.setText(color.isEmpty() ? messages.get("folder.settings.pick") : color);
-            none.setVisible(!color.isEmpty());
-        };
-        none.setOnAction(event -> {
-            color = "";
-            paint.run();
-        });
-        picker.setOnAction(event -> colors.choose(this, messages, color, chosen -> {
-            color = chosen;
-            paint.run();
-        }));
-        paint.run();
-        var colorRow = new HBox(8, picker, none);
-        colorRow.setAlignment(Pos.CENTER_LEFT);
+        var colorRow = new ColorField("folder-color", folder.color(), this, colors, messages);
 
         var dynamic = new CheckBox(messages.get("folder.settings.dynamic"));
         dynamic.setId("folder-dynamic");
@@ -95,7 +68,7 @@ final class FolderDialog extends VBox {
             var made = dynamic.isSelected()
                     ? new Shelf.Rule(ticked(categoryBoxes), ticked(tagBoxes), all.isSelected())
                     : Shelf.Rule.NONE;
-            if (actions.styleFolder(folder.id(), name.getText().strip(), icon, color, made)) {
+            if (actions.styleFolder(folder.id(), name.getText().strip(), icon, colorRow.color(), made)) {
                 close.run();
             }
         });

@@ -8,6 +8,7 @@ import com.birblabs.crows.modpack.History;
 import com.birblabs.crows.modpack.HistoryDiff;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
+import com.birblabs.crows.modpack.InstanceGroups;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Loader;
@@ -30,7 +31,13 @@ import java.util.Optional;
 /** The message site is set when the message is about one of the two sites. */
 public record ModpacksState(List<Summary> instances, Open open, Draft draft, boolean busy, String messageKey,
         ModRecord.Source messageSite, UserLibrary library, String messageArg,
-        Map<ProjectRef, Catalog.About> about) {
+        Map<ProjectRef, Catalog.About> about, List<InstanceGroups.View> groups) {
+    public ModpacksState(List<Summary> instances, Open open, Draft draft, boolean busy, String messageKey,
+            ModRecord.Source messageSite, UserLibrary library, String messageArg,
+            Map<ProjectRef, Catalog.About> about) {
+        this(instances, open, draft, busy, messageKey, messageSite, library, messageArg, about, List.of());
+    }
+
     /** The instance being created. */
     public record Draft(List<String> minecraftVersions, String minecraft, Optional<Loader> loader,
             List<MetaClient.LoaderVersion> loaderVersions, String loaderVersion, List<Start> starts, Start start) {}

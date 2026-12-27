@@ -143,6 +143,8 @@
 .icon.brand.curseforge { -fx-fill: #f16436; }
 .off .icon.brand { -fx-fill: -c-muted; }
 .button.primary .icon, .toggle-button:selected .icon { -fx-stroke: -c-ink; }
+.toggle-button.chip:selected .icon { -fx-stroke: -c-amber; }
+.toggle-button.section-title:selected .icon { -fx-stroke: -c-text; }
 .button.icon-button { -fx-padding: 6 8; }
 .button.icon-button.confirming { -fx-background-color: #df6277; -fx-border-color: #df6277; -fx-text-fill: -c-ink; -fx-font-size: 13px; }
 .segmented.icons .toggle-button:selected { -fx-background-color: -c-line; -fx-text-fill: -c-amber; }
@@ -216,3 +218,5 @@
 .menu-button.row-action:hover .icon { -fx-stroke: -c-text; }
 .panel-handle { -fx-background-insets: 0 6; -fx-background-radius: 1; }
 .panel-handle:hover, .panel-handle:pressed { -fx-background-color: -c-line; }
+.toggle-button.section-title { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -c-text; -fx-font-family: "Barlow SemiBold"; -fx-font-size: 14px; -fx-padding: 2 4; -fx-graphic-text-gap: 8; }
+.toggle-button.section-title:focused { -fx-border-color: -c-amber-hover; }

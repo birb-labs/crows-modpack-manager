@@ -18,6 +18,8 @@ import com.birblabs.crows.modpack.CurseForgeClient;
 import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.History;
 import com.birblabs.crows.modpack.Installed;
+import com.birblabs.crows.modpack.InstanceGroups;
+import com.birblabs.crows.modpack.PrismGroups;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.ItemKeys;
@@ -969,6 +971,81 @@ class ModpacksControllerTest {
         drain();
 
         assertEquals(SearchFilters.of("1.20.1", Optional.of(Loader.FORGE)), open().search().base());
+    }
+
+    @Test
+    void instancesComeArrangedByPrismsGroups() throws IOException {
+        Files.writeString(dir.resolve("instgroups.json"),
+                "{\"formatVersion\":\"1\",\"groups\":{\"Mine\":{\"hidden\":false,\"instances\":[\"alpha\"]}}}");
+        instance("beta", "Beta");
+
+        controller.refresh();
+        drain();
+
+        var groups = controller.state().groups();
+        assertEquals(List.of("Mine", ""), groups.stream().map(InstanceGroups.View::name).toList());
+        assertEquals(List.of("alpha"), groups.getFirst().instances());
+        assertEquals(List.of("beta"), groups.getLast().instances());
+    }
+
+    @Test
+    void movingAnInstanceWritesPrismsFileAndSurvivesPrismOverwritingIt() throws IOException {
+        var file = dir.resolve("instgroups.json");
+        var original = "{\"formatVersion\":\"1\",\"groups\":{}}";
+        Files.writeString(file, original);
+        controller.refresh();
+        drain();
+        var alpha = controller.state().instances().getFirst().instance();
+
+        controller.moveInstance(alpha, "Mine", "");
+        drain();
+        assertEquals("Mine", new PrismGroups(dir).read().get("alpha"));
+
+        Files.writeString(file, original);
+        controller.refresh();
+        drain();
+        assertEquals("Mine", new PrismGroups(dir).read().get("alpha"));
+    }
+
+    @Test
+    void groupsAndSubgroupsKeepTheirLooks() {
+        controller.refresh();
+        drain();
+
+        controller.saveInstanceGroup("", "Mine", "#ff0000", "line.house");
+        drain();
+        controller.saveSubgroup(new InstanceGroups.Sub("", "Mine", "Servers", "", ""));
+        drain();
+
+        var mine = controller.state().groups().getFirst();
+        assertEquals("#ff0000", mine.color());
+        var servers = mine.subgroups().getFirst();
+        assertFalse(servers.id().isEmpty());
+
+        controller.moveInstance(controller.state().instances().getFirst().instance(), "Mine", servers.id());
+        drain();
+        assertEquals(List.of("alpha"), controller.state().groups().getFirst().subgroups().getFirst().instances());
+
+        controller.deleteSubgroup(servers.id());
+        drain();
+        assertEquals(List.of("alpha"), controller.state().groups().getFirst().instances());
+
+        controller.deleteInstanceGroup("Mine");
+        drain();
+        assertEquals(List.of(""), controller.state().groups().stream().map(InstanceGroups.View::name).toList());
+    }
+
+    @Test
+    void aGroupFileThatCannotBeReadIsReportedAndKept() throws IOException {
+        Files.writeString(dir.resolve("instgroups.json"), "broken");
+        controller.refresh();
+        drain();
+
+        controller.moveInstance(controller.state().instances().getFirst().instance(), "Mine", "");
+        drain();
+
+        assertEquals("error.groups_file", controller.state().messageKey());
+        assertEquals("broken", Files.readString(dir.resolve("instgroups.json")));
     }
 
     private void findsTwoMods() {

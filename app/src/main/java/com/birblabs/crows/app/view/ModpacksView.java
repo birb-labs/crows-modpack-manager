@@ -7,6 +7,7 @@ import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.core.Provider;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Instance;
+import com.birblabs.crows.modpack.InstanceGroups;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Tag;
 import java.io.File;
@@ -62,7 +63,10 @@ public final class ModpacksView extends VBox {
 
     private final TextField instanceFilter = new TextField();
     private final Button newInstance = new Button();
-    private final FlowPane cards = new FlowPane(14, 14);
+    private final InstanceList cards;
+    private final GroupDialog groupDialog;
+    private final Button newGroup = new Button();
+    private boolean editingGroup;
     private final VBox home = new VBox(14);
     private final VBox instanceList;
     private final HBox sections = new HBox();
@@ -149,6 +153,21 @@ public final class ModpacksView extends VBox {
         var icons = new IconLibrary(userIcons);
         installed.icons(icons);
         installed.marks(marks);
+        this.groupDialog = new GroupDialog(() -> {
+            editingGroup = false;
+            update(view, state);
+        }, chooser, icons, userIcons, this::chooseIconFile);
+        this.cards = new InstanceList(actions, marks, icons, new InstanceList.Editing() {
+            @Override
+            public void group(InstanceGroups.View group) {
+                editGroup(group);
+            }
+
+            @Override
+            public void subgroup(String parent, InstanceGroups.View sub) {
+                editSubgroup(parent, sub);
+            }
+        });
         this.folderDialog = new FolderDialog(actions, () -> {
             editingFolder = false;
             update(view, state);
@@ -196,11 +215,15 @@ public final class ModpacksView extends VBox {
         newInstance.setGraphic(Icon.PLUS.node(18));
         newInstance.setMinWidth(Region.USE_PREF_SIZE);
         newInstance.setOnAction(event -> actions.newInstance());
-        cards.getStyleClass().add("cards");
+        newGroup.setId("instance-group-new");
+        newGroup.getStyleClass().addAll("ghost", "icon-button");
+        newGroup.setGraphic(Icon.FOLDER_PLUS.node(18));
+        newGroup.setMinWidth(Region.USE_PREF_SIZE);
+        newGroup.setOnAction(event -> editGroup(null));
         var scroll = new ScrollPane(cards);
         scroll.setFitToWidth(true);
         VBox.setVgrow(scroll, Priority.ALWAYS);
-        instanceList = new VBox(14, bar(instanceFilter, newInstance), scroll);
+        instanceList = new VBox(14, bar(instanceFilter, newGroup, newInstance), scroll);
         VBox.setVgrow(instanceList, Priority.ALWAYS);
         this.collections = new CollectionsPane(actions, images::get);
 
@@ -338,7 +361,10 @@ public final class ModpacksView extends VBox {
             instanceFilter.setPromptText(messages.get("modpacks.search_instance"));
             name(newInstance, messages.get("modpacks.new"));
             newInstance.setDisable(modpacks.busy());
+            name(newGroup, messages.get("groups.new"));
+            newGroup.setDisable(modpacks.busy());
             if (before == null || relabel || !before.instances().equals(modpacks.instances())
+                    || !before.groups().equals(modpacks.groups())
                     || before.open() != null || before.draft() != null || before.busy() != modpacks.busy()) {
                 cards();
             }
@@ -347,6 +373,7 @@ public final class ModpacksView extends VBox {
             keepFocus(section == Home.INSTANCES ? instanceFilter : sections.getChildren().getFirst());
             return;
         }
+        editingGroup = false;
         var root = open.instance().root();
         if (!root.equals(shown)) {
             shown = root;
@@ -396,7 +423,32 @@ public final class ModpacksView extends VBox {
         if (section == Home.COLLECTIONS) {
             collections.update(messages, state.library(), state.instances(), state.about(), state.busy());
         }
-        set(home, List.of(sections, section == Home.INSTANCES ? instanceList : collections));
+        set(home, List.of(sections, section == Home.COLLECTIONS ? collections
+                : editingGroup ? groupDialog : instanceList));
+    }
+
+    private void editGroup(InstanceGroups.View group) {
+        var name = group == null ? "" : group.name();
+        groupDialog.show(messages, messages.get(group == null ? "groups.new" : "groups.edit"), name,
+                group == null ? "" : group.color(), group == null ? "" : group.icon(),
+                (newName, color, icon) -> actions.saveInstanceGroup(name, newName, color, icon),
+                group == null ? null : () -> actions.deleteInstanceGroup(name));
+        openGroupDialog();
+    }
+
+    private void editSubgroup(String parent, InstanceGroups.View sub) {
+        var id = sub == null ? "" : sub.id();
+        groupDialog.show(messages, messages.get(sub == null ? "groups.new_sub" : "groups.edit_sub"),
+                sub == null ? "" : sub.name(), sub == null ? "" : sub.color(), sub == null ? "" : sub.icon(),
+                (name, color, icon) -> actions.saveSubgroup(new InstanceGroups.Sub(id, parent, name, color, icon)),
+                sub == null ? null : () -> actions.deleteSubgroup(id));
+        openGroupDialog();
+    }
+
+    private void openGroupDialog() {
+        editingGroup = true;
+        update(view, state);
+        groupDialog.field().requestFocus();
     }
 
     private void keepFocus(Node fallback) {
@@ -576,37 +628,7 @@ public final class ModpacksView extends VBox {
         if (state == null || messages == null) {
             return;
         }
-        var wanted = instanceFilter.getText().strip().toLowerCase(Locale.ROOT);
-        var nodes = new ArrayList<Node>();
-        for (var summary : state.instances()) {
-            var found = summary.instance();
-            if (!found.name().toLowerCase(Locale.ROOT).contains(wanted)) {
-                continue;
-            }
-            var title = new Label(found.name());
-            var details = new Label(summary.mods() < 0
-                    ? version(found)
-                    : version(found) + ", " + messages.count("modpacks.mod_count", summary.mods()));
-            details.getStyleClass().addAll("muted", "small");
-            var text = new VBox(title, details);
-            text.setMinWidth(0);
-            var row = new HBox(12, marks.node(found, summary.icon(), 40), text);
-            row.setAlignment(Pos.CENTER_LEFT);
-            var card = new Button();
-            card.setId("instance-" + found.root().getFileName());
-            card.setAccessibleText(found.name());
-            card.getStyleClass().add("instance-card");
-            card.setGraphic(row);
-            card.setPrefWidth(300);
-            card.setMaxWidth(300);
-            card.setDisable(state.busy());
-            card.setOnAction(event -> actions.open(found));
-            nodes.add(card);
-        }
-        if (nodes.isEmpty()) {
-            nodes.add(Ui.label(messages.get(state.busy() ? "modpacks.loading" : "modpacks.no_instances"), "muted"));
-        }
-        cards.getChildren().setAll(nodes);
+        cards.update(messages, state.instances(), state.groups(), instanceFilter.getText(), state.busy());
     }
 
     static String version(Instance instance) {

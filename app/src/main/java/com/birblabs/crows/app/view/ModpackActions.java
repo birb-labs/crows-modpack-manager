@@ -3,6 +3,7 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
+import com.birblabs.crows.modpack.InstanceGroups;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.SearchFilters;
@@ -56,6 +57,19 @@ public interface ModpackActions extends OrganizeActions {
     void selectVersion(String versionId);
 
     void closePage();
+
+    /** Moves an instance in Prism's groups, and into a subgroup when an id is given; an empty group is none. */
+    void moveInstance(Instance instance, String group, String subId);
+
+    /** Creates a group for an empty name, or changes one. */
+    void saveInstanceGroup(String name, String newName, String color, String icon);
+
+    /** A subgroup with an empty id is a new one. */
+    void saveSubgroup(InstanceGroups.Sub subgroup);
+
+    void deleteInstanceGroup(String name);
+
+    void deleteSubgroup(String id);
 
     /** Marks a search result to be installed together with others. */
     void pick(ProjectRef project, String title, boolean on);

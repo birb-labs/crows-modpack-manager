@@ -19,6 +19,8 @@ import com.birblabs.crows.modpack.History;
 import com.birblabs.crows.modpack.HistoryDiff;
 import com.birblabs.crows.modpack.Insight;
 import com.birblabs.crows.modpack.InstallPlan;
+import com.birblabs.crows.modpack.PrismGroups;
+import com.birblabs.crows.modpack.InstanceGroups;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Instances;
@@ -72,6 +74,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -82,7 +85,9 @@ public final class ModpacksController implements ModpackActions {
     private record Content(List<Installed> installed, List<Installed> companions, String undoable, String messageKey,
             JsonStore.Loaded<Organization> organization, JsonStore.Loaded<UserLibrary> library) {}
 
-    private record Listed(List<ModpacksState.Summary> summaries, JsonStore.Loaded<UserLibrary> library) {}
+    private record Listed(List<ModpacksState.Summary> summaries, JsonStore.Loaded<UserLibrary> library, Grouped grouped) {}
+
+    private record Grouped(InstanceGroups own, Map<String, String> prism) {}
 
     private record Created(Instance instance, List<ModpacksState.Summary> summaries) {}
 
@@ -113,6 +118,9 @@ public final class ModpacksController implements ModpackActions {
     private final Runnable onChange;
 
     private List<ModpacksState.Summary> summaries = List.of();
+    private final PrismGroups prismGroups;
+    private final JsonStore<InstanceGroups> groupStore;
+    private Grouped grouped = new Grouped(InstanceGroups.empty(), Map.of());
     private String messageKey;
     private ModRecord.Source messageSite;
     private String messageArg;
@@ -184,6 +192,9 @@ public final class ModpacksController implements ModpackActions {
             Path downloads, Path libraryFile, Executor background, Executor details, Executor identifier,
             Consumer<Runnable> ui, Runnable onChange) {
         this.instances = instances;
+        this.prismGroups = new PrismGroups(instances.folder().toAbsolutePath().getParent());
+        this.groupStore = new JsonStore<>(libraryFile.resolveSibling("instance-groups.json"), InstanceGroups.class,
+                InstanceGroups::empty);
         this.planner = planner;
         this.changes = changes;
         this.history = new History(planner);
@@ -208,8 +219,9 @@ public final class ModpacksController implements ModpackActions {
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
                 new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past, editor,
                 searchingNow(), check, new LinkedHashMap<>(picked));
+        var folders = summaries.stream().map(summary -> folder(summary.instance())).toList();
         return new ModpacksState(summaries, open, draft, pending > 0, messageKey, messageSite, user, messageArg,
-                Map.copyOf(about));
+                Map.copyOf(about), grouped.own().arrange(grouped.prism(), folders));
     }
 
     @Override
@@ -421,8 +433,9 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void refresh() {
-        run(() -> new Listed(summaries(), library.load()), listed -> {
+        run(() -> new Listed(summaries(), library.load(), grouped()), listed -> {
             summaries = listed.summaries();
+            grouped = listed.grouped();
             keep(listed.library());
             if (instance != null) {
                 load();
@@ -944,6 +957,75 @@ public final class ModpacksController implements ModpackActions {
                     planOfPicked = false;
                     closeChooser();
                 });
+    }
+
+    // Reads both files, writing again the moves Prism undid.
+    private Grouped grouped() {
+        var own = groupStore.load().value();
+        var prism = prismGroups.read();
+        var done = own.reconcile(prism);
+        if (done.state().equals(own) && done.write().isEmpty()) {
+            return new Grouped(own, prism);
+        }
+        try {
+            write(done);
+        } catch (ModrinthException e) {
+            // Tried again the next time the list is read.
+            return new Grouped(own, prism);
+        }
+        return new Grouped(done.state(), prismGroups.read());
+    }
+
+    // Prism's file first, so a group file that refuses the change leaves nothing half done.
+    private void write(InstanceGroups.Update update) {
+        update.write().forEach(prismGroups::assign);
+        groupStore.update(old -> update.state());
+    }
+
+    private void regroup(BiFunction<InstanceGroups, Map<String, String>, InstanceGroups.Update> change) {
+        if (pending > 0) {
+            return;
+        }
+        run(() -> {
+            var update = change.apply(groupStore.load().value(), prismGroups.read());
+            write(update);
+            return new Grouped(update.state(), prismGroups.read());
+        }, done -> grouped = done);
+    }
+
+    private static String folder(Instance instance) {
+        return instance.root().getFileName().toString();
+    }
+
+    @Override
+    public void moveInstance(Instance moved, String group, String subId) {
+        regroup((own, prism) -> own.assign(folder(moved), group, subId, prism.getOrDefault(folder(moved), "")));
+    }
+
+    @Override
+    public void saveInstanceGroup(String name, String newName, String color, String icon) {
+        if (!newName.isBlank()) {
+            regroup((own, prism) -> own.saveGroup(name, newName.strip(), color, icon, prism));
+        }
+    }
+
+    @Override
+    public void saveSubgroup(InstanceGroups.Sub sub) {
+        var kept = sub.id().isEmpty()
+                ? new InstanceGroups.Sub(UUID.randomUUID().toString(), sub.parent(), sub.name(), sub.color(),
+                        sub.icon())
+                : sub;
+        regroup((own, prism) -> new InstanceGroups.Update(own.saveSub(kept), Map.of()));
+    }
+
+    @Override
+    public void deleteInstanceGroup(String name) {
+        regroup((own, prism) -> own.deleteGroup(name, prism));
+    }
+
+    @Override
+    public void deleteSubgroup(String id) {
+        regroup((own, prism) -> new InstanceGroups.Update(own.deleteSub(id), Map.of()));
     }
 
     @Override
@@ -1938,9 +2020,12 @@ public final class ModpacksController implements ModpackActions {
             try {
                 if (target == null) {
                     var found = summaries();
+                    var groups = grouped();
                     ui.accept(() -> {
-                        if (token == generation && pending == 0 && summaries == known && !found.equals(known)) {
+                        if (token == generation && pending == 0 && summaries == known
+                                && (!found.equals(known) || !groups.equals(grouped))) {
                             summaries = found;
+                            grouped = groups;
                             onChange.run();
                         }
                     });
