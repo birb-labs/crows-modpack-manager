@@ -576,10 +576,12 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         var curseforge = catalogs.get(ModRecord.Source.CURSEFORGE);
+        // What is left over has to pay for the page the user opens next.
+        var reserve = FEWEST_REQUESTS + pageSize;
         details.execute(() -> {
             try {
                 for (var number : wanted) {
-                    if (request != queryRequest || curseforge.allowance() < FEWEST_REQUESTS) {
+                    if (request != queryRequest || curseforge.allowance() < reserve) {
                         return;
                     }
                     current.page(number);

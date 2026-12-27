@@ -36,7 +36,8 @@ public final class CurseForgeClient implements Catalog {
     private static final Gson GSON = new Gson();
     // The site lists no result past this one.
     private static final int MOST = 10_000;
-    private static final int MOST_MATCHES = 20;
+    // One lookup for each entry of the largest page, so none is listed twice.
+    private static final int MOST_MATCHES = 100;
     private static final int PAGE = 20;
     private static final int ALLOWED = 300;
     private static final Duration WINDOW = Duration.ofMinutes(15);

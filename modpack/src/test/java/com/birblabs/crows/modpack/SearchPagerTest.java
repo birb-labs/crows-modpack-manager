@@ -232,6 +232,29 @@ class SearchPagerTest {
     }
 
     @Test
+    void aShortBlockDoesNotHideThePagesAfterIt() {
+        fill(modrinth, "m", 120, 1);
+        modrinth.gap = 10;
+        var pager = pager(SearchSort.RELEVANCE, MODRINTH, 20);
+
+        assertEquals(6, pager.page(0).pages());
+        assertEquals("m119", slugs(pager.page(5)).getLast());
+    }
+
+    @Test
+    void aSiteThatCountedMoreThanItHasEndsWhereItRunsOut() {
+        fill(modrinth, "m", 80, 1);
+        modrinth.claimed = 200;
+        var pager = pager(SearchSort.RELEVANCE, MODRINTH, 20);
+
+        var page = pager.page(9);
+
+        assertEquals(3, page.number());
+        assertEquals(4, page.pages());
+        assertEquals("m79", slugs(page).getLast());
+    }
+
+    @Test
     void noResultsGiveOneEmptyPage() {
         var page = pager(SearchSort.RELEVANCE, MODRINTH, 20).page(0);
 
@@ -254,6 +277,8 @@ class SearchPagerTest {
         final List<Project> all = new ArrayList<>();
         ModrinthException failure;
         int calls;
+        int gap = -1;
+        int claimed = -1;
 
         Memory(ModRecord.Source source) {
             this.source = source;
@@ -275,7 +300,11 @@ class SearchPagerTest {
                 throw failure;
             }
             var from = Math.min(query.offset(), all.size());
-            return new Slice(List.copyOf(all.subList(from, Math.min(all.size(), from + limit))), all.size());
+            var found = new ArrayList<>(all.subList(from, Math.min(all.size(), from + limit)));
+            if (gap >= from && gap < from + found.size()) {
+                found.remove(gap - from);
+            }
+            return new Slice(List.copyOf(found), claimed < 0 ? all.size() : claimed);
         }
 
         @Override

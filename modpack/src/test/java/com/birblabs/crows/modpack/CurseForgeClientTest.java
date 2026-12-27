@@ -403,7 +403,7 @@ class CurseForgeClientTest {
     @Test
     void matchingAsksOnceForEachAddressWithTheQueryFilters() {
         server.json(API + "/search", 200, list(mod(238222, "m0", "")));
-        var others = IntStream.range(0, 25).mapToObj(i -> other("m" + i)).toList();
+        var others = IntStream.range(0, 130).mapToObj(i -> other("m" + i)).toList();
 
         var found = client.matching(query(ContentKind.MOD, Loader.FORGE, 40), others);
 
@@ -411,7 +411,7 @@ class CurseForgeClientTest {
                 .map(request -> URLDecoder.decode(request.path(), StandardCharsets.UTF_8))
                 .filter(path -> path.contains("/search?"))
                 .toList();
-        assertEquals(20, searches.size());
+        assertEquals(100, searches.size());
         for (var part : new String[] {"slug=m", "searchFilter=just enough", "gameVersion=1.20.1",
                 "modLoaderTypes=[\"Forge\"]", "index=0"}) {
             assertTrue(searches.stream().allMatch(path -> path.contains(part)), part + " in " + searches.getFirst());

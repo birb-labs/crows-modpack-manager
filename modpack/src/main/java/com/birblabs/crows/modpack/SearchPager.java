@@ -48,7 +48,7 @@ public final class SearchPager {
         private final Catalog catalog;
         private final boolean asked;
         private final Map<Integer, List<Project>> blocks = new HashMap<>();
-        private int total = -1;
+        private int counted = -1;
 
         Site(Catalog catalog, boolean asked) {
             this.catalog = catalog;
@@ -71,14 +71,25 @@ public final class SearchPager {
             } catch (ModrinthException e) {
                 throw new Lost(this, e);
             }
-            var found = slice.projects();
-            total = slice.total();
-            // A site that gives less than it counted ends there.
-            if (found.size() < Math.min(BLOCK, total - number * BLOCK)) {
-                total = number * BLOCK + found.size();
+            counted = slice.total();
+            blocks.put(number, slice.projects());
+            return slice.projects();
+        }
+
+        // Only an empty block proves the list is over: a short one may just have a gap.
+        int total() {
+            var empty = blocks.entrySet().stream()
+                    .filter(block -> block.getValue().isEmpty())
+                    .mapToInt(Map.Entry::getKey)
+                    .min();
+            if (empty.isEmpty()) {
+                return counted;
             }
-            blocks.put(number, found);
-            return found;
+            var before = blocks.get(empty.getAsInt() - 1);
+            var end = before == null
+                    ? empty.getAsInt() * BLOCK
+                    : (empty.getAsInt() - 1) * BLOCK + before.size();
+            return Math.min(counted, end);
         }
 
         Project get(int position) {
@@ -155,7 +166,11 @@ public final class SearchPager {
                 throw worst(reasons);
             }
             try {
+                var counts = first.total() + second.total();
                 var page = read(number, out, failures);
+                if (first.total() + second.total() < counts) {
+                    continue;
+                }
                 if (failures.isEmpty()) {
                     pages.put(page.number(), page);
                 }
@@ -186,7 +201,7 @@ public final class SearchPager {
     private List<Lost> sizes() {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var waiting = Stream.of(first, second)
-                    .filter(site -> site.asked && site.total < 0)
+                    .filter(site -> site.asked && site.counted < 0)
                     .map(site -> CompletableFuture.supplyAsync(() -> {
                         try {
                             site.block(0);
@@ -201,8 +216,8 @@ public final class SearchPager {
     }
 
     private Page read(int number, Set<Site> out, Map<String, String> failures) {
-        var a = first.asked && !out.contains(first) ? first.total : 0;
-        var b = second.asked && !out.contains(second) ? second.total : 0;
+        var a = first.asked && !out.contains(first) ? first.total() : 0;
+        var b = second.asked && !out.contains(second) ? second.total() : 0;
         var count = Math.max(1, (a + b + size - 1) / size);
         var shown = Math.max(0, Math.min(number, count - 1));
         var from = shown * size;
