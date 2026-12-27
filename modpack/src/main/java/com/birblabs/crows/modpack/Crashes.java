@@ -24,7 +24,7 @@ public final class Crashes {
     private static final int LIMIT = 2 << 20;
     // The log is closed a little after the report of the same failure.
     private static final Duration SAME_RUN = Duration.ofMinutes(2);
-    private static final Pattern FAILURE = Pattern.compile("/FATAL]|---- Minecraft Crash Report ----"
+    static final Pattern FAILURE = Pattern.compile("/FATAL]|---- Minecraft Crash Report ----"
             + "|Incompatible mods? (found|set)!|Missing or unsupported mandatory dependencies"
             + "|java\\.lang\\.OutOfMemoryError|UnsupportedClassVersionError|Mixin apply .{0,200}failed"
             + "|Unreported exception thrown|Failed to start Minecraft");
