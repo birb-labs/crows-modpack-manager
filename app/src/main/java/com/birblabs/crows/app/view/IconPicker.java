@@ -23,9 +23,9 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** Chooses one icon among the drawn, the pixel art or Prism's, and the user's own. */
+/** Chooses one icon among the drawn or Prism's, and the user's own. */
 final class IconPicker extends VBox {
-    private enum Style { LINE, PIXEL, PRISM, MINE }
+    private enum Style { LINE, PRISM, MINE }
 
     /** Prism's icons, offered in place of the drawn ones. */
     record Prism(List<String> keys, Function<String, String> name, Function<String, Node> picture) {}
@@ -59,8 +59,7 @@ final class IconPicker extends VBox {
         this.chosen = chosen;
         this.selected = selected;
         this.style = selected.startsWith("user.") ? Style.MINE
-                : prism != null ? Style.PRISM
-                : selected.startsWith("pixel.") ? Style.PIXEL : Style.LINE;
+                : prism != null ? Style.PRISM : Style.LINE;
         getStyleClass().add("icon-picker");
 
         search.setId("icon-search");
@@ -68,7 +67,7 @@ final class IconPicker extends VBox {
         search.textProperty().addListener((observable, before, value) -> draw());
         HBox.setHgrow(search, Priority.ALWAYS);
         var styles = new SegmentedControl<>("icon-style",
-                prism == null ? List.of(Style.LINE, Style.PIXEL, Style.MINE) : List.of(Style.PRISM, Style.MINE), style,
+                prism == null ? List.of(Style.LINE, Style.MINE) : List.of(Style.PRISM, Style.MINE), style,
                 value -> messages.get("icon.style." + value.name()), value -> {
                     style = value;
                     draw();
@@ -104,10 +103,9 @@ final class IconPicker extends VBox {
             shelves.getChildren().add(pane);
             return;
         }
-        var prefix = style == Style.PIXEL ? "pixel." : "line.";
         for (var category : IconLibrary.CATEGORIES) {
             var choices = library.entries().stream()
-                    .filter(entry -> entry.category().equals(category) && entry.key().startsWith(prefix))
+                    .filter(entry -> entry.category().equals(category))
                     .map(IconLibrary.Entry::key)
                     .filter(this::matches)
                     .map(this::choice)

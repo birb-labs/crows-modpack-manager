@@ -8,7 +8,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,10 +15,8 @@ import java.util.Map;
 import javafx.scene.Node;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
-import javafx.scene.paint.Color;
 import javafx.scene.shape.SVGPath;
 import javafx.scene.transform.Scale;
 
@@ -33,10 +30,8 @@ public final class IconLibrary {
     private static final String RESOURCES = "/com/birblabs/crows/app/icons/";
     private static final Map<String, Entry> ENTRIES = new LinkedHashMap<>();
     private static final Map<String, String> LINES = new HashMap<>();
-    private static final Map<String, Image> PIXELS = new HashMap<>();
     // An uploaded file never changes under its name, so it is decoded once.
     private static final Map<Path, Image> UPLOADED = new HashMap<>();
-    private static final int PIXEL_SCALE = 4;
 
     static {
         resource("line.tsv").lines().filter(row -> !row.isBlank()).forEach(row -> {
@@ -45,13 +40,6 @@ public final class IconLibrary {
             ENTRIES.put(key, new Entry(key, parts[1]));
             LINES.put(key, parts[2]);
         });
-        for (var block : resource("pixel.txt").strip().split("\n\n")) {
-            var rows = block.split("\n");
-            var header = rows[0].split(" ");
-            var key = "pixel." + header[0];
-            ENTRIES.put(key, new Entry(key, header[1]));
-            PIXELS.put(key, pixels(rows));
-        }
     }
 
     private final UserIcons users;
@@ -73,9 +61,7 @@ public final class IconLibrary {
     public Node node(String key, double size, String color) {
         if (ENTRIES.containsKey(key)) {
             var drawn = builtin(key, size);
-            if (LINES.containsKey(key)) {
-                paint(((Pane) drawn).getChildren().getFirst(), color);
-            }
+            paint(((Pane) drawn).getChildren().getFirst(), color);
             return drawn;
         }
         var image = picture(key);
@@ -95,8 +81,7 @@ public final class IconLibrary {
 
     /** One that comes with the program. */
     static Node builtin(String key, double size) {
-        var path = LINES.get(key);
-        return path != null ? line(path, size, null) : framed(PIXELS.get(key), size);
+        return line(LINES.get(key), size, null);
     }
 
     private Image picture(String key) {
@@ -144,30 +129,6 @@ public final class IconLibrary {
         box.setPrefSize(size, size);
         box.setMaxSize(size, size);
         box.setMouseTransparent(true);
-    }
-
-    // Each cell is repeated, so shrinking to the size shown keeps hard edges.
-    private static Image pixels(String[] rows) {
-        var palette = new HashMap<Character, Color>();
-        var grid = new ArrayList<String>();
-        for (var at = 1; at < rows.length; at++) {
-            if (rows[at].length() == 9 && rows[at].charAt(2) == '#') {
-                palette.put(rows[at].charAt(0), Color.web(rows[at].substring(2)));
-            } else {
-                grid.add(rows[at]);
-            }
-        }
-        var side = grid.size() * PIXEL_SCALE;
-        var image = new WritableImage(side, side);
-        for (var y = 0; y < side; y++) {
-            for (var x = 0; x < side; x++) {
-                var color = palette.get(grid.get(y / PIXEL_SCALE).charAt(x / PIXEL_SCALE));
-                if (color != null) {
-                    image.getPixelWriter().setColor(x, y, color);
-                }
-            }
-        }
-        return image;
     }
 
     private static String resource(String name) {

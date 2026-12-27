@@ -1,7 +1,5 @@
 package com.birblabs.crows.app.view;
 
-import static com.birblabs.crows.modpack.ModRecord.Source.CURSEFORGE;
-import static com.birblabs.crows.modpack.ModRecord.Source.MODRINTH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,22 +10,19 @@ import org.junit.jupiter.api.Test;
 
 class CategoryIconsTest {
     @Test
-    void every_category_has_a_picture_of_each_style_that_exists() {
+    void every_category_has_a_line_drawing_on_both_sites() {
         var known = new IconLibrary(UserIcons.none()).entries().stream().map(IconLibrary.Entry::key)
                 .collect(Collectors.toSet());
 
         Stream.concat(CategoryIcons.names().stream(), Stream.of("something new")).forEach(name -> {
-            var line = CategoryIcons.key(MODRINTH, name);
-            var pixel = CategoryIcons.key(CURSEFORGE, name);
-            assertTrue(line.startsWith("line.") && known.contains(line), name + " " + line);
-            assertTrue(pixel.startsWith("pixel.") && known.contains(pixel), name + " " + pixel);
+            var key = CategoryIcons.key(name);
+            assertTrue(key.startsWith("line.") && known.contains(key), name + " " + key);
         });
     }
 
     @Test
     void the_name_is_matched_whatever_its_case() {
-        assertEquals(CategoryIcons.key(MODRINTH, "game mechanics"), CategoryIcons.key(MODRINTH, "Game mechanics"));
-        assertEquals("line.wand-sparkles", CategoryIcons.key(MODRINTH, "Magic"));
-        assertEquals("pixel.wand", CategoryIcons.key(CURSEFORGE, "Magic"));
+        assertEquals(CategoryIcons.key("game mechanics"), CategoryIcons.key("Game mechanics"));
+        assertEquals("line.wand-sparkles", CategoryIcons.key("Magic"));
     }
 }

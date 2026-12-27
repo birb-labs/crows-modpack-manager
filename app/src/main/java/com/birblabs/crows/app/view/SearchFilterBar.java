@@ -309,7 +309,7 @@ final class SearchFilterBar extends VBox {
                 continue;
             }
             var chosen = current.tags().contains(tag);
-            var picture = IconLibrary.builtin(CategoryIcons.key(source, tag.name()), 16);
+            var picture = IconLibrary.builtin(CategoryIcons.key(tag.name()), 16);
             chips.getChildren().add(chip("category-" + id + "-" + tag.name(), tag.name(), picture, chosen,
                     () -> send(current.withTags(toggled(current.tags(), tag, !chosen)))));
         }

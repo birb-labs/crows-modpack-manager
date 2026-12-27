@@ -110,17 +110,13 @@ class IconPickerTest {
     }
 
     @Test
-    void showsThePixelIcons() {
+    void offersOnlyLineDrawingsAndTheUsersOwn() {
         FxToolkit.run(() -> {
-            var picker = shown("");
+            var picker = shown("pixel.sword");
 
-            press(picker, "icon-style-PIXEL");
-
-            var first = new IconLibrary(users).entries().stream()
-                    .filter(entry -> entry.key().startsWith("pixel."))
-                    .findFirst().orElseThrow();
-            assertTrue(present(picker, "icon-" + first.key()));
-            assertTrue(!present(picker, "icon-line.sword"));
+            assertTrue(!present(picker, "icon-style-PIXEL"));
+            assertTrue(present(picker, "icon-style-LINE") && present(picker, "icon-style-MINE"));
+            assertTrue(present(picker, "icon-line.sword"));
         });
     }
 

@@ -33,9 +33,9 @@ class IconLibraryTest {
     }
 
     @Test
-    void offers_many_icons_in_both_styles() {
+    void offers_many_line_icons_and_no_other_kind() {
         assertTrue(count("line.") >= 150);
-        assertTrue(count("pixel.") >= 40);
+        assertEquals(library.entries().size(), count("line."));
         assertEquals(library.entries().size(), library.entries().stream().map(IconLibrary.Entry::key).distinct()
                 .count());
     }
@@ -83,6 +83,7 @@ class IconLibraryTest {
                 assertNotNull(library.node(icon.name(), 16, ""));
             }
             assertNotNull(library.node("line.nope", 16, ""));
+            assertFalse(library.node("pixel.sword", 16, "") instanceof StackPane, "drawn as a folder");
             assertNotNull(library.node("user.nope.png", 16, ""));
             assertNotNull(library.node("", 16, ""));
         });
