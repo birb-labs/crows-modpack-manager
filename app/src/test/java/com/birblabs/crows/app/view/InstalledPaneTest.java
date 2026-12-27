@@ -351,10 +351,16 @@ class InstalledPaneTest {
             var mods = List.of(mod("a", "modrinth", true, false));
             var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
 
+            for (var sheet : List.of("theme", "dark")) {
+                pane.getScene().getStylesheets().add(InstalledPane.class
+                        .getResource("/com/birblabs/crows/app/" + sheet + ".css").toExternalForm());
+            }
+            pane.getScene().getRoot().applyCss();
+            pane.getScene().getRoot().layout();
+
             var toggle = FxToolkit.find(pane, ToggleButton.class, "toggle-a.jar");
-            var track = (Region) toggle.getGraphic();
-            assertEquals(28, track.getMaxWidth());
-            assertEquals(14, track.getMaxHeight());
+            assertTrue(toggle.getWidth() <= 32 && toggle.getHeight() <= 16,
+                    toggle.getWidth() + " x " + toggle.getHeight());
         });
     }
 

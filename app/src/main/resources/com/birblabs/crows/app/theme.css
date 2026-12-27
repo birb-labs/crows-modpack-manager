@@ -42,10 +42,10 @@
 .segmented .toggle-button:selected { -fx-background-color: -c-teal; -fx-text-fill: -c-ink; -fx-font-family: "Barlow SemiBold"; }
 .segmented .toggle-button:focused { -fx-border-color: -c-amber-hover; }
 
-.toggle-button.switch { -fx-background-color: -c-line; -fx-background-radius: 10; -fx-padding: 2; -fx-content-display: graphic-only; -fx-border-color: transparent; -fx-border-radius: 10; }
+.toggle-button.switch { -fx-background-color: -c-line; -fx-background-radius: 10; -fx-padding: 2; -fx-content-display: graphic-only; -fx-border-color: transparent; -fx-border-radius: 10; -fx-min-height: 16; -fx-pref-height: 16; -fx-max-height: 16; }
 .toggle-button.switch:selected { -fx-background-color: -c-amber; }
 .toggle-button.switch:focused { -fx-border-color: -c-amber-hover; -fx-border-width: 2; }
-.switch .thumb { -fx-background-color: -c-ink; -fx-background-radius: 7; -fx-pref-width: 14px; -fx-pref-height: 14px; }
+.switch .thumb { -fx-background-color: -c-ink; -fx-background-radius: 6; -fx-pref-width: 12px; -fx-pref-height: 12px; }
 
 .footer { -fx-background-color: -c-bar; -fx-border-color: -c-line transparent transparent transparent; -fx-padding: 10 20; }
 .footer .label { -fx-font-size: 13px; }
