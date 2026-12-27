@@ -474,7 +474,7 @@ final class ModPage extends VBox {
             links("details.required", facts.required(), true);
             links("details.optional", facts.optional(), true);
             section("details.dependents", facts.dependents().stream()
-                    .<Node>map(file -> Ui.label(title(file)))
+                    .<Node>map(file -> Ui.label(facts.names().getOrDefault(file, title(file))))
                     .toList());
             links("details.incompatible", facts.incompatible(), false);
         }

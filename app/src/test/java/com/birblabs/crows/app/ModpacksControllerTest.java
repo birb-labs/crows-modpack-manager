@@ -461,6 +461,23 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void removingAPackAModNeedsWarns() throws IOException {
+        mod("alpha", "c", "c.jar", "pack");
+        var index = Files.createDirectories(mods("alpha").resolveSibling("resourcepacks").resolve(".index"));
+        Files.writeString(index.resolveSibling("pack.zip"), "p");
+        Files.writeString(index.resolve("pack.pw.toml"),
+                "filename = 'pack.zip'\nname = 'Pack'\n[update.modrinth]\nmod-id = 'pack'\nversion = 'pack-1'\n");
+        openAlpha();
+        controller.kind(ContentKind.RESOURCE_PACK);
+        drain();
+
+        controller.remove(installed("Pack"));
+        drain();
+
+        assertEquals(List.of("C"), open().warnings());
+    }
+
+    @Test
     void removingSeveralIsOneUndoStep() throws IOException {
         mod("alpha", "c", "c.jar");
         openAlpha();

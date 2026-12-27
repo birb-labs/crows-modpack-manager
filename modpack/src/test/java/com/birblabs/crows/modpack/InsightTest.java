@@ -76,6 +76,16 @@ class InsightTest {
     }
 
     @Test
+    void the_files_that_depend_or_clash_are_named() {
+        var app = mod("app", true, "lib");
+        var lib = mod("lib", true);
+
+        var facts = Insight.of(List.of(app, lib), Map.of(), Map.of(), Map.of());
+
+        assertEquals("Mod app", facts.get(lib.file()).names().get(app.file()));
+    }
+
+    @Test
     void what_is_there_under_the_other_sites_name_is_not_missing() {
         var app = mod(CURSEFORGE, "99", true);
         var twin = mod("lib-mr", true);

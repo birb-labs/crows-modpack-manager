@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -18,9 +19,17 @@ public final class Insight {
 
     public record Link(ProjectRef project, String title, Optional<Path> file, State state) {}
 
-    /** Dependents are the files that require this one; conflicts are enabled files that clash with it. */
+    /**
+     * Dependents are the files that require this one; conflicts are enabled files that clash with it. Both may
+     * be of another kind of content than what is listed, so their titles come along.
+     */
     public record Facts(List<Link> required, List<Link> optional, List<Path> dependents, List<Link> incompatible,
-            List<Path> conflicts, boolean unusedLibrary) {
+            List<Path> conflicts, boolean unusedLibrary, Map<Path, String> names) {
+        public Facts(List<Link> required, List<Link> optional, List<Path> dependents, List<Link> incompatible,
+                List<Path> conflicts, boolean unusedLibrary) {
+            this(required, optional, dependents, incompatible, conflicts, unusedLibrary, Map.of());
+        }
+
         public List<Link> missing() {
             return required.stream()
                     .filter(link -> link.state() == State.MISSING || link.state() == State.DISABLED)
@@ -93,6 +102,8 @@ public final class Insight {
                         && mod.item().record().orElseThrow().requiredProjects().isEmpty())
                 .map(mod -> mod.ref().source())
                 .collect(Collectors.toSet());
+        var titles = installed.stream()
+                .collect(Collectors.toMap(Installed::file, Installed::title, (first, second) -> first));
         var facts = new LinkedHashMap<Path, Facts>();
         for (var mod : present) {
             var file = mod.item().file();
@@ -103,7 +114,11 @@ public final class Insight {
                     used ? List.copyOf(dependents.get(file)) : List.of(), incompatible.getOrDefault(file, List.of()),
                     conflicts.containsKey(file) ? List.copyOf(conflicts.get(file)) : List.of(),
                     library && !used && !unsure
-                            && silent.stream().allMatch(source -> source == mod.ref().source())));
+                            && silent.stream().allMatch(source -> source == mod.ref().source()),
+                    Stream.concat(dependents.getOrDefault(file, new LinkedHashSet<>()).stream(),
+                                    conflicts.getOrDefault(file, new LinkedHashSet<>()).stream())
+                            .distinct()
+                            .collect(Collectors.toMap(Function.identity(), titles::get))));
         }
         return facts;
     }

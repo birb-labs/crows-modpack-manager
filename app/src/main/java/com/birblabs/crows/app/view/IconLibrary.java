@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -33,6 +34,8 @@ public final class IconLibrary {
     private static final Map<String, Entry> ENTRIES = new LinkedHashMap<>();
     private static final Map<String, String> LINES = new HashMap<>();
     private static final Map<String, Image> PIXELS = new HashMap<>();
+    // An uploaded file never changes under its name, so it is decoded once.
+    private static final Map<Path, Image> UPLOADED = new HashMap<>();
     private static final int PIXEL_SCALE = 4;
 
     static {
@@ -97,14 +100,16 @@ public final class IconLibrary {
     }
 
     private Image picture(String key) {
-        return users.file(key).map(file -> {
-            try {
-                var image = new Image(new ByteArrayInputStream(Files.readAllBytes(file)));
-                return image.isError() ? null : image;
-            } catch (IOException e) {
-                return null;
-            }
-        }).orElse(null);
+        return users.file(key).map(file -> UPLOADED.computeIfAbsent(file, IconLibrary::decoded)).orElse(null);
+    }
+
+    private static Image decoded(Path file) {
+        try {
+            var image = new Image(new ByteArrayInputStream(Files.readAllBytes(file)));
+            return image.isError() ? null : image;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     private static Node line(String path, double size, String color) {

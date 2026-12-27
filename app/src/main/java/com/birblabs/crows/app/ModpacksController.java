@@ -1288,7 +1288,9 @@ public final class ModpacksController implements ModpackActions {
             return;
         }
         var files = targets.stream().map(Installed::file).toList();
-        var staying = installed.stream().filter(item -> !files.contains(item.file())).toList();
+        var staying = joined(installed, companions).stream()
+                .filter(item -> !files.contains(item.file()))
+                .toList();
         var needing = targets.stream()
                 .flatMap(target -> Planner.dependents(
                         Stream.concat(staying.stream(), Stream.of(target)).toList(), target,

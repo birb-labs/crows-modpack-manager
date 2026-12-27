@@ -470,7 +470,8 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             }
             if (!facts.conflicts().isEmpty()) {
                 warnings.add(messages.get("warning.conflict", facts.conflicts().stream()
-                        .map(file -> titles.getOrDefault(file, file.getFileName().toString()))
+                        .map(file -> titles.getOrDefault(file,
+                                facts.names().getOrDefault(file, file.getFileName().toString())))
                         .collect(Collectors.joining(", "))));
             }
             if (facts.unusedLibrary()) {

@@ -3,6 +3,7 @@ package com.birblabs.crows.app.view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.app.UserIcons;
@@ -11,6 +12,13 @@ import com.birblabs.crows.core.Messages;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import java.io.IOException;
+import java.nio.file.Files;
+import javafx.scene.Node;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.layout.StackPane;
+import org.junit.jupiter.api.io.TempDir;
 
 class IconLibraryTest {
     private final IconLibrary library = new IconLibrary(new UserIcons(Path.of("build/no-icons")));
@@ -45,6 +53,26 @@ class IconLibraryTest {
                 assertFalse(messages.get("icon.category." + category).contains("icon."), category);
             }
         }
+    }
+
+    private static Image shown(Node node) {
+        return ((ImageView) ((StackPane) node).getChildren().getFirst()).getImage();
+    }
+
+    @Test
+    void a_picture_of_the_users_is_read_once(@TempDir Path dir) throws IOException {
+        var users = new UserIcons(dir.resolve("icons"));
+        var key = users.add(Files.writeString(dir.resolve("a.svg"), """
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+                  <rect width="24" height="24" fill="#00ff00"/>
+                </svg>"""));
+        FxToolkit.run(() -> {
+            var first = shown(new IconLibrary(users).node(key, 16, ""));
+
+            assertSame(first, shown(new IconLibrary(users).node(key, 32, "")));
+            users.remove(key);
+            assertFalse(new IconLibrary(users).node(key, 16, "") instanceof StackPane);
+        });
     }
 
     @Test
