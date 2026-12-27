@@ -124,6 +124,7 @@ public final class ModpacksController implements ModpackActions {
     private final Map<ProjectRef, Catalog.About> about = new ConcurrentHashMap<>();
     private final Map<ProjectRef, List<ProjectVersion.Dependency>> declared = new ConcurrentHashMap<>();
     private Discovery.Results found;
+    private int shownPage;
     // What found answers, so asking for more continues the same search.
     private SearchQuery asked;
     private volatile int queryRequest;
@@ -156,6 +157,7 @@ public final class ModpacksController implements ModpackActions {
     private int checkRequest;
     private final Sums sums = new Sums();
     private static final String HISTORY_FAILED = "modpacks.history_failed";
+    private static final int SHOWN = 20;
 
     // A confirmed change waiting for files only the user can download.
     private List<Changes.Step> held = List.of();
@@ -189,8 +191,9 @@ public final class ModpacksController implements ModpackActions {
 
     public ModpacksState state() {
         var open = instance == null ? null : new ModpacksState.Open(instance, kind, searching, filter, installed,
-                new LinkedHashMap<>(updates), found == null ? List.of() : found.entries(),
-                found != null && found.further(), found == null ? Map.of() : found.failures(), page, plan, warnings,
+                new LinkedHashMap<>(updates), onPage(),
+                found != null && (shownPage + 1 < pages() || found.further()),
+                found == null ? Map.of() : found.failures(), page, plan, warnings,
                 undoable, new LinkedHashMap<>(twins), blocked, facts, Map.copyOf(about),
                 new LinkedHashMap<>(latest), panel, chooser, organization.shelf(kind), past, editor,
                 searchingNow(), check);
@@ -477,10 +480,11 @@ public final class ModpacksController implements ModpackActions {
         choices();
         var wanted = wanted(text);
         var request = ++queryRequest;
-        run(() -> request == queryRequest ? discovery.search(wanted) : null, results -> {
+        run(() -> request == queryRequest ? filled(wanted, discovery.search(wanted), 0) : null, results -> {
             if (results != null && request == queryRequest) {
                 found = results;
                 asked = wanted;
+                shownPage = 0;
                 latestVersions();
             }
         });
@@ -503,7 +507,8 @@ public final class ModpacksController implements ModpackActions {
 
     private ModpacksState.Searching searchingNow() {
         var offered = tags.getOrDefault(kind, new Discovery.Tags(List.of(), false));
-        return new ModpacksState.Searching(filtersNow(), offered.offered(), versions, offered.complete());
+        return new ModpacksState.Searching(filtersNow(), offered.offered(), versions, offered.complete(), shownPage,
+                pages());
     }
 
     private SearchFilters filtersNow() {
@@ -574,16 +579,43 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
-    public void more() {
-        if (instance == null || found == null || !found.further() || pending > 0) {
+    public void resultsPage(int number) {
+        if (instance == null || found == null || number < 0 || pending > 0) {
             return;
         }
         var shown = found;
         var wanted = asked;
-        run(() -> discovery.more(wanted, shown), results -> {
+        run(() -> filled(wanted, shown, number), results -> {
             found = results;
+            shownPage = Math.min(number, pages() - 1);
             latestVersions();
         });
+    }
+
+    // Sites are asked only while the page wanted is short and they keep bringing something.
+    private Discovery.Results filled(SearchQuery wanted, Discovery.Results results, int number) {
+        var needed = (number + 1) * SHOWN;
+        while (results.entries().size() < needed && results.further()) {
+            var before = results.entries().size();
+            results = discovery.more(wanted, results);
+            if (results.entries().size() == before) {
+                break;
+            }
+        }
+        return results;
+    }
+
+    private int pages() {
+        return found == null ? 1 : Math.max(1, (found.entries().size() + SHOWN - 1) / SHOWN);
+    }
+
+    private List<Discovery.Listing> onPage() {
+        if (found == null) {
+            return List.of();
+        }
+        var entries = found.entries();
+        var from = Math.min(shownPage * SHOWN, entries.size());
+        return List.copyOf(entries.subList(from, Math.min(from + SHOWN, entries.size())));
     }
 
     private void latestVersions() {
@@ -592,7 +624,7 @@ public final class ModpacksController implements ModpackActions {
         var target = instance;
         var content = kind;
         var loaders = loaders();
-        var refs = found.entries().stream()
+        var refs = onPage().stream()
                 .map(entry -> entry.shown().ref())
                 .filter(ref -> !latest.containsKey(ref))
                 .toList();
@@ -1833,6 +1865,7 @@ public final class ModpacksController implements ModpackActions {
         twins.clear();
         facts = Map.of();
         found = null;
+        shownPage = 0;
         latest.clear();
         searchRequest++;
         page = null;

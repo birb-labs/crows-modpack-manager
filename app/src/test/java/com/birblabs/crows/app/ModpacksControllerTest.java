@@ -833,31 +833,84 @@ class ModpacksControllerTest {
         assertEquals(1, asked("categoryIds="));
     }
 
-    @Test
-    void morePagesUntilBothRunOut() {
-        openAlpha();
+    private void findsFortyMods() {
         server.json("/search", 200, hits(IntStream.range(0, 20).mapToObj(i -> "m" + i).toArray(String[]::new)));
         forgeSearch(IntStream.range(0, 20).mapToObj(i -> forgeMod(100 + i, "c" + i)).toArray(String[]::new));
         server.json("/projects", 200, "[]");
+    }
+
+    @Test
+    void resultsComeInPagesOfTwenty() {
+        openAlpha();
+        findsFortyMods();
         controller.searching(true);
         drain();
-        assertEquals(40, found().size());
+        var first = found();
+        assertEquals(20, first.size());
+        assertEquals(2, open().search().pages());
+        assertEquals(0, open().search().page());
         assertTrue(open().further());
+
+        var before = server.requests.size();
+        controller.resultsPage(1);
+        drain();
+
+        assertEquals(20, found().size());
+        assertEquals(1, open().search().page());
+        assertTrue(first.stream().noneMatch(found()::contains));
+        assertEquals(0, asked("offset=20"));
+        assertTrue(server.requests.size() > before);
 
         server.json("/search", 200, hits("last"));
         forgeSearch();
-        controller.more();
+        controller.resultsPage(2);
         drain();
 
-        assertEquals(41, found().size());
+        assertEquals(List.of("last"), found());
+        assertEquals(2, open().search().page());
+        assertEquals(3, open().search().pages());
         assertFalse(open().further());
         assertEquals(1, asked("offset=20"));
         assertEquals(1, asked("index=20"));
 
-        var before = server.requests.size();
-        controller.more();
+        controller.resultsPage(3);
         drain();
-        assertEquals(before, server.requests.size());
+        assertEquals(2, open().search().page());
+
+        controller.resultsPage(0);
+        drain();
+        assertEquals(first, found());
+        assertTrue(open().further());
+    }
+
+    @Test
+    void versionsAreAskedOnlyForThePageOnScreen() {
+        openAlpha();
+        findsFortyMods();
+        controller.searching(true);
+        drain();
+
+        assertEquals(1, asked("/project/m0/version"));
+        assertEquals(0, asked("/project/m10/version"));
+
+        controller.resultsPage(1);
+        drain();
+        assertEquals(1, asked("/project/m10/version"));
+    }
+
+    @Test
+    void aNewSearchStartsAtTheFirstPage() {
+        openAlpha();
+        findsFortyMods();
+        controller.searching(true);
+        drain();
+        controller.resultsPage(1);
+        drain();
+
+        controller.search("m");
+        drain();
+
+        assertEquals(0, open().search().page());
     }
 
     @Test

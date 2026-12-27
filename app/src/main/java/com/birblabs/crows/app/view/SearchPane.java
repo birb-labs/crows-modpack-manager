@@ -6,6 +6,7 @@ import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.UserLibrary;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -15,7 +16,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuButton;
@@ -26,10 +29,11 @@ import javafx.scene.layout.VBox;
 
 /** What a search found. What is already installed is dimmed. */
 final class SearchPane extends VBox implements ItemTable.Cells {
+    private static final int NEIGHBOURS = 3;
     private final ModpackActions actions;
     private final SearchFilterBar filters;
     private final ItemTable table;
-    private final Button more = new Button();
+    private final HBox pager = new HBox(6);
     private final VBox missing = new VBox(8);
     private final Map<String, Discovery.Listing> found = new HashMap<>();
     private Messages messages;
@@ -45,11 +49,10 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         this.table = new ItemTable("search-results", false, images);
         table.withoutFilter();
         table.onOpen(key -> page(found.get(key)));
-        more.setId("search-more");
-        more.getStyleClass().add("ghost");
-        more.setOnAction(event -> actions.more());
+        pager.setId("search-pages");
+        pager.setAlignment(Pos.CENTER);
         VBox.setVgrow(table, Priority.ALWAYS);
-        getChildren().addAll(filters, missing, table, more);
+        getChildren().addAll(filters, missing, table, pager);
     }
 
     HBox tools() {
@@ -74,10 +77,8 @@ final class SearchPane extends VBox implements ItemTable.Cells {
                 .toList());
         missing.setVisible(!open.missing().isEmpty());
         missing.setManaged(!open.missing().isEmpty());
-        // Asking for more keeps the place; a new search starts at the top.
-        var appended = !results.isEmpty() && open.results().size() >= results.size()
-                && shown(open.results().subList(0, results.size())).equals(shown(results));
-        var changed = !results.equals(open.results());
+        // Another page or search starts at the top.
+        var changed = !shown(results).equals(shown(open.results()));
         results = open.results();
         found.clear();
         var rows = results.stream().map(entry -> {
@@ -89,13 +90,28 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         table.viewing(open.page() == null ? null : key(open.page().project().ref()));
         table.update(messages, rows, columns, messages.get(busy ? "modpacks.loading" : rows.isEmpty() ? "modpacks.no_results" : "modpacks.no_match"),
                 this);
-        if (changed && !appended) {
+        if (changed) {
             table.top();
         }
-        more.setVisible(open.further());
-        more.setManaged(open.further());
-        more.setText(messages.get("modpacks.more").toUpperCase(locale));
-        more.setDisable(busy);
+        pages(locale, open);
+    }
+
+    // Pages already loaded are numbered; the sites do not say how many there are in all.
+    private void pages(Locale locale, ModpacksState.Open open) {
+        var current = open.search().page();
+        var total = open.search().pages();
+        var paged = total > 1 || open.further();
+        pager.setVisible(paged);
+        pager.setManaged(paged);
+        var buttons = new ArrayList<Node>();
+        buttons.add(Ui.button("search-prev", messages.get("modpacks.previous").toUpperCase(locale), "ghost",
+                busy || current == 0, () -> actions.resultsPage(current - 1)));
+        IntStream.range(Math.max(0, current - NEIGHBOURS), Math.min(total, current + NEIGHBOURS + 1))
+                .forEach(number -> buttons.add(Ui.button("search-page-" + number, String.valueOf(number + 1),
+                        number == current ? "primary" : "ghost", busy, () -> actions.resultsPage(number))));
+        buttons.add(Ui.button("search-next", messages.get("modpacks.next").toUpperCase(locale), "ghost",
+                busy || !open.further(), () -> actions.resultsPage(current + 1)));
+        pager.getChildren().setAll(buttons);
     }
 
     static ItemRow row(Discovery.Listing entry, ProjectVersion latest, boolean present) {

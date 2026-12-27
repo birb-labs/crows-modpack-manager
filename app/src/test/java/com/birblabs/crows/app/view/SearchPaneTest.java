@@ -38,6 +38,7 @@ import javafx.scene.control.MenuButton;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -113,6 +114,56 @@ class SearchPaneTest {
         return new ModpacksState.Open(instance, ContentKind.MOD, true, "", List.of(), Map.of(), results, false,
                 Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null, null,
                 com.birblabs.crows.modpack.Shelf.EMPTY, null, null, filtered(defaults()), null);
+    }
+
+    private static ModpacksState.Open onPage(int page, int pages, boolean further) {
+        var open = searching("a");
+        var search = new ModpacksState.Searching(defaults(), List.of(), List.of(), true, page, pages);
+        return new ModpacksState.Open(open.instance(), ContentKind.MOD, true, "", List.of(), Map.of(), open.results(),
+                further, Map.of(), null, null, List.of(), null, Map.of(), List.of(), Map.of(), Map.of(), Map.of(), null,
+                null, com.birblabs.crows.modpack.Shelf.EMPTY, null, null, search, null);
+    }
+
+    @Test
+    void the_pages_can_be_walked() {
+        FxToolkit.run(() -> {
+            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
+            pane.update(Views.MESSAGES, Locale.US, onPage(1, 3, true), Column.defaults(), false);
+
+            FxToolkit.find(pane, Button.class, "search-prev").fire();
+            FxToolkit.find(pane, Button.class, "search-next").fire();
+            FxToolkit.find(pane, Button.class, "search-page-2").fire();
+
+            assertEquals(List.of("resultsPage 0", "resultsPage 2", "resultsPage 2"), views.calls);
+            assertTrue(FxToolkit.find(pane, Button.class, "search-page-1").getStyleClass().contains("primary"));
+
+            pane.update(Views.MESSAGES, Locale.US, onPage(2, 3, false), Column.defaults(), false);
+            assertTrue(FxToolkit.find(pane, Button.class, "search-next").isDisabled());
+        });
+    }
+
+    @Test
+    void many_pages_show_only_those_around_the_current_one() {
+        FxToolkit.run(() -> {
+            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
+            pane.update(Views.MESSAGES, Locale.US, onPage(9, 20, true), Column.defaults(), false);
+
+            FxToolkit.find(pane, Button.class, "search-page-6");
+            FxToolkit.find(pane, Button.class, "search-page-12");
+            assertThrows(AssertionError.class, () -> FxToolkit.find(pane, Button.class, "search-page-5"));
+            assertThrows(AssertionError.class, () -> FxToolkit.find(pane, Button.class, "search-page-13"));
+        });
+    }
+
+    @Test
+    void a_single_page_needs_no_pager() {
+        FxToolkit.run(() -> {
+            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
+
+            pane.update(Views.MESSAGES, Locale.US, onPage(0, 1, false), Column.defaults(), false);
+
+            assertTrue(!FxToolkit.find(pane, HBox.class, "search-pages").isManaged());
+        });
     }
 
     private static final SearchTag MAGIC = new SearchTag("Magic", "magic", 419);

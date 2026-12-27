@@ -35,7 +35,7 @@ public interface ModpackActions extends OrganizeActions {
 
     void search(String text);
 
-    void more();
+    void resultsPage(int number);
 
     /** Searches again with these; null goes back to what suits the instance. */
     void filters(SearchFilters filters);
