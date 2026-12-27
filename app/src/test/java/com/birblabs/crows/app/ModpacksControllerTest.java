@@ -30,6 +30,7 @@ import com.birblabs.crows.modpack.ModrinthClient;
 import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.SearchFilters;
+import com.birblabs.crows.modpack.SearchQuery;
 import com.birblabs.crows.modpack.SearchSort;
 import com.birblabs.crows.modpack.SearchTag;
 import com.birblabs.crows.modpack.ProjectRef;
@@ -71,12 +72,14 @@ class ModpacksControllerTest {
     @TempDir
     Path dir;
 
+    private CurseForgeClient forge;
+
     @BeforeEach
     void start() throws IOException {
         instance("alpha", "Alpha");
         mod("alpha", "a", "a-1.jar");
         var client = new ModrinthClient(server.uri(), "tests");
-        var forge = new CurseForgeClient(server::uri, () -> "session", "tests");
+        forge = new CurseForgeClient(server::uri, () -> "session", "tests");
         controller = new ModpacksController(new Instances(dir.resolve("instances"), dir.resolve("own")),
                 new Planner(client, forge, () -> preferred), new Changes(dir.resolve("undo"), client, target -> running),
                 new Discovery(client, forge, () -> preferred),
@@ -992,6 +995,64 @@ class ModpacksControllerTest {
         drain();
         assertEquals(first, found());
         assertTrue(open().further());
+    }
+
+    private void findsFiveHundredMods() {
+        var hits = hits(IntStream.range(0, 50).mapToObj(i -> "m" + i).toArray(String[]::new));
+        server.json("/search", 200, hits.substring(0, hits.length() - 1) + ",\"total_hits\":500}");
+        forgeSearch();
+        server.json("/projects", 200, "[]");
+    }
+
+    @Test
+    void theOtherPagesOfTheWindowAreReadAhead() {
+        openAlpha();
+        findsFiveHundredMods();
+
+        controller.searching(true);
+        drain();
+
+        assertEquals(1, asked("offset=50&"));
+        assertEquals(0, asked("offset=100&"));
+        var before = asked("/search?");
+        controller.resultsPage(3);
+        assertEquals(3, open().search().page());
+        drain();
+        assertTrue(asked("/search?") > before);
+        assertEquals(1, asked("offset=100&"));
+    }
+
+    @Test
+    void readingAheadStopsWhenCurseForgeTakesFewMoreRequests() {
+        openAlpha();
+        findsFiveHundredMods();
+        var query = new SearchQuery("", ContentKind.MOD, SearchFilters.of("1.20.1", Optional.empty()), 0);
+        for (var i = 0; i < 200; i++) {
+            forge.slice(query, 20);
+        }
+
+        controller.searching(true);
+        drain();
+
+        assertEquals(0, asked("offset=50&"));
+    }
+
+    @Test
+    void anotherPageSizeStartsOver() {
+        openAlpha();
+        findsFiveHundredMods();
+        controller.searching(true);
+        drain();
+        controller.resultsPage(1);
+        drain();
+
+        controller.pageSize(50);
+        drain();
+
+        assertEquals(0, open().search().page());
+        assertEquals(10, open().search().pages());
+        assertEquals(50, open().search().size());
+        assertEquals(50, found().size());
     }
 
     @Test

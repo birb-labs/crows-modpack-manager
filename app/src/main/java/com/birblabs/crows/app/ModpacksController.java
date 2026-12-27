@@ -163,7 +163,8 @@ public final class ModpacksController implements ModpackActions {
     private int checkRequest;
     private final Sums sums = new Sums();
     private static final String HISTORY_FAILED = "modpacks.history_failed";
-    private static final int SHOWN = 20;
+    private static final int FEWEST_REQUESTS = 100;
+    private int pageSize = 20;
 
     // A confirmed change waiting for files only the user can download.
     private List<Changes.Step> held = List.of();
@@ -488,12 +489,56 @@ public final class ModpacksController implements ModpackActions {
         choices();
         var wanted = wanted(text);
         var request = ++queryRequest;
-        var made = discovery.pager(wanted, SHOWN);
+        var made = discovery.pager(wanted, pageSize);
         run(() -> request == queryRequest ? made.page(0) : null, results -> {
             if (results != null && request == queryRequest) {
                 pager = made;
-                found = results;
-                latestVersions();
+                show(results);
+            }
+        });
+    }
+
+    @Override
+    public void pageSize(int size) {
+        if (size == pageSize) {
+            return;
+        }
+        pageSize = size;
+        if (instance != null && found != null) {
+            search(query);
+        }
+    }
+
+    private void show(SearchPager.Page results) {
+        found = results;
+        latestVersions();
+        readAhead();
+    }
+
+    // The pages around this one are read before they are asked for.
+    private void readAhead() {
+        var current = pager;
+        var request = queryRequest;
+        var shown = found.number();
+        var wanted = SearchPager.window(shown, found.pages()).stream()
+                .filter(number -> !current.cached(number))
+                .sorted(Comparator.comparingInt(number -> Math.abs(number - shown)))
+                .toList();
+        if (wanted.isEmpty() || !found.failures().isEmpty()) {
+            return;
+        }
+        var curseforge = catalogs.get(ModRecord.Source.CURSEFORGE);
+        details.execute(() -> {
+            try {
+                for (var number : wanted) {
+                    if (request != queryRequest || curseforge.allowance() < FEWEST_REQUESTS) {
+                        return;
+                    }
+                    current.page(number);
+                }
+            } catch (RuntimeException e) {
+                // Asked again when the page is opened.
+                e.printStackTrace();
             }
         });
     }
@@ -516,7 +561,7 @@ public final class ModpacksController implements ModpackActions {
     private ModpacksState.Searching searchingNow() {
         var offered = tags.getOrDefault(kind, new Discovery.Tags(List.of(), false));
         return new ModpacksState.Searching(filtersNow(), offered.offered(), versions, offered.complete(),
-                found == null ? 0 : found.number(), found == null ? 1 : found.pages());
+                found == null ? 0 : found.number(), found == null ? 1 : found.pages(), pageSize);
     }
 
     private SearchFilters filtersNow() {
@@ -593,10 +638,14 @@ public final class ModpacksController implements ModpackActions {
         }
         var current = pager;
         var request = queryRequest;
+        if (current.cached(number)) {
+            show(current.page(number));
+            onChange.run();
+            return;
+        }
         run(() -> current.page(number), results -> {
             if (request == queryRequest) {
-                found = results;
-                latestVersions();
+                show(results);
             }
         });
     }

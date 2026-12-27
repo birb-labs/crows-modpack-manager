@@ -5,6 +5,7 @@ import com.birblabs.crows.modpack.Discovery;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
+import com.birblabs.crows.modpack.SearchPager;
 import com.birblabs.crows.modpack.UserLibrary;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,12 +17,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuButton;
+import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -29,11 +30,13 @@ import javafx.scene.layout.VBox;
 
 /** What a search found. What is already installed is dimmed. */
 final class SearchPane extends VBox implements ItemTable.Cells {
-    private static final int NEIGHBOURS = 3;
     private final ModpackActions actions;
     private final SearchFilterBar filters;
     private final ItemTable table;
     private final HBox pager = new HBox(6);
+    private final TextField pageField = new TextField();
+    private Object pagerShape;
+    private int total = 1;
     private final VBox missing = new VBox(8);
     private final Map<String, Discovery.Listing> found = new HashMap<>();
     private Messages messages;
@@ -51,6 +54,9 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         table.onOpen(key -> page(found.get(key)));
         pager.setId("search-pages");
         pager.setAlignment(Pos.CENTER);
+        pageField.setId("search-page-field");
+        pageField.setPrefColumnCount(4);
+        pageField.setOnAction(event -> typed());
         VBox.setVgrow(table, Priority.ALWAYS);
         getChildren().addAll(filters, missing, table, pager);
     }
@@ -97,25 +103,46 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         if (changed) {
             table.top();
         }
-        pages(locale, open);
+        pages(open);
     }
 
-    // Pages already loaded are numbered; the sites do not say how many there are in all.
-    private void pages(Locale locale, ModpacksState.Open open) {
+    private void pages(ModpacksState.Open open) {
         var current = open.search().page();
-        var total = open.search().pages();
-        var paged = total > 1 || open.further();
-        pager.setVisible(paged);
-        pager.setManaged(paged);
+        total = open.search().pages();
+        pager.setVisible(total > 1);
+        pager.setManaged(total > 1);
+        pageField.setPromptText(messages.get("modpacks.page_field"));
+        pageField.setAccessibleText(messages.get("modpacks.page_field"));
+        pageField.setDisable(busy);
+        // Built again only when it changes, or typing a page number would be cut short.
+        var shape = List.of(messages, current, total, busy);
+        if (shape.equals(pagerShape)) {
+            return;
+        }
+        pagerShape = shape;
         var buttons = new ArrayList<Node>();
-        buttons.add(Ui.button("search-prev", messages.get("modpacks.previous").toUpperCase(locale), "ghost",
-                busy || current == 0, () -> actions.resultsPage(current - 1)));
-        IntStream.range(Math.max(0, current - NEIGHBOURS), Math.min(total, current + NEIGHBOURS + 1))
+        buttons.add(step("search-first", Icon.CHEVRONS_LEFT, "modpacks.first", current == 0, 0));
+        buttons.add(step("search-prev", Icon.CHEVRON_LEFT, "modpacks.previous", current == 0, current - 1));
+        SearchPager.window(current, total)
                 .forEach(number -> buttons.add(Ui.button("search-page-" + number, String.valueOf(number + 1),
                         number == current ? "primary" : "ghost", busy, () -> actions.resultsPage(number))));
-        buttons.add(Ui.button("search-next", messages.get("modpacks.next").toUpperCase(locale), "ghost",
-                busy || !open.further(), () -> actions.resultsPage(current + 1)));
+        buttons.add(step("search-next", Icon.CHEVRON_RIGHT, "modpacks.next", current >= total - 1, current + 1));
+        buttons.add(step("search-last", Icon.CHEVRONS_RIGHT, "modpacks.last", current >= total - 1, total - 1));
+        buttons.add(pageField);
         pager.getChildren().setAll(buttons);
+    }
+
+    private Button step(String id, Icon icon, String key, boolean end, int number) {
+        return Ui.icon(id, icon, messages.get(key), "ghost", busy || end, () -> actions.resultsPage(number));
+    }
+
+    private void typed() {
+        var text = pageField.getText().strip();
+        if (!text.matches("\\d{1,9}")) {
+            return;
+        }
+        pageField.clear();
+        actions.resultsPage(Math.clamp(Integer.parseInt(text), 1, total) - 1);
     }
 
     static ItemRow row(Discovery.Listing entry, ProjectVersion latest, boolean present) {

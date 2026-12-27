@@ -133,6 +133,7 @@ public final class CrowsApp extends Application implements ViewActions {
         scene = new Scene(new Region(), 1000, 680);
         var store = new AccountStore(dirs.root());
         modpacks = modpacks(store);
+        modpacks.pageSize(prefs.pageSize());
         modpacks.recover();
         modpacksView = new ModpacksView(modpacks, CrowsApp::browse, this::prefs,
                 new ColorStore(dirs.root().resolve("colors.json")), new UserIcons(dirs.root().resolve("icons")),

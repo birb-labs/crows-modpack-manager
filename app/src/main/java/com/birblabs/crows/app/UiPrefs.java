@@ -7,12 +7,14 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> search, Grouping grouping,
-        int panelWidth) {
+        int panelWidth, int pageSize) {
+    public static final List<Integer> PAGE_SIZES = List.of(20, 50, 100);
     public static final int NARROWEST_PANEL = 320;
     private static final int PANEL = 340;
 
@@ -20,17 +22,19 @@ public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> se
         installed = fixed(installed);
         search = fixed(search);
         panelWidth = Math.max(NARROWEST_PANEL, panelWidth);
+        pageSize = PAGE_SIZES.contains(pageSize) ? pageSize : PAGE_SIZES.getFirst();
     }
 
     public static UiPrefs defaults() {
-        return new UiPrefs(true, Column.defaults(), Column.defaults(), Grouping.NONE, PANEL);
+        return new UiPrefs(true, Column.defaults(), Column.defaults(), Grouping.NONE, PANEL, PAGE_SIZES.getFirst());
     }
 
     public static UiPrefs load(Path file) {
         var stored = PropertiesFile.read(file);
         return new UiPrefs(!"closed".equals(stored.getProperty("sidebar")),
                 columns(stored.getProperty("columns.installed")), columns(stored.getProperty("columns.search")),
-                grouping(stored.getProperty("group")), number(stored.getProperty("panel.width"), PANEL));
+                grouping(stored.getProperty("group")), number(stored.getProperty("panel.width"), PANEL),
+                number(stored.getProperty("page.size"), PAGE_SIZES.getFirst()));
     }
 
     public void save(Path file) {
@@ -40,27 +44,32 @@ public record UiPrefs(boolean sidebarOpen, Set<Column> installed, Set<Column> se
         stored.setProperty("columns.search", names(search));
         stored.setProperty("group", grouping.name());
         stored.setProperty("panel.width", Integer.toString(panelWidth));
+        stored.setProperty("page.size", Integer.toString(pageSize));
         PropertiesFile.write(file, stored);
     }
 
     public UiPrefs withSidebar(boolean open) {
-        return new UiPrefs(open, installed, search, grouping, panelWidth);
+        return new UiPrefs(open, installed, search, grouping, panelWidth, pageSize);
     }
 
     public UiPrefs withInstalled(Set<Column> columns) {
-        return new UiPrefs(sidebarOpen, columns, search, grouping, panelWidth);
+        return new UiPrefs(sidebarOpen, columns, search, grouping, panelWidth, pageSize);
     }
 
     public UiPrefs withSearch(Set<Column> columns) {
-        return new UiPrefs(sidebarOpen, installed, columns, grouping, panelWidth);
+        return new UiPrefs(sidebarOpen, installed, columns, grouping, panelWidth, pageSize);
     }
 
     public UiPrefs withGrouping(Grouping chosen) {
-        return new UiPrefs(sidebarOpen, installed, search, chosen, panelWidth);
+        return new UiPrefs(sidebarOpen, installed, search, chosen, panelWidth, pageSize);
     }
 
     public UiPrefs withPanelWidth(int width) {
-        return new UiPrefs(sidebarOpen, installed, search, grouping, width);
+        return new UiPrefs(sidebarOpen, installed, search, grouping, width, pageSize);
+    }
+
+    public UiPrefs withPageSize(int size) {
+        return new UiPrefs(sidebarOpen, installed, search, grouping, panelWidth, size);
     }
 
     private static int number(String stored, int fallback) {

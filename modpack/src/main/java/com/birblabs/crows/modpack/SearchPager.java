@@ -132,7 +132,13 @@ public final class SearchPager {
         return pages.containsKey(number);
     }
 
-    public synchronized Page page(int number) {
+    /** A page already read comes at once, also while another is being read. */
+    public Page page(int number) {
+        var kept = pages.get(number);
+        return kept != null ? kept : fetched(number);
+    }
+
+    private synchronized Page fetched(int number) {
         var kept = pages.get(number);
         if (kept != null) {
             return kept;

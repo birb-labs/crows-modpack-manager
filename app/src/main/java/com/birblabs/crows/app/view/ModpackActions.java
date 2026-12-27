@@ -38,6 +38,9 @@ public interface ModpackActions extends OrganizeActions {
 
     void resultsPage(int number);
 
+    /** How many results a page holds. */
+    void pageSize(int size);
+
     /** Searches again with these; null goes back to what suits the instance. */
     void filters(SearchFilters filters);
 

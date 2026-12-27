@@ -22,6 +22,9 @@ import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
 import com.birblabs.crows.modpack.SearchFilters;
 import com.birblabs.crows.modpack.SearchTag;
+import javafx.event.ActionEvent;
+import javafx.scene.control.TextField;
+import java.util.stream.IntStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -124,34 +127,72 @@ class SearchPaneTest {
                 null, com.birblabs.crows.modpack.Shelf.EMPTY, null, null, search, null);
     }
 
+    private SearchPane paged(int page, int pages) {
+        var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
+        pane.update(Views.MESSAGES, Locale.US, onPage(page, pages, page + 1 < pages), Column.defaults(), false);
+        return pane;
+    }
+
+    private static Button button(SearchPane pane, String id) {
+        return FxToolkit.find(pane, Button.class, id);
+    }
+
     @Test
     void the_pages_can_be_walked() {
         FxToolkit.run(() -> {
-            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
-            pane.update(Views.MESSAGES, Locale.US, onPage(1, 3, true), Column.defaults(), false);
+            var pane = paged(1, 3);
 
-            FxToolkit.find(pane, Button.class, "search-prev").fire();
-            FxToolkit.find(pane, Button.class, "search-next").fire();
-            FxToolkit.find(pane, Button.class, "search-page-2").fire();
+            button(pane, "search-first").fire();
+            button(pane, "search-prev").fire();
+            button(pane, "search-next").fire();
+            button(pane, "search-last").fire();
+            button(pane, "search-page-2").fire();
 
-            assertEquals(List.of("resultsPage 0", "resultsPage 2", "resultsPage 2"), views.calls);
-            assertTrue(FxToolkit.find(pane, Button.class, "search-page-1").getStyleClass().contains("primary"));
-
-            pane.update(Views.MESSAGES, Locale.US, onPage(2, 3, false), Column.defaults(), false);
-            assertTrue(FxToolkit.find(pane, Button.class, "search-next").isDisabled());
+            assertEquals(List.of("resultsPage 0", "resultsPage 0", "resultsPage 2", "resultsPage 2", "resultsPage 2"),
+                    views.calls);
+            assertTrue(button(pane, "search-page-1").getStyleClass().contains("primary"));
         });
     }
 
     @Test
-    void many_pages_show_only_those_around_the_current_one() {
+    void the_ends_cannot_be_passed() {
         FxToolkit.run(() -> {
-            var pane = new SearchPane(views.record(ModpackActions.class), url -> null);
-            pane.update(Views.MESSAGES, Locale.US, onPage(9, 20, true), Column.defaults(), false);
+            var first = paged(0, 3);
+            assertTrue(button(first, "search-first").isDisabled() && button(first, "search-prev").isDisabled());
+            assertTrue(!button(first, "search-next").isDisabled() && !button(first, "search-last").isDisabled());
 
-            FxToolkit.find(pane, Button.class, "search-page-6");
-            FxToolkit.find(pane, Button.class, "search-page-12");
-            assertThrows(AssertionError.class, () -> FxToolkit.find(pane, Button.class, "search-page-5"));
-            assertThrows(AssertionError.class, () -> FxToolkit.find(pane, Button.class, "search-page-13"));
+            var last = paged(2, 3);
+            assertTrue(button(last, "search-next").isDisabled() && button(last, "search-last").isDisabled());
+            assertTrue(!button(last, "search-first").isDisabled() && !button(last, "search-prev").isDisabled());
+        });
+    }
+
+    @Test
+    void never_more_than_five_numbers() {
+        FxToolkit.run(() -> {
+            var pane = paged(2, 10);
+
+            var numbers = FxToolkit.find(pane, HBox.class, "search-pages").getChildren().stream()
+                    .map(node -> String.valueOf(node.getId()))
+                    .filter(id -> id.matches("search-page-\\d+"))
+                    .toList();
+            assertEquals(IntStream.range(0, 5).mapToObj(number -> "search-page-" + number).toList(), numbers);
+        });
+    }
+
+    @Test
+    void a_typed_page_is_asked_for_within_the_range() {
+        FxToolkit.run(() -> {
+            var pane = paged(2, 10);
+            var field = FxToolkit.find(pane, TextField.class, "search-page-field");
+
+            for (var typed : List.of("7", "999", "0", "abc", "")) {
+                field.setText(typed);
+                field.fireEvent(new ActionEvent());
+            }
+
+            assertEquals(List.of("resultsPage 6", "resultsPage 9", "resultsPage 0"), views.calls);
+            assertEquals("", field.getText());
         });
     }
 

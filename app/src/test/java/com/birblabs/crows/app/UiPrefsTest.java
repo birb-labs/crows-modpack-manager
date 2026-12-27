@@ -51,6 +51,17 @@ class UiPrefsTest {
     }
 
     @Test
+    void the_results_per_page_are_remembered_among_the_offered_ones() throws IOException {
+        var file = dir.resolve("ui.properties");
+        assertEquals(20, UiPrefs.load(file).pageSize());
+
+        UiPrefs.defaults().withPageSize(100).save(file);
+        assertEquals(100, UiPrefs.load(file).pageSize());
+
+        assertEquals(20, UiPrefs.load(Files.writeString(file, "page.size=33")).pageSize());
+    }
+
+    @Test
     void the_panel_width_is_remembered_and_never_too_narrow() throws IOException {
         var file = dir.resolve("ui.properties");
         assertEquals(340, UiPrefs.load(file).panelWidth());
