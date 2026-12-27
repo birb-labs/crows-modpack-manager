@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
@@ -41,6 +42,44 @@ final class TagChips {
                 });
                 entries.add(entry);
             }
+            managing(entries, messages);
+            return entries;
+        }
+
+        /** Every tag, to give to all the items at once. */
+        List<MenuItem> adding(List<Installed> items, Messages messages) {
+            var entries = new ArrayList<MenuItem>();
+            for (var tag : library.ordered()) {
+                entries.add(entry("menu-tag-", tag, () -> {
+                    var first = library.tagged().isEmpty();
+                    actions.tag(items, tag.id(), true);
+                    if (first) {
+                        firstTag.run();
+                    }
+                }));
+            }
+            managing(entries, messages);
+            return entries;
+        }
+
+        /** The tags any of the items has. */
+        List<MenuItem> removing(List<Installed> items) {
+            var carried = items.stream().flatMap(item -> of(item).stream()).collect(Collectors.toSet());
+            return library.ordered().stream()
+                    .filter(carried::contains)
+                    .map(tag -> entry("menu-untag-", tag, () -> actions.tag(items, tag.id(), false)))
+                    .toList();
+        }
+
+        private static MenuItem entry(String prefix, Tag tag, Runnable action) {
+            var entry = new MenuItem(tag.name());
+            entry.setId(prefix + tag.id());
+            entry.setMnemonicParsing(false);
+            entry.setOnAction(event -> action.run());
+            return entry;
+        }
+
+        private void managing(List<MenuItem> entries, Messages messages) {
             if (!entries.isEmpty()) {
                 entries.add(new SeparatorMenuItem());
             }
@@ -48,7 +87,6 @@ final class TagChips {
             edit.setId("menu-tags-manage");
             edit.setOnAction(event -> manage.run());
             entries.add(edit);
-            return entries;
         }
     }
 

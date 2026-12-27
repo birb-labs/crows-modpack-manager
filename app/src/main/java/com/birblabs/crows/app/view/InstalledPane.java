@@ -73,7 +73,11 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         this.table = new ItemTable("installed-list", true, images);
         table.onOpen(key -> actions.details(files.get(key).file()));
         table.onOpenGroup(actions::openGroup);
-        table.onSelection(this::selection);
+        table.onSelection(keys -> {});
+        table.onChecked(this::selection);
+        table.identity(key -> key.endsWith(Installed.DISABLED)
+                ? key.substring(0, key.length() - Installed.DISABLED.length())
+                : key);
         VBox.setVgrow(table, Priority.ALWAYS);
         setSpacing(8);
         getChildren().addAll(nameBar, selectionBar, recommendedEmpty, table);
@@ -179,6 +183,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
             scope = shown;
             nameBar.close();
             table.unselect();
+            table.uncheck();
         }
         tools(messages);
         offerRecommended(messages);
@@ -190,7 +195,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         table.scope(shown);
         table.viewing(panel == null || panel.file() == null ? null : panel.file().toString());
         table.update(messages, rows, columns, messages.get(emptyKey(busy, open.installed().size())), this);
-        selection(table.selected());
+        selection(table.checked());
     }
 
     // An empty instance gets the offer in plain words, one with mods only the button among the tools.
@@ -245,30 +250,56 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         return keys.stream().map(files::get).filter(Objects::nonNull).toList();
     }
 
-    private void selection(List<String> keys) {
+    private void selection(List<ItemRow> rows) {
         if (messages == null) {
             return;
         }
-        var items = items(keys);
+        var items = items(rows.stream().map(ItemRow::key).toList());
+        var outdated = items.stream()
+                .filter(item -> open.updates().containsKey(item.file())
+                        && item.record().filter(ModRecord::locked).isEmpty())
+                .toList();
         // Built again only when what they offer changes, or an open menu would close by itself.
-        var now = List.of(messages, items, items.stream().map(this::twin).toList(), open.shelf().folders(), library);
+        var now = List.of(messages, items, items.stream().map(this::twin).toList(), outdated, busy,
+                open.shelf().folders(), library);
         if (now.equals(selectionShape)) {
             return;
         }
         selectionShape = now;
-        var move = new MenuButton(messages.get("folder.move"));
-        move.setId("selection-move");
-        move.getStyleClass().add("tool");
-        move.getItems().setAll(targets(items));
-        var tags = new MenuButton(messages.get("tags.title"));
-        tags.setId("selection-tags");
-        tags.getStyleClass().add("tool");
-        tags.getItems().setAll(tagging().menu(items, messages));
-        var collect = new MenuButton(messages.get("collections.add"));
-        collect.setId("selection-collect");
-        collect.getStyleClass().add("tool");
-        collect.getItems().setAll(collecting(items));
-        selectionBar.update(messages, items.size(), List.of(move, tags, collect), table::unselect);
+        var offered = new ArrayList<Node>();
+        if (!outdated.isEmpty()) {
+            offered.add(bulk("update", Icon.UP, "modpacks.update", () -> actions.update(outdated)));
+        }
+        offered.add(bulk("enable", Icon.CHECK, "selection.enable", () -> actions.enableAll(items, true)));
+        offered.add(bulk("disable", Icon.BAN, "selection.disable", () -> actions.enableAll(items, false)));
+        offered.add(menu("bulk-tag", Icon.TAG, "selection.tag", tagging().adding(items, messages)));
+        offered.add(menu("bulk-untag", Icon.UNTAG, "selection.untag", tagging().removing(items)));
+        offered.add(menu("bulk-move", Icon.FOLDER, "folder.move", targets(items)));
+        offered.add(menu("selection-collect", Icon.COLLECT, "collections.add", collecting(items)));
+        var delete = Ui.confirmedIcon("bulk-delete", Icon.TRASH, messages.get("modpacks.remove"),
+                messages.get("selection.delete_confirm", items.size()), busy, () -> actions.remove(items));
+        offered.add(delete);
+        selectionBar.update(messages, items.size(), offered, () -> {
+            table.uncheck();
+            table.unselect();
+        });
+    }
+
+    private Button bulk(String id, Icon icon, String key, Runnable action) {
+        return Ui.icon("bulk-" + id, icon, messages.get(key), "ghost", busy, action);
+    }
+
+    private MenuButton menu(String id, Icon icon, String key, List<MenuItem> entries) {
+        var menu = new MenuButton();
+        menu.setId(id);
+        menu.getStyleClass().add("tool");
+        menu.setGraphic(icon.node(18));
+        menu.setAccessibleText(messages.get(key));
+        menu.setTooltip(Ui.tip(messages.get(key)));
+        menu.getItems().setAll(entries);
+        menu.setDisable(entries.isEmpty());
+        menu.setMinWidth(USE_PREF_SIZE);
+        return menu;
     }
 
     // Folders in the order of their paths, then the top and a new one.

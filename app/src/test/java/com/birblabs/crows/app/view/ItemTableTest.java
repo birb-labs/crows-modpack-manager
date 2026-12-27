@@ -1,6 +1,9 @@
 package com.birblabs.crows.app.view;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
@@ -366,4 +369,136 @@ class ItemTableTest {
             assertEquals(22, first.getMinWidth());
         });
     }
+
+    private static ItemTable checkable(List<Group> groups, Set<String> closed, List<List<String>> reported) {
+        var table = drawn(groups, closed);
+        table.onSelection(keys -> {});
+        table.onChecked(rows -> reported.add(rows.stream().map(ItemRow::key).toList()));
+        redraw(table);
+        return table;
+    }
+
+    private static void redraw(ItemTable table) {
+        table.applyCss();
+        table.layout();
+    }
+
+    private static CheckBox box(ItemTable table, String id) {
+        redraw(table);
+        return table.lookupAll(".check-box").stream()
+                .map(CheckBox.class::cast)
+                .filter(found -> id.equals(found.getId()) && found.getParent() != null)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(id));
+    }
+
+    private static List<String> checked(ItemTable table) {
+        return table.checked().stream().map(ItemRow::key).toList();
+    }
+
+    @Test
+    void a_table_without_a_listener_has_no_check_boxes() {
+        FxToolkit.run(() -> assertTrue(drawn(List.of(), Set.of()).lookupAll(".check-box").isEmpty()));
+    }
+
+    @Test
+    void a_folder_box_checks_everything_under_it_closed_or_not() {
+        var reported = new ArrayList<List<String>>();
+        FxToolkit.run(() -> {
+            var table = checkable(folders(), Set.of("render"), reported);
+
+            box(table, "check-group-perf").fire();
+
+            assertEquals(List.of("b", "a"), checked(table));
+            assertEquals(List.of("b", "a"), reported.getLast());
+            assertTrue(box(table, "check-group-perf").isSelected());
+
+            box(table, "check-b").fire();
+
+            assertEquals(List.of("a"), checked(table));
+            assertTrue(box(table, "check-group-perf").isIndeterminate());
+
+            box(table, "check-group-perf").fire();
+
+            assertEquals(List.of("b", "a"), checked(table));
+        });
+    }
+
+    @Test
+    void the_box_in_the_header_checks_every_row() {
+        FxToolkit.run(() -> {
+            var table = checkable(List.of(), Set.of(), new ArrayList<>());
+
+            box(table, "check-all").fire();
+            assertEquals(List.of("b", "a", "c"), checked(table));
+
+            box(table, "check-a").fire();
+            assertTrue(box(table, "check-all").isIndeterminate());
+
+            table.uncheck();
+            assertEquals(List.of(), checked(table));
+            assertFalse(box(table, "check-all").isSelected());
+            assertFalse(box(table, "check-all").isIndeterminate());
+        });
+    }
+
+    @Test
+    void choosing_several_rows_checks_them_and_a_plain_click_does_not() {
+        FxToolkit.run(() -> {
+            var table = checkable(List.of(), Set.of(), new ArrayList<>());
+            box(table, "check-b").fire();
+
+            view(table).getSelectionModel().clearAndSelect(2);
+            assertEquals(List.of("b"), checked(table));
+            click(table, "c", false);
+            assertEquals(List.of("b"), checked(table));
+
+            view(table).getSelectionModel().select(1);
+            assertEquals(List.of("a", "c"), checked(table));
+
+            view(table).getSelectionModel().clearSelection(1);
+            click(table, "a", true);
+            assertEquals(List.of("c"), checked(table));
+        });
+    }
+
+    private static void click(ItemTable table, String key, boolean shortcut) {
+        redraw(table);
+        var row = table.lookupAll(".table-row-cell").stream()
+                .map(found -> (TableRow<?>) found)
+                .filter(found -> found.getItem() instanceof Line.Item item && item.row().key().equals(key))
+                .findFirst().orElseThrow();
+        row.fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 0, 0, 0, 0, MouseButton.PRIMARY, 1, false, shortcut,
+                false, false, false, false, false, false, false, false, null));
+    }
+
+    @Test
+    void a_row_the_filter_hides_is_no_longer_checked() {
+        var reported = new ArrayList<List<String>>();
+        FxToolkit.run(() -> {
+            var table = checkable(List.of(), Set.of(), reported);
+            box(table, "check-all").fire();
+
+            table.filter("c");
+            table.filter("");
+
+            assertEquals(List.of("c"), checked(table));
+            assertEquals(List.of("c"), reported.getLast());
+        });
+    }
+
+    @Test
+    void a_check_follows_a_row_renamed_under_it() {
+        FxToolkit.run(() -> {
+            var table = checkable(List.of(), Set.of(), new ArrayList<>());
+            table.identity(key -> key.replace("!", ""));
+            box(table, "check-b").fire();
+
+            table.update(Views.MESSAGES, List.of(row("b!", "mezz"), row("a", "mezz")), Column.defaults(), "",
+                    row -> List.of());
+
+            assertEquals(List.of("b!"), checked(table));
+        });
+    }
 }
+

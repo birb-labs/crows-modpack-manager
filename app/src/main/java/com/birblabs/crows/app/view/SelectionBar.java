@@ -19,7 +19,7 @@ final class SelectionBar extends HBox {
     }
 
     void update(Messages messages, int chosen, List<Node> actions, Runnable clear) {
-        if (chosen < 2) {
+        if (chosen < 1) {
             show(false);
             return;
         }

@@ -2,6 +2,7 @@ package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Insight;
+import com.birblabs.crows.modpack.InstallPlan;
 import com.birblabs.crows.modpack.Installed;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.Loader;
@@ -14,6 +15,7 @@ import java.util.Optional;
 final class Opens {
     private List<Installed> installed = List.of();
     private Map<Path, Insight.Facts> facts = Map.of();
+    private Map<Path, InstallPlan.Item> updates = Map.of();
     private ModpacksState.Page page;
     private ModpacksState.Panel panel;
     private ModpacksState.Chooser chooser;
@@ -35,6 +37,11 @@ final class Opens {
 
     Opens facts(Map<Path, Insight.Facts> value) {
         facts = value;
+        return this;
+    }
+
+    Opens updates(Map<Path, InstallPlan.Item> value) {
+        updates = value;
         return this;
     }
 
@@ -85,7 +92,7 @@ final class Opens {
 
     ModpacksState.Open build() {
         var instance = new Instance(Path.of("alpha"), "Alpha", "", "1.20.1", Optional.of(Loader.FORGE), "47.4.10");
-        return new ModpacksState.Open(instance, kind, false, "", installed, Map.of(), List.of(), false,
+        return new ModpacksState.Open(instance, kind, false, "", installed, updates, List.of(), false,
                 Map.of(), page, null, List.of(), null, Map.of(), List.of(), facts, Map.of(), Map.of(), panel, chooser,
                 shelf, past, editor,
                 new ModpacksState.Searching(filters, List.of(), List.of()), check);

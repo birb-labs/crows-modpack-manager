@@ -7,6 +7,7 @@ import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.SearchFilters;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 
 public interface ModpackActions extends OrganizeActions {
@@ -67,9 +68,14 @@ public interface ModpackActions extends OrganizeActions {
 
     void update(Installed target);
 
+    /** Those among them with an update. */
+    void update(List<Installed> targets);
+
     void updateAll();
 
     void remove(Installed target);
+
+    void remove(List<Installed> targets);
 
     void enable(Installed target, boolean enabled);
 

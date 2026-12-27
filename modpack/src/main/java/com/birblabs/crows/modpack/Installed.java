@@ -5,7 +5,7 @@ import java.util.Optional;
 
 public record Installed(Path file, boolean enabled, boolean directory, Optional<ModRecord> record,
         Optional<Path> recordFile) {
-    static final String DISABLED = ".disabled";
+    public static final String DISABLED = ".disabled";
 
     public String filename() {
         var name = file.getFileName().toString();

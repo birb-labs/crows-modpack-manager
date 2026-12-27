@@ -448,6 +448,82 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void removingSeveralIsOneUndoStep() throws IOException {
+        mod("alpha", "c", "c.jar");
+        openAlpha();
+
+        controller.remove(open().installed());
+        drain();
+
+        assertEquals(List.of(), titles());
+
+        controller.undo();
+        drain();
+
+        assertEquals(List.of("A", "C"), titles());
+        assertNull(open().undoable());
+    }
+
+    @Test
+    void removingSeveralWarnsOnlyAboutWhatStays() throws IOException {
+        mod("alpha", "c", "c.jar", "a");
+        mod("alpha", "d", "d.jar");
+        openAlpha();
+
+        controller.remove(List.of(installed("A"), installed("D")));
+        drain();
+
+        assertEquals(List.of("C"), open().warnings());
+        assertEquals(List.of("A", "C", "D"), titles());
+
+        controller.remove(List.of(installed("A"), installed("D")));
+        drain();
+
+        assertEquals(List.of("C"), titles());
+    }
+
+    @Test
+    void removingAModTogetherWithWhatNeedsItDoesNotWarn() throws IOException {
+        mod("alpha", "c", "c.jar", "a");
+        openAlpha();
+
+        controller.remove(List.of(installed("A"), installed("C")));
+        drain();
+
+        assertEquals(List.of(), titles());
+    }
+
+    @Test
+    void updatingSeveralLeavesALockedOneAlone() throws IOException {
+        openAlpha();
+        var current = version("a", "a-1", "2026-01-01T00:00:00Z");
+        var newer = version("a", "a-2", "2026-02-01T00:00:00Z");
+        var hash = Sums.of(mods("alpha").resolve("a-1.jar"), "sha512");
+        server.json("/version_files", 200, "{\"%s\":%s}".formatted(hash, current));
+        server.json("/version_files/update", 200, "{\"%s\":%s}".formatted(hash, newer));
+        catalogue("a");
+        controller.lock(installed("A"), true);
+        drain();
+        controller.checkUpdates();
+        drain();
+
+        controller.update(open().installed());
+        drain();
+
+        assertNull(open().pending());
+        controller.lock(installed("A"), false);
+        drain();
+        controller.checkUpdates();
+        drain();
+        controller.update(open().installed());
+        drain();
+        controller.confirm();
+        drain();
+
+        assertTrue(Files.exists(mods("alpha").resolve("a-2.jar")));
+    }
+
+    @Test
     void updatesWaitForConfirmationAndALockedModDropsOut() throws IOException {
         openAlpha();
         var current = version("a", "a-1", "2026-01-01T00:00:00Z");

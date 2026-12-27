@@ -1,6 +1,7 @@
 package com.birblabs.crows.app.view;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import javafx.scene.control.Label;
 import com.birblabs.crows.modpack.TagGroup;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -21,6 +22,8 @@ import com.birblabs.crows.modpack.ItemKeys;
 import com.birblabs.crows.modpack.Shelf;
 import com.birblabs.crows.modpack.Tag;
 import com.birblabs.crows.modpack.UserLibrary;
+import com.birblabs.crows.modpack.InstallPlan;
+import javafx.scene.control.CheckBox;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -200,7 +203,7 @@ class InstalledPaneTest {
 
             var visible = table(pane).getColumns().stream().filter(TableColumn::isVisible)
                     .map(TableColumn::getId).toList();
-            assertEquals(List.of("PICTURE", "NAME", "VERSION", "ACTIONS", "ENABLED"), visible);
+            assertEquals(List.of("CHECK", "PICTURE", "NAME", "VERSION", "ACTIONS", "ENABLED"), visible);
             assertTrue(items(pane, "table-columns").stream().noneMatch(found -> "column-ACTIONS".equals(found.getId())));
 
             ((CheckMenuItem) item(pane, "table-columns", "column-LOADER")).setSelected(true);
@@ -384,8 +387,25 @@ class InstalledPaneTest {
         });
     }
 
+    private static void check(InstalledPane pane, Installed item) {
+        var id = "check-" + item.file();
+        var root = pane.getScene().getRoot();
+        root.applyCss();
+        root.layout();
+        pane.lookupAll(".check-box").stream().map(CheckBox.class::cast)
+                .filter(box -> id.equals(box.getId()))
+                .findFirst().orElseThrow().fire();
+        root.applyCss();
+        root.layout();
+    }
+
+    private static Button bulk(InstalledPane pane, String id) {
+        pane.getScene().getRoot().applyCss();
+        return (Button) pane.lookup("#selection-bar").lookup("#" + id);
+    }
+
     @Test
-    void two_chosen_rows_show_the_bar() {
+    void one_checked_row_is_enough_for_the_bar() {
         FxToolkit.run(() -> {
             var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
             var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
@@ -393,8 +413,100 @@ class InstalledPaneTest {
 
             table(pane).getSelectionModel().select(0);
             assertFalse(bar.isVisible());
-            table(pane).getSelectionModel().select(1);
+            check(pane, mods.getFirst());
+
             assertTrue(bar.isVisible());
+            assertNull(bulk(pane, "bulk-update"));
+            bulk(pane, "selection-clear").fire();
+            assertFalse(bar.isVisible());
+        });
+    }
+
+    @Test
+    void the_bar_switches_every_checked_item() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", false, false));
+            var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
+            check(pane, mods.get(0));
+            check(pane, mods.get(1));
+
+            bulk(pane, "bulk-enable").fire();
+            assertTrue(last("enableAll").endsWith(" true"), last("enableAll"));
+            bulk(pane, "bulk-disable").fire();
+            assertTrue(last("enableAll").endsWith(" false"), last("enableAll"));
+        });
+    }
+
+    @Test
+    void deleting_the_checked_items_asks_with_the_count() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false),
+                    mod("c", "modrinth", true, false));
+            var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
+            check(pane, mods.get(0));
+            check(pane, mods.get(2));
+
+            var delete = bulk(pane, "bulk-delete");
+            delete.fire();
+            assertTrue(delete.getText().contains("2"), delete.getText());
+            assertTrue(views.calls.stream().noneMatch(call -> call.startsWith("remove ")), views.calls.toString());
+            delete.fire();
+
+            var removed = last("remove");
+            assertTrue(removed.contains("a.jar") && removed.contains("c.jar") && !removed.contains("b.jar"), removed);
+        });
+    }
+
+    @Test
+    void the_bar_updates_only_what_has_an_update() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var newer = new InstallPlan.Item(InstallPlan.Action.REPLACE, null, null, Optional.of(mods.getFirst()));
+            var pane = grouped(Grouping.NONE, Opens.of().installed(mods.toArray(Installed[]::new))
+                    .updates(Map.of(mods.getFirst().file(), newer)).build());
+
+            check(pane, mods.get(1));
+            assertNull(bulk(pane, "bulk-update"));
+            check(pane, mods.get(0));
+            bulk(pane, "bulk-update").fire();
+
+            assertTrue(last("update").contains("a.jar") && !last("update").contains("b.jar"), last("update"));
+        });
+    }
+
+    @Test
+    void the_bar_adds_and_takes_tags() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var kept = library(mods.getFirst(), "Perf").saveTag(new Tag("", "Other", 1, ""));
+            var pane = new InstalledPane(views.record(ModpackActions.class), url -> null);
+            pane.library(kept);
+            pane.update(Views.MESSAGES, shelved(mods, Shelf.EMPTY, Map.of()), Column.defaults(), false);
+            new Scene(new VBox(pane, pane.tools()), 1000, 600);
+            check(pane, mods.get(0));
+            check(pane, mods.get(1));
+
+            var add = FxToolkit.find(pane, MenuButton.class, "bulk-tag");
+            var take = FxToolkit.find(pane, MenuButton.class, "bulk-untag");
+            assertEquals(List.of("Perf"), take.getItems().stream().map(MenuItem::getText).toList());
+            add.getItems().stream().filter(entry -> "Other".equals(entry.getText())).findFirst().orElseThrow().fire();
+            assertTrue(last("tag").endsWith(" true"), last("tag"));
+            take.getItems().getFirst().fire();
+            assertTrue(last("tag").endsWith(" false"), last("tag"));
+        });
+    }
+
+    @Test
+    void another_content_type_starts_with_nothing_checked() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false));
+            var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
+            check(pane, mods.getFirst());
+
+            pane.update(Views.MESSAGES, Opens.of().kind(ContentKind.RESOURCE_PACK)
+                    .installed(mods.toArray(Installed[]::new)).build(), Column.defaults(), false);
+
+            assertFalse(pane.lookup("#selection-bar").isVisible());
         });
     }
 
@@ -487,10 +599,7 @@ class InstalledPaneTest {
             new Scene(new VBox(pane, pane.tools()), 1000, 600);
             table(pane).getSelectionModel().selectAll();
 
-            var tags = FxToolkit.find(pane, MenuButton.class, "selection-tags");
-            var box = (CheckMenuItem) tags.getItems().getFirst();
-            box.setSelected(true);
-            box.fire();
+            FxToolkit.find(pane, MenuButton.class, "bulk-tag").getItems().getFirst().fire();
 
             assertTrue(last("tag").endsWith(" true"), last("tag"));
             assertEquals(List.of("column"), first);
@@ -523,13 +632,13 @@ class InstalledPaneTest {
             var open = shelved(mods, Shelf.EMPTY, Map.of());
             var pane = grouped(Grouping.NONE, open);
             table(pane).getSelectionModel().selectAll();
-            var tags = FxToolkit.find(pane, MenuButton.class, "selection-tags");
+            var tags = FxToolkit.find(pane, MenuButton.class, "bulk-tag");
             var collect = FxToolkit.find(pane, MenuButton.class, "selection-collect");
 
             pane.imagesArrived();
             pane.update(Views.MESSAGES, open, Column.defaults(), false);
 
-            assertSame(tags, FxToolkit.find(pane, MenuButton.class, "selection-tags"));
+            assertSame(tags, FxToolkit.find(pane, MenuButton.class, "bulk-tag"));
             assertSame(collect, FxToolkit.find(pane, MenuButton.class, "selection-collect"));
             pane.library(UserLibrary.empty().createCollection("kit", "Kit"));
             pane.update(Views.MESSAGES, open, Column.defaults(), false);

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +28,7 @@ import javafx.event.EventTarget;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
@@ -110,6 +112,15 @@ final class ItemTable extends VBox {
     private Object scope;
 
     private static final int FACES = 4;
+    private static final int CHECKS = 34;
+
+    private final Set<String> checked = new HashSet<>();
+    private final CheckBox all = new CheckBox();
+    private TableColumn<Line, Line> checks;
+    private Consumer<List<ItemRow>> onChecked = rows -> {};
+    private Function<String, String> identity = Function.identity();
+    private List<ItemRow> matching = List.of();
+    private List<String> told = List.of();
 
     private IconLibrary icons = new IconLibrary(UserIcons.none());
     private InstanceIcons marks = InstanceIcons.none();
@@ -137,7 +148,13 @@ final class ItemTable extends VBox {
                 activate(selected);
             }
         });
-        table.getSelectionModel().getSelectedItems().addListener((ListChangeListener<Line>) change -> report());
+        table.getSelectionModel().getSelectedItems().addListener((ListChangeListener<Line>) change -> {
+            var chosen = arranging ? List.<String>of() : selected();
+            if (chosen.size() > 1) {
+                checkOnly(chosen);
+            }
+            report();
+        });
         filterMenu.setId("table-filter");
         columnMenu.setId("table-columns");
         for (var menu : List.of(filterMenu, columnMenu)) {
@@ -177,6 +194,101 @@ final class ItemTable extends VBox {
     void onSelection(Consumer<List<String>> listener) {
         onSelection = listener;
         table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+    }
+
+    /** Only a table with a listener shows check boxes. */
+    void onChecked(Consumer<List<ItemRow>> listener) {
+        onChecked = listener;
+        checks = new TableColumn<>();
+        checks.setId("CHECK");
+        checks.setReorderable(false);
+        checks.setSortable(false);
+        checks.setCellValueFactory(data -> new ReadOnlyObjectWrapper<>(data.getValue()));
+        checks.setCellFactory(view -> checkCell());
+        fixed(checks, CHECKS);
+        all.setId("check-all");
+        all.setOnAction(event -> check(matching.stream().map(ItemRow::key).toList(), all.isSelected()));
+        checks.setGraphic(all);
+        table.getColumns().addFirst(checks);
+    }
+
+    /** Keys that only differ in what changes over the life of a row stand for the same check. */
+    void identity(Function<String, String> same) {
+        identity = same;
+    }
+
+    List<ItemRow> checked() {
+        return rows.stream().filter(row -> isChecked(row.key())).toList();
+    }
+
+    void uncheck() {
+        checkOnly(List.of());
+    }
+
+    private boolean isChecked(String key) {
+        return checked.contains(identity.apply(key));
+    }
+
+    private void check(List<String> keys, boolean on) {
+        for (var key : keys) {
+            if (on) {
+                checked.add(identity.apply(key));
+            } else {
+                checked.remove(identity.apply(key));
+            }
+        }
+        checksChanged();
+    }
+
+    private void checkOnly(List<String> keys) {
+        if (checks != null) {
+            checked.clear();
+            check(keys, true);
+        }
+    }
+
+    private void checksChanged() {
+        show(all, matching.stream().map(ItemRow::key).toList());
+        var now = checked().stream().map(ItemRow::key).toList();
+        refresh();
+        if (!now.equals(told)) {
+            told = now;
+            onChecked.accept(checked());
+        }
+    }
+
+    private void show(CheckBox box, List<String> keys) {
+        var on = keys.stream().filter(this::isChecked).count();
+        box.setIndeterminate(on > 0 && on < keys.size());
+        box.setSelected(on > 0 && on == keys.size());
+    }
+
+    private TableCell<Line, Line> checkCell() {
+        return new TableCell<>() {
+            @Override
+            protected void updateItem(Line line, boolean empty) {
+                super.updateItem(line, empty);
+                setGraphic(null);
+                if (empty || line == null) {
+                    return;
+                }
+                var box = new CheckBox();
+                var keys = switch (line) {
+                    case Line.Header header -> header.rows();
+                    case Line.Item item -> List.of(item.row().key());
+                };
+                var name = switch (line) {
+                    case Line.Header header -> header.group().title();
+                    case Line.Item item -> item.row().title();
+                };
+                box.setId(line instanceof Line.Header header ? "check-group-" + header.group().key()
+                        : "check-" + keys.getFirst());
+                box.setAccessibleText(name);
+                show(box, keys);
+                box.setOnAction(event -> check(keys, box.isSelected()));
+                setGraphic(box);
+            }
+        };
     }
 
     List<String> selected() {
@@ -266,6 +378,11 @@ final class ItemTable extends VBox {
                     .filter(row -> filter.equals(ItemFilter.NONE) || filter.matches(row))
                     .collect(Collectors.toCollection(ArrayList::new));
             order().ifPresent(matching::sort);
+            this.matching = matching;
+            if (checks != null && !rows.isEmpty()) {
+                // What a filter hides must not be acted on unseen.
+                checked.retainAll(matching.stream().map(row -> identity.apply(row.key())).collect(Collectors.toSet()));
+            }
             var lines = Line.arrange(matching, groups, closed, !filter.equals(ItemFilter.NONE));
             if (!lines.equals(table.getItems())) {
                 var before = marks(table.getItems());
@@ -287,6 +404,9 @@ final class ItemTable extends VBox {
             arranging = false;
         }
         report();
+        if (checks != null) {
+            checksChanged();
+        }
     }
 
     /** Which line was chosen: a heading, or one of the places a row is listed at. */
@@ -350,7 +470,7 @@ final class ItemTable extends VBox {
         // In a tree the picture goes along with the name, or it would not step in with it.
         var inName = !groups.isEmpty() && kept.remove(Column.PICTURE);
         columns.get(Column.NAME).setMinWidth(inName ? 188 : 150);
-        var room = table.getWidth() - 16;
+        var room = table.getWidth() - 16 - (checks == null ? 0 : CHECKS);
         for (var spare : List.of(Column.CREATOR, Column.LOADER, Column.SOURCES, Column.TAGS, Column.VERSION,
                 Column.PICTURE,
                 toggles ? Column.ACTIONS : Column.PICTURE)) {
@@ -446,8 +566,12 @@ final class ItemTable extends VBox {
         };
         row.setOnMouseClicked(event -> {
             // Ctrl and Shift only choose.
-            if (event.getButton() == MouseButton.PRIMARY && !row.isEmpty() && !event.isShortcutDown()
-                    && !event.isShiftDown() && !onControl(event.getTarget(), row)) {
+            if (event.getButton() != MouseButton.PRIMARY || row.isEmpty() || onControl(event.getTarget(), row)) {
+                return;
+            }
+            if (event.isShortcutDown() || event.isShiftDown()) {
+                checkOnly(selected());
+            } else {
                 activate(row.getItem());
             }
         });

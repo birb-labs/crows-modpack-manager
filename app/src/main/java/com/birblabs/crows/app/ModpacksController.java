@@ -64,6 +64,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -149,7 +150,7 @@ public final class ModpacksController implements ModpackActions {
     private final Set<String> fetching = new HashSet<>();
     private InstallPlan plan;
     private List<String> warnings = List.of();
-    private Path warned;
+    private List<Path> warned = List.of();
     private String undoable;
     private Organization organization = Organization.empty();
     private UserLibrary user = UserLibrary.empty();
@@ -1056,7 +1057,7 @@ public final class ModpacksController implements ModpackActions {
         closeChooser();
         drop();
         warnings = List.of();
-        warned = null;
+        warned = List.of();
         onChange.run();
     }
 
@@ -1094,20 +1095,39 @@ public final class ModpacksController implements ModpackActions {
     }
 
     @Override
+    public void update(List<Installed> targets) {
+        planUpdates(targets.stream().map(target -> updates.get(target.file())).filter(Objects::nonNull).toList());
+    }
+
+    @Override
     public void remove(Installed target) {
-        if (instance == null || pending > 0) {
+        remove(List.of(target));
+    }
+
+    @Override
+    public void remove(List<Installed> targets) {
+        if (instance == null || pending > 0 || targets.isEmpty()) {
             return;
         }
-        var needing = Planner.dependents(installed, target, Optional.ofNullable(twins.get(target.file())));
-        if (!needing.isEmpty() && !target.file().equals(warned)) {
+        var files = targets.stream().map(Installed::file).toList();
+        var staying = installed.stream().filter(item -> !files.contains(item.file())).toList();
+        var needing = targets.stream()
+                .flatMap(target -> Planner.dependents(
+                        Stream.concat(staying.stream(), Stream.of(target)).toList(), target,
+                        Optional.ofNullable(twins.get(target.file()))).stream())
+                .distinct()
+                .toList();
+        if (!needing.isEmpty() && !files.equals(warned)) {
             warnings = needing;
-            warned = target.file();
+            warned = files;
             onChange.run();
             return;
         }
         warnings = List.of();
-        warned = null;
-        change(List.of(new Changes.Step(kind, new Change.Remove(target))), History.Kind.CHANGE, target.title());
+        warned = List.of();
+        var content = kind;
+        change(targets.stream().map(target -> new Changes.Step(content, new Change.Remove(target))).toList(),
+                History.Kind.CHANGE, label(targets.stream().map(Installed::title).toList()));
     }
 
     @Override
@@ -1910,7 +1930,7 @@ public final class ModpacksController implements ModpackActions {
         plan = null;
         drop();
         warnings = List.of();
-        warned = null;
+        warned = List.of();
         undoable = null;
         companions = List.of();
         organization = Organization.empty();
