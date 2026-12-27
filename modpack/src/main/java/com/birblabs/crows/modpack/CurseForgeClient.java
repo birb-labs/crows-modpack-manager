@@ -10,6 +10,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -18,7 +20,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -27,7 +34,12 @@ import java.util.stream.Stream;
 /** CurseForge, read through the program's server, which holds the key. */
 public final class CurseForgeClient implements Catalog {
     private static final Gson GSON = new Gson();
+    // The site lists no result past this one.
+    private static final int MOST = 10_000;
+    private static final int MOST_MATCHES = 20;
     private static final int PAGE = 20;
+    private static final int ALLOWED = 300;
+    private static final Duration WINDOW = Duration.ofMinutes(15);
     private static final int FILES = 50;
     private static final int FILE_PAGES = 10;
     private static final int BATCH = 500;
@@ -39,19 +51,29 @@ public final class CurseForgeClient implements Catalog {
     private final Supplier<String> token;
     private final Sums sums;
     private final Map<String, Boolean> offered = new ConcurrentHashMap<>();
+    private final Queue<Instant> asked = new ConcurrentLinkedQueue<>();
+    private final Supplier<Instant> clock;
 
     public CurseForgeClient(Supplier<URI> server, Supplier<String> token, String userAgent) {
         this(server, token, userAgent, new Sums());
     }
 
     public CurseForgeClient(Supplier<URI> server, Supplier<String> token, String userAgent, Sums sums) {
+        this(server, token, userAgent, sums, Instant::now);
+    }
+
+    CurseForgeClient(Supplier<URI> server, Supplier<String> token, String userAgent, Sums sums,
+            Supplier<Instant> clock) {
+        this.clock = clock;
         this.server = server;
         this.token = token;
         this.web = new Web(userAgent);
         this.sums = sums;
     }
 
-    private record Envelope<T>(T data) {}
+    private record Envelope<T>(T data, Pagination pagination) {}
+
+    private record Pagination(long totalCount) {}
 
     private record Info(Boolean curseforge) {}
 
@@ -91,7 +113,52 @@ public final class CurseForgeClient implements Catalog {
     }
 
     @Override
-    public List<Project> search(SearchQuery query) {
+    public Slice slice(SearchQuery query, int limit) {
+        var size = Math.min(limit, MOST - query.offset());
+        if (size <= 0) {
+            return new Slice(List.of(), MOST);
+        }
+        var answer = answer(search(query) + "&index=" + query.offset() + "&pageSize=" + size);
+        var projects = answer.data().stream().map(mod -> project(mod, "")).toList();
+        var total = answer.pagination() == null
+                ? query.offset() + projects.size()
+                : (int) Math.min(MOST, answer.pagination().totalCount());
+        return new Slice(projects, total);
+    }
+
+    // The site is asked one address at a time.
+    @Override
+    public List<Project> matching(SearchQuery query, List<Project> others) {
+        var path = search(query) + "&index=0&pageSize=" + PAGE + "&slug=";
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var found = others.stream()
+                    .map(Project::slug)
+                    .filter(slug -> !slug.isBlank())
+                    .distinct()
+                    .limit(MOST_MATCHES)
+                    .map(slug -> CompletableFuture.supplyAsync(() -> found(path + encode(slug)), executor))
+                    .toList();
+            return found.stream().flatMap(answer -> answer.join().stream()).toList();
+        } catch (CompletionException e) {
+            throw e.getCause() instanceof ModrinthException reason ? reason : e;
+        }
+    }
+
+    @Override
+    public int allowance() {
+        var past = clock.get().minus(WINDOW);
+        asked.removeIf(when -> when.isBefore(past));
+        return Math.max(0, ALLOWED - asked.size());
+    }
+
+    private Envelope<List<Mod>> answer(String path) {
+        Envelope<List<Mod>> answer = web.json(request(path).build(),
+                new TypeToken<Envelope<List<Mod>>>() {}.getType(), status -> refused(path, status));
+        required(answer.data());
+        return answer;
+    }
+
+    private String search(SearchQuery query) {
         var filters = query.filters();
         var path = new StringBuilder(SEARCH).append("?classId=").append(classId(query.kind()))
                 .append("&searchFilter=").append(encode(query.text()));
@@ -108,9 +175,7 @@ public final class CurseForgeClient implements Catalog {
         if (!categories.isEmpty()) {
             path.append("&categoryIds=").append(encode(GSON.toJson(categories)));
         }
-        path.append("&index=").append(query.offset()).append("&pageSize=").append(PAGE)
-                .append("&sortField=").append(sortField(filters.sort())).append("&sortOrder=desc");
-        return found(path.toString());
+        return path.append("&sortField=").append(sortField(filters.sort())).append("&sortOrder=desc").toString();
     }
 
     // 2 is popularity, the closest to relevance CurseForge offers; it has no count of followers.
@@ -382,6 +447,7 @@ public final class CurseForgeClient implements Catalog {
         if (!offered(base)) {
             throw new ModrinthException("curseforge_off");
         }
+        asked.add(clock.get());
         return web.request(URI.create(base + "/api/curseforge" + path))
                 .header("Authorization", "Bearer " + session);
     }

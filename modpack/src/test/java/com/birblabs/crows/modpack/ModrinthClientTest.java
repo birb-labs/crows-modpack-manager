@@ -54,7 +54,7 @@ class ModrinthClientTest {
                 {"hits":[{"project_id":"p1","slug":"iris","title":"Iris","author":"coder","description":"shaders",
                           "icon_url":"https://cdn.modrinth.com/i.webp","downloads":7,"follows":3}]}""");
 
-        var found = client.search(new SearchQuery("iris shaders", ContentKind.MOD, only(Loader.FORGE), 20));
+        var found = client.slice(new SearchQuery("iris shaders", ContentKind.MOD, only(Loader.FORGE), 20), 20).projects();
 
         assertEquals("p1", found.getFirst().id());
         assertEquals("coder", found.getFirst().author());
@@ -68,10 +68,10 @@ class ModrinthClientTest {
     void searchesPacksWithoutALoaderAndQuiltAlsoAcceptsFabric() {
         server.json("/search", 200, "{\"hits\":[]}");
 
-        client.search(new SearchQuery("", ContentKind.RESOURCE_PACK, only(Loader.FORGE), 0));
+        client.slice(new SearchQuery("", ContentKind.RESOURCE_PACK, only(Loader.FORGE), 0), 20).projects();
         assertTrue(decoded().contains("facets=[[\"project_type:resourcepack\"],[\"versions:1.20.1\"]]"), decoded());
 
-        client.search(new SearchQuery("", ContentKind.MOD, only(Loader.QUILT), 0));
+        client.slice(new SearchQuery("", ContentKind.MOD, only(Loader.QUILT), 0), 20).projects();
         assertTrue(decoded().contains("[\"categories:fabric\",\"categories:quilt\"]"), decoded());
 
         assertEquals(List.of("quilt", "fabric"), ModrinthClient.loaderIds(ContentKind.MOD, Optional.of(Loader.QUILT)));
@@ -91,7 +91,7 @@ class ModrinthClientTest {
                 Set.of(new SearchTag("Technology", "technology", 412), new SearchTag("Magic", "magic", 419)),
                 Environment.CLIENT, SearchSort.FOLLOWS);
 
-        client.search(new SearchQuery("", ContentKind.MOD, filters, 0));
+        client.slice(new SearchQuery("", ContentKind.MOD, filters, 0), 20).projects();
 
         var path = decoded();
         assertTrue(path.contains("facets=[[\"project_type:mod\"],[\"versions:1.20.1\",\"versions:1.21.1\"],"
@@ -108,14 +108,14 @@ class ModrinthClientTest {
                 Environment.BOTH, "[\"client_side:required\",\"client_side:optional\"],"
                         + "[\"server_side:required\",\"server_side:optional\"]");
         sides.forEach((side, facets) -> {
-            client.search(new SearchQuery("", ContentKind.MOD, only(null).withEnvironment(side), 0));
+            client.slice(new SearchQuery("", ContentKind.MOD, only(null).withEnvironment(side), 0), 20).projects();
             assertTrue(decoded().contains(facets), decoded());
         });
         var orders = Map.of(SearchSort.RELEVANCE, "relevance", SearchSort.MODRINTH_DOWNLOADS, "downloads",
                 SearchSort.CURSEFORGE_DOWNLOADS, "downloads", SearchSort.DOWNLOADS, "downloads",
                 SearchSort.UPDATED, "updated", SearchSort.CREATED, "newest");
         orders.forEach((sort, index) -> {
-            client.search(new SearchQuery("", ContentKind.MOD, only(null).withSort(sort), 0));
+            client.slice(new SearchQuery("", ContentKind.MOD, only(null).withSort(sort), 0), 20).projects();
             assertTrue(decoded().contains("index=" + index), decoded());
         });
     }
@@ -126,7 +126,7 @@ class ModrinthClientTest {
                 {"hits":[{"project_id":"p1","slug":"iris","title":"Iris","date_created":"2025-01-01T00:00:00Z",
                           "date_modified":"2026-01-01T00:00:00Z"}]}""");
 
-        var found = client.search(new SearchQuery("", ContentKind.MOD, only(null), 0)).getFirst();
+        var found = client.slice(new SearchQuery("", ContentKind.MOD, only(null), 0), 20).projects().getFirst();
 
         assertEquals("2025-01-01T00:00:00Z", found.created());
         assertEquals("2026-01-01T00:00:00Z", found.updated());
@@ -276,7 +276,7 @@ class ModrinthClientTest {
 
         server.json("/search", 500, "{}");
         assertEquals("server_error", assertThrows(ModrinthException.class,
-                () -> client.search(new SearchQuery("", ContentKind.MOD, only(null), 0))).code());
+                () -> client.slice(new SearchQuery("", ContentKind.MOD, only(null), 0), 20).projects()).code());
 
         server.json("/version/v1", 200, "{\"id\":\"v1\"}");
         assertEquals("server_error", assertThrows(ModrinthException.class, () -> client.version("v1")).code());
@@ -356,5 +356,37 @@ class ModrinthClientTest {
 
         assertEquals(java.util.Arrays.asList(ContentKind.RESOURCE_PACK, ContentKind.SHADER, ContentKind.MOD, null),
                 kinds);
+    }
+
+    @Test
+    void sliceReportsTheTotalAndAsksForTheLimit() {
+        server.json("/search", 200, "{\"hits\":[],\"total_hits\":321}");
+
+        var slice = client.slice(new SearchQuery("", ContentKind.MOD, only(null), 100), 50);
+
+        assertEquals(321, slice.total());
+        assertTrue(decoded().contains("offset=100&limit=50"), decoded());
+    }
+
+    @Test
+    void matchingSearchesAmongTheAddressesOfTheOtherSite() {
+        server.json("/projects", 200, "[{\"id\":\"p1\",\"slug\":\"jei\",\"title\":\"JEI\"}]");
+        server.json("/search", 200, "{\"hits\":[{\"project_id\":\"p1\",\"slug\":\"jei\",\"title\":\"JEI\"}]}");
+        var other = new Project(ModRecord.Source.CURSEFORGE, "7", "jei", "JEI", "mezz", "", "", "", 0, 0, "",
+                List.of(), List.of(), Map.of(), "", "");
+
+        var found = client.matching(new SearchQuery("items", ContentKind.MOD, only(Loader.FORGE), 40), List.of(other));
+
+        assertEquals(List.of("p1"), found.stream().map(Project::id).toList());
+        assertEquals(2, server.requests.size());
+        var path = decoded();
+        assertTrue(path.contains("query=items") && path.contains("[\"project_id:p1\"]")
+                && path.contains("[\"categories:forge\"]") && path.contains("offset=0"), path);
+    }
+
+    @Test
+    void matchingNothingAsksNothing() {
+        assertEquals(List.of(), client.matching(new SearchQuery("", ContentKind.MOD, only(null), 0), List.of()));
+        assertEquals(0, server.requests.size());
     }
 }

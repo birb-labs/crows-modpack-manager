@@ -11,8 +11,19 @@ import java.util.Optional;
 public interface Catalog {
     ModRecord.Source source();
 
-    /** One page of 20 results, starting at the offset of the query. */
-    List<Project> search(SearchQuery query);
+    /** Part of what a search lists, with how many it lists in all. */
+    record Slice(List<Project> projects, int total) {}
+
+    /** At most 50 results, starting at the offset of the query. */
+    Slice slice(SearchQuery query, int limit);
+
+    /** This site's projects for those of the other site that the same query lists. */
+    List<Project> matching(SearchQuery query, List<Project> others);
+
+    /** How many requests this site still takes for now. */
+    default int allowance() {
+        return Integer.MAX_VALUE;
+    }
 
     /** The categories a search of this kind can ask for. */
     List<SearchTag> tags(ContentKind kind);

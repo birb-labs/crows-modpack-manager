@@ -11,7 +11,13 @@ import java.util.stream.Stream;
 
 /** Any of the versions and loaders will do, but a project needs all the tags. */
 public record SearchFilters(List<String> minecraft, Set<Loader> loaders, Set<SearchTag> tags, Environment environment,
-        SearchSort sort) {
+        SearchSort sort, Set<ModRecord.Source> sites) {
+    public SearchFilters(List<String> minecraft, Set<Loader> loaders, Set<SearchTag> tags, Environment environment,
+            SearchSort sort) {
+        this(minecraft, loaders, tags, environment, sort,
+                Set.of(ModRecord.Source.MODRINTH, ModRecord.Source.CURSEFORGE));
+    }
+
     public SearchFilters {
         minecraft = List.copyOf(minecraft);
         var chosen = EnumSet.noneOf(Loader.class);
@@ -20,6 +26,7 @@ public record SearchFilters(List<String> minecraft, Set<Loader> loaders, Set<Sea
         var sorted = new LinkedHashSet<SearchTag>();
         tags.stream().sorted(Comparator.comparing(SearchTag::name)).forEach(sorted::add);
         tags = Collections.unmodifiableSet(sorted);
+        sites = Set.copyOf(sites);
     }
 
     /** What runs on an instance; Quilt also runs what is made for Fabric. */
@@ -40,22 +47,26 @@ public record SearchFilters(List<String> minecraft, Set<Loader> loaders, Set<Sea
     }
 
     public SearchFilters withMinecraft(List<String> versions) {
-        return new SearchFilters(versions, loaders, tags, environment, sort);
+        return new SearchFilters(versions, loaders, tags, environment, sort, sites);
     }
 
     public SearchFilters withLoaders(Set<Loader> chosen) {
-        return new SearchFilters(minecraft, chosen, tags, environment, sort);
+        return new SearchFilters(minecraft, chosen, tags, environment, sort, sites);
     }
 
     public SearchFilters withTags(Set<SearchTag> chosen) {
-        return new SearchFilters(minecraft, loaders, chosen, environment, sort);
+        return new SearchFilters(minecraft, loaders, chosen, environment, sort, sites);
     }
 
     public SearchFilters withEnvironment(Environment chosen) {
-        return new SearchFilters(minecraft, loaders, tags, chosen, sort);
+        return new SearchFilters(minecraft, loaders, tags, chosen, sort, sites);
     }
 
     public SearchFilters withSort(SearchSort chosen) {
-        return new SearchFilters(minecraft, loaders, tags, environment, chosen);
+        return new SearchFilters(minecraft, loaders, tags, environment, chosen, sites);
+    }
+
+    public SearchFilters withSites(Set<ModRecord.Source> chosen) {
+        return new SearchFilters(minecraft, loaders, tags, environment, sort, chosen);
     }
 }

@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.account.FakeServer;
+import java.util.concurrent.atomic.AtomicReference;
+import java.time.Instant;
+import java.time.Duration;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -74,7 +77,7 @@ class CurseForgeClientTest {
     void searchesWithTheInstanceFilters() {
         server.json(API + "/search", 200, list(mod(238222, "jei", "")));
 
-        var found = client.search(query(ContentKind.MOD, Loader.QUILT, 20));
+        var found = client.slice(query(ContentKind.MOD, Loader.QUILT, 20), 20).projects();
 
         var path = lastPath();
         for (var part : new String[] {"classId=6", "searchFilter=just enough", "gameVersion=1.20.1",
@@ -86,7 +89,7 @@ class CurseForgeClientTest {
         assertEquals(ModRecord.Source.CURSEFORGE, found.getFirst().source());
         assertEquals("2025-05-05T00:00:00Z", found.getFirst().created());
 
-        client.search(query(ContentKind.SHADER, Loader.FORGE, 0));
+        client.slice(query(ContentKind.SHADER, Loader.FORGE, 0), 20).projects();
         assertTrue(lastPath().contains("classId=6552"), lastPath());
         assertTrue(!lastPath().contains("modLoader"), lastPath());
     }
@@ -98,7 +101,7 @@ class CurseForgeClientTest {
                 Set.of(new SearchTag("Technology", "technology", 412), new SearchTag("Magic", "magic", 419)),
                 Environment.ANY, SearchSort.CREATED);
 
-        client.search(new SearchQuery("", ContentKind.MOD, filters, 0));
+        client.slice(new SearchQuery("", ContentKind.MOD, filters, 0), 20).projects();
 
         var path = lastPath();
         for (var part : new String[] {"gameVersions=[\"1.20.1\",\"1.21.1\"]", "categoryIds=[419,412]", "sortField=11"}) {
@@ -109,7 +112,7 @@ class CurseForgeClientTest {
         var orders = Map.of(SearchSort.RELEVANCE, 2, SearchSort.MODRINTH_DOWNLOADS, 6, SearchSort.CURSEFORGE_DOWNLOADS, 6,
                 SearchSort.DOWNLOADS, 6, SearchSort.FOLLOWS, 2, SearchSort.UPDATED, 3);
         orders.forEach((sort, field) -> {
-            client.search(new SearchQuery("", ContentKind.MOD, filters.withSort(sort), 0));
+            client.slice(new SearchQuery("", ContentKind.MOD, filters.withSort(sort), 0), 20).projects();
             assertTrue(lastPath().contains("sortField=" + field + "&"), sort + " " + lastPath());
         });
     }
@@ -258,7 +261,7 @@ class CurseForgeClientTest {
                 {"401", "unauthorized"}, {"403", "mfa_required"}, {"429", "rate_limited"}, {"404", "curseforge_unavailable"}, {"500", "server_error"}}) {
             server.json(API + "/search", Integer.parseInt(expected[0]), "{}");
 
-            var error = assertThrows(ModrinthException.class, () -> client.search(query(ContentKind.MOD, null, 0)));
+            var error = assertThrows(ModrinthException.class, () -> client.slice(query(ContentKind.MOD, null, 0), 20).projects());
 
             assertEquals(expected[1], error.code(), expected[0]);
         }
@@ -273,7 +276,7 @@ class CurseForgeClientTest {
     void asksNothingOfAServerWithoutAKey() {
         server.json("/api/info", 200, "{\"name\":\"Home\",\"api\":1,\"curseforge\":false}");
 
-        var first = assertThrows(ModrinthException.class, () -> client.search(query(ContentKind.MOD, null, 0)));
+        var first = assertThrows(ModrinthException.class, () -> client.slice(query(ContentKind.MOD, null, 0), 20).projects());
         var second = assertThrows(ModrinthException.class, () -> client.project("5"));
 
         assertEquals("curseforge_off", first.code());
@@ -286,8 +289,8 @@ class CurseForgeClientTest {
         server.json("/api/info", 200, "{\"curseforge\":true}");
         server.json(API + "/search", 200, list());
 
-        client.search(query(ContentKind.MOD, null, 0));
-        client.search(query(ContentKind.MOD, null, 0));
+        client.slice(query(ContentKind.MOD, null, 0), 20).projects();
+        client.slice(query(ContentKind.MOD, null, 0), 20).projects();
 
         assertEquals(1, server.requests.stream().filter(request -> request.path().equals("/api/info")).count());
     }
@@ -376,5 +379,58 @@ class CurseForgeClientTest {
         var kinds = client.projects(List.of("1", "2", "3")).stream().map(Project::kind).toList();
 
         assertEquals(List.of(ContentKind.RESOURCE_PACK, ContentKind.SHADER, ContentKind.MOD), kinds);
+    }
+
+    private static Project other(String slug) {
+        return new Project(ModRecord.Source.MODRINTH, slug, slug, slug, "mezz", "", "", "", 0, 0, "", List.of(),
+                List.of(), Map.of(), "", "");
+    }
+
+    @Test
+    void sliceReportsTheTotalAndStopsAtTenThousand() {
+        server.json(API + "/search", 200,
+                "{\"data\":[" + mod(1, "a", "") + "],\"pagination\":{\"totalCount\":25000}}");
+
+        var slice = client.slice(query(ContentKind.MOD, null, 9980), 50);
+
+        assertEquals(10_000, slice.total());
+        assertTrue(lastPath().contains("index=9980") && lastPath().contains("pageSize=20"), lastPath());
+        var asked = server.requests.size();
+        assertEquals(List.of(), client.slice(query(ContentKind.MOD, null, 10_000), 50).projects());
+        assertEquals(asked, server.requests.size());
+    }
+
+    @Test
+    void matchingAsksOnceForEachAddressWithTheQueryFilters() {
+        server.json(API + "/search", 200, list(mod(238222, "m0", "")));
+        var others = IntStream.range(0, 25).mapToObj(i -> other("m" + i)).toList();
+
+        var found = client.matching(query(ContentKind.MOD, Loader.FORGE, 40), others);
+
+        var searches = server.requests.stream()
+                .map(request -> URLDecoder.decode(request.path(), StandardCharsets.UTF_8))
+                .filter(path -> path.contains("/search?"))
+                .toList();
+        assertEquals(20, searches.size());
+        for (var part : new String[] {"slug=m", "searchFilter=just enough", "gameVersion=1.20.1",
+                "modLoaderTypes=[\"Forge\"]", "index=0"}) {
+            assertTrue(searches.stream().allMatch(path -> path.contains(part)), part + " in " + searches.getFirst());
+        }
+        assertEquals(List.of("m0"), found.stream().map(Project::slug).distinct().toList());
+    }
+
+    @Test
+    void theAllowanceDropsWithEveryRequestAndComesBack() {
+        var now = new AtomicReference<>(Instant.parse("2026-12-27T12:00:00Z"));
+        var counted = new CurseForgeClient(server::uri, () -> "session", "tests", new Sums(), now::get);
+        server.json(API + "/search", 200, list());
+        assertEquals(300, counted.allowance());
+
+        counted.slice(query(ContentKind.MOD, null, 0), 20);
+        counted.slice(query(ContentKind.MOD, null, 0), 20);
+
+        assertEquals(298, counted.allowance());
+        now.set(now.get().plus(Duration.ofMinutes(15)).plusSeconds(1));
+        assertEquals(300, counted.allowance());
     }
 }

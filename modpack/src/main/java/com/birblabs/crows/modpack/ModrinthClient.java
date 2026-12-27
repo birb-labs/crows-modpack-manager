@@ -36,7 +36,6 @@ public final class ModrinthClient implements Catalog {
 
     private static final Gson GSON = new Gson();
     private static final Duration DOWNLOAD = Duration.ofMinutes(10);
-    private static final int PAGE = 20;
     private static final int BATCH = 100;
 
     private final Web web;
@@ -62,7 +61,7 @@ public final class ModrinthClient implements Catalog {
 
     private record Category(String name, @SerializedName("project_type") String type) {}
 
-    private record Hits(List<Hit> hits) {}
+    private record Hits(List<Hit> hits, @SerializedName("total_hits") int total) {}
 
     private record License(String id) {}
 
@@ -196,10 +195,31 @@ public final class ModrinthClient implements Catalog {
     }
 
     @Override
-    public List<Project> search(SearchQuery query) {
-        Hits found = get("/search?query=" + encode(query.text()) + "&facets=" + encode(GSON.toJson(facets(query)))
-                + "&index=" + index(query.filters().sort()) + "&offset=" + query.offset() + "&limit=" + PAGE,
-                Hits.class);
+    public Slice slice(SearchQuery query, int limit) {
+        var found = hits(query, facets(query), query.offset(), limit);
+        var projects = found(found);
+        var total = projects.isEmpty() ? found.total() : Math.max(found.total(), query.offset() + projects.size());
+        return new Slice(projects, total);
+    }
+
+    @Override
+    public List<Project> matching(SearchQuery query, List<Project> others) {
+        var slugs = others.stream().map(Project::slug).filter(slug -> !slug.isBlank()).distinct().toList();
+        var ids = slugs.isEmpty() ? List.<Project>of() : bySlug(slugs, query.kind());
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        var facets = facets(query);
+        facets.add(ids.stream().map(project -> "project_id:" + project.id()).toList());
+        return found(hits(query, facets, 0, ids.size()));
+    }
+
+    private Hits hits(SearchQuery query, List<List<String>> facets, int offset, int limit) {
+        return get("/search?query=" + encode(query.text()) + "&facets=" + encode(GSON.toJson(facets))
+                + "&index=" + index(query.filters().sort()) + "&offset=" + offset + "&limit=" + limit, Hits.class);
+    }
+
+    private static List<Project> found(Hits found) {
         return required(found.hits()).stream()
                 .map(hit -> new Project(ModRecord.Source.MODRINTH, required(hit.projectId()), required(hit.slug()), required(hit.title()),
                         text(hit.author()), text(hit.description()), "", text(hit.iconUrl()), hit.downloads(),

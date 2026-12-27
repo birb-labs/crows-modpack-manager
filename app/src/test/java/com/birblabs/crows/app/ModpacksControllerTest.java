@@ -975,31 +975,18 @@ class ModpacksControllerTest {
         assertEquals(0, open().search().page());
         assertTrue(open().further());
 
-        var before = server.requests.size();
         controller.resultsPage(1);
         drain();
 
         assertEquals(20, found().size());
         assertEquals(1, open().search().page());
         assertTrue(first.stream().noneMatch(found()::contains));
-        assertEquals(0, asked("offset=20"));
-        assertTrue(server.requests.size() > before);
-
-        server.json("/search", 200, hits("last"));
-        forgeSearch();
-        controller.resultsPage(2);
-        drain();
-
-        assertEquals(List.of("last"), found());
-        assertEquals(2, open().search().page());
-        assertEquals(3, open().search().pages());
         assertFalse(open().further());
-        assertEquals(1, asked("offset=20"));
-        assertEquals(1, asked("index=20"));
+        assertEquals(1, asked("offset=0&limit=50"));
 
         controller.resultsPage(3);
         drain();
-        assertEquals(2, open().search().page());
+        assertEquals(1, open().search().page());
 
         controller.resultsPage(0);
         drain();
