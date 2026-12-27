@@ -37,6 +37,7 @@ import com.birblabs.crows.modpack.Instances;
 import com.birblabs.crows.modpack.MetaClient;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.ModrinthClient;
+import com.birblabs.crows.modpack.Sums;
 import com.birblabs.crows.modpack.Planner;
 import com.birblabs.crows.modpack.RunningInstances;
 import com.birblabs.crows.modpack.UserLibrary;
@@ -269,9 +270,10 @@ public final class CrowsApp extends Application implements ViewActions {
         var instances = new Instances(Instances.locate(env, Os.current(), Path.of(System.getProperty("user.home"))),
                 own.isBlank() ? dirs.root() : Path.of(own));
         var agent = "birb-labs/crows-modpack-manager/" + running;
-        var client = new ModrinthClient(ModrinthClient.DEFAULT, agent);
+        var sums = new Sums(dirs.root().resolve("sums.json"));
+        var client = new ModrinthClient(ModrinthClient.DEFAULT, agent, sums);
         var curseforge = new CurseForgeClient(store::server,
-                () -> store.load().map(AccountStore.Stored::token).orElse(null), agent);
+                () -> store.load().map(AccountStore.Stored::token).orElse(null), agent, sums);
         var changes = new Changes(dirs.root().resolve("undo"), client, RunningInstances::running);
         // Closing the window or a polite kill waits for a change that is replacing files.
         Runtime.getRuntime().addShutdownHook(new Thread(changes::awaitIdle));

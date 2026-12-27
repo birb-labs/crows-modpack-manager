@@ -37,13 +37,18 @@ public final class CurseForgeClient implements Catalog {
     private final Web web;
     private final Supplier<URI> server;
     private final Supplier<String> token;
-    private final Sums sums = new Sums();
+    private final Sums sums;
     private final Map<String, Boolean> offered = new ConcurrentHashMap<>();
 
     public CurseForgeClient(Supplier<URI> server, Supplier<String> token, String userAgent) {
+        this(server, token, userAgent, new Sums());
+    }
+
+    public CurseForgeClient(Supplier<URI> server, Supplier<String> token, String userAgent, Sums sums) {
         this.server = server;
         this.token = token;
         this.web = new Web(userAgent);
+        this.sums = sums;
     }
 
     private record Envelope<T>(T data) {}
@@ -219,14 +224,13 @@ public final class CurseForgeClient implements Catalog {
 
     @Override
     public Map<Path, ProjectVersion> recognise(List<Path> files) {
-        var prints = new LinkedHashMap<Path, Long>();
-        for (var file : files) {
-            try {
-                prints.put(file, sums.cachedFingerprint(file));
-            } catch (IOException e) {
-                throw new ModrinthException("disk_error", e);
-            }
+        Map<Path, Long> prints;
+        try {
+            prints = sums.fingerprints(files);
+        } catch (IOException e) {
+            throw new ModrinthException("disk_error", e);
         }
+        sums.save();
         var known = this.<Matches, Long>batched("/fingerprints", "fingerprints",
                         prints.values().stream().distinct().toList(), new TypeToken<Envelope<Matches>>() {}).stream()
                 .flatMap(matches -> list(matches.exactMatches()).stream())

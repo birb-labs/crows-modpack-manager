@@ -41,11 +41,16 @@ public final class ModrinthClient implements Catalog {
 
     private final Web web;
     private final String base;
-    private final Sums sums = new Sums();
+    private final Sums sums;
 
     public ModrinthClient(URI base, String userAgent) {
+        this(base, userAgent, new Sums());
+    }
+
+    public ModrinthClient(URI base, String userAgent, Sums sums) {
         this.base = base.toString().replaceAll("/+$", "");
         this.web = new Web(userAgent);
+        this.sums = sums;
     }
 
     private record Hit(@SerializedName("project_id") String projectId, String slug, String title, String author,
@@ -125,8 +130,13 @@ public final class ModrinthClient implements Catalog {
 
     @Override
     public Map<Path, ProjectVersion> recognise(List<Path> files) {
-        var hashes = new LinkedHashMap<Path, String>();
-        files.forEach(file -> hashes.put(file, sum(file)));
+        Map<Path, String> hashes;
+        try {
+            hashes = sums.cached(files, "sha512");
+        } catch (IOException e) {
+            throw new ModrinthException("disk_error", e);
+        }
+        sums.save();
         var known = byHashes(hashes.values().stream().distinct().toList());
         var versions = new LinkedHashMap<Path, ProjectVersion>();
         hashes.forEach((file, hash) -> {
