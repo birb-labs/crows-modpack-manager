@@ -288,7 +288,8 @@ public final class Changes {
         var folder = step.kind() == null ? null : instance.folder(step.kind());
         switch (step.change()) {
             case Change.Remove(var installed) -> {
-                if (hasTwin(installed)) {
+                var twin = twin(installed);
+                if (Trees.exists(twin) && !(target.containsKey(twin) && target.get(twin) == null)) {
                     target.put(installed.file(), null);
                 } else {
                     remove(target, installed);
@@ -392,9 +393,9 @@ public final class Changes {
     }
 
     // An enabled and a disabled file of one name share one record.
-    private static boolean hasTwin(Installed installed) {
+    private static Path twin(Installed installed) {
         var name = installed.enabled() ? installed.filename() + Installed.DISABLED : installed.filename();
-        return Trees.exists(installed.file().resolveSibling(name));
+        return installed.file().resolveSibling(name);
     }
 
     private static List<Path> recordsFor(Path index, String filename) throws IOException {

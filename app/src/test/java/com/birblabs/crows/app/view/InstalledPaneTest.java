@@ -475,6 +475,24 @@ class InstalledPaneTest {
     }
 
     @Test
+    void two_copies_of_one_file_are_checked_apart() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("a", "modrinth", false, false));
+            var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
+            check(pane, mods.get(1));
+
+            var delete = bulk(pane, "bulk-delete");
+            delete.fire();
+            assertTrue(delete.getText().contains("1"), delete.getText());
+            delete.fire();
+
+            var removed = last("remove");
+            assertTrue(removed.contains("a.jar.disabled"), removed);
+            assertEquals(1, removed.split("Installed\\[", -1).length - 1, removed);
+        });
+    }
+
+    @Test
     void the_bar_updates_only_what_has_an_update() {
         FxToolkit.run(() -> {
             var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));

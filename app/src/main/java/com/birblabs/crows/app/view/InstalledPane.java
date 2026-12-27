@@ -75,9 +75,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
         table.onOpenGroup(actions::openGroup);
         table.onSelection(keys -> {});
         table.onChecked(this::selection);
-        table.identity(key -> key.endsWith(Installed.DISABLED)
-                ? key.substring(0, key.length() - Installed.DISABLED.length())
-                : key);
+        table.identity(this::identity);
         VBox.setVgrow(table, Priority.ALWAYS);
         setSpacing(8);
         getChildren().addAll(nameBar, recommendedEmpty, table, selectionBar);
@@ -248,6 +246,14 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
 
     private List<Installed> items(List<String> keys) {
         return keys.stream().map(files::get).filter(Objects::nonNull).toList();
+    }
+
+    // A check follows its file through enabling, unless a second copy makes the names ambiguous.
+    private String identity(String key) {
+        var base = key.endsWith(Installed.DISABLED)
+                ? key.substring(0, key.length() - Installed.DISABLED.length())
+                : key;
+        return files.containsKey(base) && files.containsKey(base + Installed.DISABLED) ? key : base;
     }
 
     private void selection(List<ItemRow> rows) {

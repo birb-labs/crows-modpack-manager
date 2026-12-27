@@ -226,6 +226,17 @@ class ChangesTest {
     }
 
     @Test
+    void removingBothCopiesAlsoRemovesTheirRecord() throws IOException {
+        file("mods/a.jar", "new");
+        file("mods/a.jar.disabled", "old");
+        record("a", "a.jar", "modrinth");
+
+        apply(new Change.Remove(variant(true)), new Change.Remove(variant(false)));
+
+        assertEquals(List.of(), List.copyOf(snapshot().keySet()));
+    }
+
+    @Test
     void togglingAnIdentifiedModWritesItsRecord() throws IOException {
         file("mods/b.jar", "b");
         var bare = installed("b.jar");
