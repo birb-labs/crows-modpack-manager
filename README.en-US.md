@@ -89,8 +89,10 @@ do here shows up there, and the other way around. The program's own instance is 
   categories a mod needs all of them. CurseForge does not say where a mod runs, so with that filter
   only the mods Modrinth confirms are left. The list can be sorted by relevance, downloads on Modrinth,
   on CurseForge or added up, followers, last update or creation. A mod that is on both sites shows up
-  once, and its page lets you switch sites. Before downloading,
-  the program lists everything it will install, required dependencies included.
+  once, and its page lets you switch sites. Results come in pages of 20. Before downloading, the
+  program lists everything it will install, required dependencies included. A mod made for another
+  loader can be installed, with a warning; it only works in the game with a compatibility layer such
+  as Sinytra Connector.
 - **Updates:** **Check for updates**, then **Update**. Locked mods are left out, both here and in
   Prism.
 - **Undo:** reverts the last change.
@@ -111,11 +113,17 @@ do here shows up there, and the other way around. The program's own instance is 
   action and reserved licenses. Findings are split into problems, warnings and notes, with buttons to
   show, turn off, turn on, search for the missing mod or open the file. It reads what the files declare
   themselves and does not replace trying the game.
+- **Last failure:** the same screen reads the newest crash report, Java error file (`hs_err`) or
+  `latest.log` and says what happened: not enough memory, the wrong Java, an unmet dependency, a mod
+  that did not load, a mixin failure, a crash in the video driver or in a library of a mod, and which
+  mods show up in the error stack. When no culprit can be named, it shows the error and accuses no
+  mod. You can copy the excerpt, open the file, show the mod or turn it off. Nothing is sent.
 - **Notes:** in the details tab of an item you can write up to 2000 characters, such as why it is in
   the pack. The list marks the items that have a note. A note belongs to one instance and going back in
   the history does not change it.
 - **Organization:** **Group by** splits the list by folder, creator, site category, tag or name (a mod
-  and its addons). Folders take subfolders and drag and drop, and belong to one instance; they only
+  and its addons). Groups show as a tree, with lines tying each one to what is in it. Folders take
+  subfolders and drag and drop, and belong to one instance; they only
   organize the list, no file moves. A whole group can be turned on or off at once.
 - **Folders:** **Folder settings** changes the name, icon and color, or makes the folder dynamic, so
   that it gathers on its own the mods of certain categories or tags (any or all of them). Nothing can

@@ -1,0 +1,4 @@
+Last failure: see why the game crashed and which mod to look at, nothing sent
+Search in pages, and mods made for another loader can be installed
+Instances and mods load faster, and icons are kept
+Folders as a tree, with indentation and lines to what is inside

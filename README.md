@@ -90,8 +90,10 @@ lista.
   categorias o mod precisa ter todas. O CurseForge não informa o ambiente, então com esse filtro ficam
   só os mods que o Modrinth confirma. A lista pode ser ordenada por relevância, downloads no Modrinth,
   no CurseForge ou somados, seguidores, atualização ou criação. Um mod que existe nos dois sites
-  aparece uma vez, e a página dele permite trocar de site. Antes de baixar, o programa mostra tudo o que vai instalar, incluindo as dependências
-  obrigatórias.
+  aparece uma vez, e a página dele permite trocar de site. O resultado vem em páginas de 20. Antes de
+  baixar, o programa mostra tudo o que vai instalar, incluindo as dependências obrigatórias. Dá para
+  instalar um mod feito para outro loader, com um aviso; ele só funciona no jogo com uma camada de
+  compatibilidade, como o Sinytra Connector.
 - **Atualizações:** **Verificar atualizações** e depois **Atualizar**. Mods travados ficam de fora, no
   programa e no Prism.
 - **Desfazer:** reverte a última alteração.
@@ -113,11 +115,17 @@ lista.
   licenças reservadas. Os itens vêm separados em problemas, avisos e notas, com botões para mostrar,
   desativar, ativar, procurar o mod que falta ou abrir o arquivo. A análise se baseia no que os próprios
   arquivos declaram e não substitui um teste no jogo.
+- **Última falha:** a mesma tela lê o relatório de crash, o erro do Java (`hs_err`) ou o `latest.log`
+  mais recente e diz o que aconteceu: falta de memória, Java errado, dependência não atendida, mod que
+  não carregou, falha de mixin, queda no driver de vídeo ou na biblioteca de um mod, e quais mods
+  aparecem na pilha do erro. Quando não dá para apontar um culpado, mostra o erro sem acusar nenhum
+  mod. Dá para copiar o trecho, abrir o arquivo, mostrar ou desativar o mod. Nada é enviado.
 - **Notas:** na aba de detalhes de um item dá para anotar até 2000 caracteres, por exemplo o motivo de
   ele estar no modpack. A lista marca quem tem nota. A nota vale por instância e voltar no histórico
   não a altera.
 - **Organização:** **Agrupar por** separa a lista por pasta, criador, categoria do site, tag ou nome
-  (um mod e os seus complementos). As pastas aceitam subpastas, arrastar e soltar, e valem por
+  (um mod e os seus complementos). Os grupos aparecem como uma árvore, com linhas ligando cada um ao
+  que há dentro dele. As pastas aceitam subpastas, arrastar e soltar, e valem por
   instância; elas só organizam a lista, nenhum arquivo muda de lugar. O grupo inteiro pode ser ligado
   ou desligado de uma vez.
 - **Pastas:** em **Configurações da pasta** dá para trocar o nome, o ícone e a cor, ou torná-la

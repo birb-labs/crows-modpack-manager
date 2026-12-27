@@ -1,0 +1,4 @@
+Último fallo: vea por qué se cerró el juego y qué mod revisar, sin enviar nada
+Búsqueda en páginas e instalación de mods hechos para otro loader
+Instancias y mods cargan más rápido y los iconos se guardan
+Carpetas en árbol, con sangría y líneas hacia su contenido

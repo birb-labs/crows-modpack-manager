@@ -93,6 +93,8 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
   descargas en Modrinth, en CurseForge o sumadas, seguidores, actualización o creación. Un mod que
   está en los dos sitios aparece una vez, y su página permite cambiar de sitio. Antes de
   descargar, el programa muestra todo lo que va a instalar, incluidas las dependencias obligatorias.
+  Los resultados vienen en páginas de 20. Se puede instalar un mod hecho para otro loader, con un
+  aviso; solo funciona en el juego con una capa de compatibilidad, como Sinytra Connector.
 - **Actualizaciones:** **Buscar actualizaciones** y luego **Actualizar**. Los mods bloqueados quedan
   fuera, aquí y en Prism.
 - **Deshacer:** revierte el último cambio.
@@ -114,12 +116,18 @@ Prism: lo que haga aquí aparece allí, y al revés. La instancia del propio pro
   teclas con más de una acción y licencias reservadas. Los resultados se separan en problemas, avisos y
   notas, con botones para mostrar, desactivar, activar, buscar el mod que falta o abrir el archivo. El
   análisis se basa en lo que declaran los propios archivos y no sustituye probar el juego.
+- **Último fallo:** la misma pantalla lee el informe de crash, el error de Java (`hs_err`) o el
+  `latest.log` más reciente y dice qué pasó: falta de memoria, Java incorrecto, una dependencia sin
+  cumplir, un mod que no cargó, un fallo de mixin, un cierre en el controlador de vídeo o en la
+  biblioteca de un mod, y qué mods aparecen en la pila del error. Cuando no se puede señalar un
+  culpable, muestra el error sin acusar a ningún mod. Se puede copiar el fragmento, abrir el archivo,
+  mostrar o desactivar el mod. No se envía nada.
 - **Notas:** en la pestaña de detalles de un elemento se pueden anotar hasta 2000 caracteres, por
   ejemplo por qué está en el modpack. La lista marca los elementos con nota. La nota es de cada
   instancia y volver en el historial no la cambia.
 - **Organización:** **Agrupar por** separa la lista por carpeta, creador, categoría del sitio,
-  etiqueta o nombre (un mod y sus complementos). Las carpetas admiten subcarpetas y arrastrar y
-  soltar, y son de cada instancia; solo organizan la lista, ningún archivo cambia de lugar. Un grupo
+  etiqueta o nombre (un mod y sus complementos). Los grupos se ven como un árbol, con líneas que unen cada uno con su contenido. Las carpetas
+  admiten subcarpetas y arrastrar y soltar, y son de cada instancia; solo organizan la lista, ningún archivo cambia de lugar. Un grupo
   entero se puede activar o desactivar de una vez.
 - **Carpetas:** en **Ajustes de la carpeta** se cambian el nombre, el icono y el color, o se la hace
   dinámica, para que reúna sola los mods de ciertas categorías o etiquetas (cualquiera o todas). A una

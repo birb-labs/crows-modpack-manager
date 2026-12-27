@@ -1,0 +1,4 @@
+Última falha: veja por que o jogo caiu e qual mod olhar, sem enviar nada
+Busca em páginas e instalação de mods feitos para outro loader
+Instâncias e mods carregam mais rápido e ícones ficam guardados
+Pastas em árvore, com recuo e linhas entre cada uma e o que há dentro
