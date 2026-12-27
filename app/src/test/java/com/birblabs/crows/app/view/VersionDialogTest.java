@@ -9,6 +9,8 @@ import com.birblabs.crows.modpack.FileRef;
 import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.ProjectRef;
 import com.birblabs.crows.modpack.ProjectVersion;
+import com.birblabs.crows.modpack.SearchFilters;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +55,35 @@ class VersionDialogTest {
         assertEquals(ids(VERSIONS), ids(VersionDialog.filtered(VERSIONS, ContentKind.MOD, "", null)));
         assertEquals(List.of("fits", "fabric"), ids(VersionDialog.filtered(VERSIONS, ContentKind.RESOURCE_PACK,
                 "1.20.1", Loader.FORGE)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> opensWith(List<ProjectVersion> versions, SearchFilters filters) {
+        var chooser = new ModpacksState.Chooser(new ProjectRef(MODRINTH, "j"), Optional.empty(), "Jade", versions,
+                Map.of());
+        var shown = new ArrayList<String>();
+        FxToolkit.run(() -> {
+            var dialog = new VersionDialog(views.record(ModpackActions.class));
+            dialog.update(Views.MESSAGES, Locale.US, Opens.of().chooser(chooser).filters(filters).build(), false);
+            new Scene(new VBox(dialog), 800, 600);
+            shown.addAll(ids((List<ProjectVersion>) FxToolkit
+                    .find(dialog, ListView.class, "chooser-versions").getItems()));
+        });
+        return shown;
+    }
+
+    @Test
+    void it_opens_on_the_loader_the_search_asked_for() {
+        assertEquals(List.of("fabric"),
+                opensWith(VERSIONS, SearchFilters.of("1.20.1", Optional.of(Loader.FABRIC))));
+    }
+
+    @Test
+    void it_opens_on_every_loader_when_the_instance_one_has_nothing() {
+        var other = List.of(version("fabric", "1.20.1", "fabric"));
+
+        assertEquals(List.of("fabric"),
+                opensWith(other, SearchFilters.of("1.20.1", Optional.of(Loader.FORGE))));
     }
 
     @Test

@@ -1,10 +1,14 @@
 package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.core.Messages;
+import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.InstallPlan;
+import com.birblabs.crows.modpack.Loader;
 import com.birblabs.crows.modpack.ModRecord;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -18,7 +22,7 @@ final class InstallDialog extends VBox {
         getStyleClass().add("dialog");
     }
 
-    void update(Messages messages, Locale locale, InstallPlan plan, boolean busy) {
+    void update(Messages messages, Locale locale, InstallPlan plan, Optional<Loader> loader, boolean busy) {
         var items = new VBox();
         for (var item : plan.items()) {
             var number = item.version().number();
@@ -49,12 +53,22 @@ final class InstallDialog extends VBox {
         getChildren().setAll(Ui.label(title, "heading"), scroll);
         note(messages, "modpacks.optional", plan.optional());
         note(messages, "modpacks.conflicts", plan.conflicts(), "error");
+        note(messages, "modpacks.foreign_loader", loader.map(own -> foreign(plan, own)).orElse(List.of()), "error");
         note(messages, "modpacks.unavailable", plan.unavailable(), "error");
         note(messages, "modpacks.unchecked", plan.unchecked(), "error");
         note(messages, "modpacks.unrecognised", plan.unrecognised(), "error");
         note(messages, "modpacks.duplicates", plan.duplicates(), "error");
         note(messages, "modpacks.elsewhere", plan.elsewhere());
         getChildren().add(buttons);
+    }
+
+    private static List<String> foreign(InstallPlan plan, Loader own) {
+        return plan.items().stream()
+                .filter(item -> VersionDialog.filtered(List.of(item.version()), ContentKind.MOD, "", own).isEmpty())
+                .map(item -> item.project().title() + item.version().loaders().stream()
+                        .map(VersionDialog::name)
+                        .collect(Collectors.joining(", ", " (", ")")))
+                .toList();
     }
 
     private void note(Messages messages, String key, List<String> names, String... styles) {

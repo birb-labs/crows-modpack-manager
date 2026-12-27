@@ -497,6 +497,7 @@ public final class ModpacksController implements ModpackActions {
         } else {
             filters.put(scope, chosen);
         }
+        latest.clear();
         search(query);
     }
 
@@ -508,6 +509,13 @@ public final class ModpacksController implements ModpackActions {
     private SearchFilters filtersNow() {
         var chosen = filters.get(new Scope(instance.root(), kind));
         return chosen != null ? chosen : SearchFilters.of(instance.minecraft(), instance.loader());
+    }
+
+    private List<Loader> loaders() {
+        var own = instance.loader();
+        return own.isPresent() && kind == ContentKind.MOD
+                ? filtersNow().preference(own.get())
+                : own.stream().toList();
     }
 
     // The search does not wait for what the filters offer.
@@ -583,6 +591,7 @@ public final class ModpacksController implements ModpackActions {
         var token = generation;
         var target = instance;
         var content = kind;
+        var loaders = loaders();
         var refs = found.entries().stream()
                 .map(entry -> entry.shown().ref())
                 .filter(ref -> !latest.containsKey(ref))
@@ -597,9 +606,14 @@ public final class ModpacksController implements ModpackActions {
                 var step = source == ModRecord.Source.CURSEFORGE ? ids.size() : 1;
                 try {
                     for (var start = 0; start < ids.size() && request == searchRequest; start += step) {
-                        catalog.latestCompatible(ids.subList(start, start + step), content, target.loader(),
-                                        target.minecraft())
-                                .forEach((id, version) -> versions.put(new ProjectRef(source, id), version));
+                        var missing = ids.subList(start, start + step);
+                        var rest = loaders.stream().map(Optional::of).iterator();
+                        do {
+                            var found = catalog.latestCompatible(missing, content,
+                                    rest.hasNext() ? rest.next() : Optional.empty(), target.minecraft());
+                            found.forEach((id, version) -> versions.put(new ProjectRef(source, id), version));
+                            missing = missing.stream().filter(id -> !found.containsKey(id)).toList();
+                        } while (!missing.isEmpty() && rest.hasNext());
                     }
                 } catch (RuntimeException e) {
                     // The column stays empty for what could not be asked.
@@ -639,7 +653,8 @@ public final class ModpacksController implements ModpackActions {
                 page = null;
             }
         }
-        run(() -> request == pageRequest ? usablePage(target, content, first, second) : null, shown -> {
+        var loaders = loaders();
+        run(() -> request == pageRequest ? usablePage(target, content, loaders, first, second) : null, shown -> {
             if (request == pageRequest) {
                 page = shown;
                 if (file == null) {
@@ -739,19 +754,19 @@ public final class ModpacksController implements ModpackActions {
     }
 
     // The other side stands in when this one has nothing for the instance or cannot be reached.
-    private ModpacksState.Page usablePage(Instance target, ContentKind content, ProjectRef first,
-            Optional<ProjectRef> second) {
+    private ModpacksState.Page usablePage(Instance target, ContentKind content, List<Loader> loaders,
+            ProjectRef first, Optional<ProjectRef> second) {
         List<ProjectVersion> found;
         ModpacksState.Page shown;
         try {
-            found = versions(target, content, first);
+            found = versions(target, content, loaders, first);
             shown = page(first, second);
         } catch (ModrinthException e) {
             if (second.isEmpty()) {
                 throw e;
             }
             try {
-                versions(target, content, second.get());
+                versions(target, content, loaders, second.get());
                 return page(second.get(), Optional.of(first));
             } catch (ModrinthException again) {
                 throw e;
@@ -759,7 +774,7 @@ public final class ModpacksController implements ModpackActions {
         }
         if (found.isEmpty() && second.isPresent()) {
             try {
-                if (!versions(target, content, second.get()).isEmpty()) {
+                if (!versions(target, content, loaders, second.get()).isEmpty()) {
                     return page(second.get(), Optional.of(first));
                 }
             } catch (ModrinthException e) {
@@ -773,9 +788,16 @@ public final class ModpacksController implements ModpackActions {
         return installed.stream().anyMatch(item -> item.record().filter(r -> r.ref().equals(project)).isPresent());
     }
 
-    private List<ProjectVersion> versions(Instance target, ContentKind content, ProjectRef project) {
-        return catalogs.get(project.source())
-                .versions(project.id(), content, target.loader(), target.minecraft());
+    private List<ProjectVersion> versions(Instance target, ContentKind content, List<Loader> loaders,
+            ProjectRef project) {
+        var catalog = catalogs.get(project.source());
+        var rest = loaders.stream().map(Optional::of).iterator();
+        List<ProjectVersion> found;
+        do {
+            found = catalog.versions(project.id(), content, rest.hasNext() ? rest.next() : Optional.empty(),
+                    target.minecraft());
+        } while (found.isEmpty() && rest.hasNext());
+        return found;
     }
 
     private ModpacksState.Page page(ProjectRef project, Optional<ProjectRef> other) {
@@ -857,7 +879,8 @@ public final class ModpacksController implements ModpackActions {
         var twin = chooser != null && chooser.project().equals(project)
                 ? chooser.other()
                 : page != null && page.project().ref().equals(project) ? page.other() : Optional.<ProjectRef>empty();
-        run(() -> planner.install(target, content, project, Optional.ofNullable(versionId), present, twin),
+        var loaders = loaders();
+        run(() -> planner.install(target, content, project, Optional.ofNullable(versionId), present, twin, loaders),
                 planned -> {
                     plan = planned;
                     closeChooser();

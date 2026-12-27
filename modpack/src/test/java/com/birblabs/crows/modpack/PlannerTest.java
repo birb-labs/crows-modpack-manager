@@ -703,4 +703,77 @@ class PlannerTest {
         assertEquals(List.of("INSTALL a a1"), summary(plan.items()));
         assertEquals(List.of("Gone Mod"), plan.unavailable());
     }
+
+    private void availableFor(String project, String loader, String... versions) {
+        server.json("/project/" + project + "/version?loaders=%5B%22" + loader
+                + "%22%5D&game_versions=%5B%221.20.1%22%5D", 200, "[" + String.join(",", versions) + "]");
+    }
+
+    private static String fabric(String version) {
+        return version.replace("\"forge\"", "\"fabric\"");
+    }
+
+    private InstallPlan install(String project, Loader... wanted) {
+        return planner.install(instance(), ContentKind.MOD, onModrinth(project), Optional.empty(), library(),
+                Optional.empty(), List.of(wanted));
+    }
+
+    @Test
+    void aWantedLoaderStandsInWhenTheInstanceOneHasNoVersion() {
+        availableFor("a", "forge");
+        availableFor("a", "fabric", fabric(version("a1", "a", "release", "2026-01-01T00:00:00Z")));
+        catalogue("a");
+
+        assertEquals(List.of("INSTALL a a1"), summary(install("a", Loader.FORGE, Loader.FABRIC).items()));
+        assertEquals(List.of("A"), install("a").unavailable());
+    }
+
+    @Test
+    void theFirstWantedLoaderWithAVersionWins() {
+        availableFor("a", "forge", version("a1", "a", "release", "2026-01-01T00:00:00Z"));
+        availableFor("a", "fabric", fabric(version("a2", "a", "release", "2026-01-01T00:00:00Z")));
+        catalogue("a");
+
+        assertEquals(List.of("INSTALL a a2"), summary(install("a", Loader.FABRIC, Loader.FORGE).items()));
+    }
+
+    @Test
+    void dependenciesFollowTheLoaderOfWhoNeedsThem() {
+        availableFor("a", "forge");
+        availableFor("a", "fabric",
+                fabric(version("a1", "a", "release", "2026-01-01T00:00:00Z", "required:b", "required:c")));
+        availableFor("b", "forge", version("b1", "b", "release", "2026-01-01T00:00:00Z"));
+        availableFor("b", "fabric", fabric(version("b2", "b", "release", "2026-01-01T00:00:00Z")));
+        availableFor("c", "forge");
+        availableFor("c", "fabric", fabric(version("c1", "c", "release", "2026-01-01T00:00:00Z")));
+        catalogue("a", "b", "c");
+
+        assertEquals(List.of("INSTALL a a1", "INSTALL b b1", "INSTALL c c1"),
+                summary(install("a", Loader.FABRIC).items()));
+    }
+
+    @Test
+    void aModForAnotherLoaderIsUpdatedWithinThatLoader() throws IOException {
+        installed("a", "a1", "release", true, false);
+        answers(fabric(version("%1", "%", "release", "2026-01-01T00:00:00Z")),
+                fabric(version("%2", "%", "release", "2026-02-01T00:00:00Z")));
+
+        var updates = planner.updates(instance(), ContentKind.MOD, library());
+
+        assertEquals(List.of("REPLACE a a2"), summary(updates.items()));
+        assertTrue(server.requests.stream().filter(request -> request.path().equals("/version_files/update"))
+                .allMatch(request -> request.text().contains("\"loaders\":[\"fabric\"]")));
+    }
+
+    @Test
+    void aCurseForgeModForAnotherLoaderIsUpdatedWithinThatLoader() throws IOException {
+        fromCurseForge("cf", true);
+        forgeMods(cfMod(1, "cf", 3).replace("\"modLoader\":1", "\"modLoader\":4"));
+        forge.json("POST", "/api/curseforge/files", 200, "{\"data\":[" + cfFile(2, 1, "2026-01-01T00:00:00Z")
+                .replace("\"Forge\"", "\"Fabric\"") + "," + cfFile(3, 1, "2026-02-01T00:00:00Z")
+                .replace("\"Forge\"", "\"Fabric\"") + "]}");
+
+        assertEquals(List.of("REPLACE 1 3"),
+                summary(planner.updates(instance(), ContentKind.MOD, library()).items()));
+    }
 }

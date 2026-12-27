@@ -51,11 +51,18 @@ public final class Planner {
 
     public InstallPlan install(Instance instance, ContentKind kind, ProjectRef project, Optional<String> versionId,
             List<Installed> installed, Optional<ProjectRef> twin) {
+        return install(instance, kind, project, versionId, installed, twin, List.of());
+    }
+
+    /** The newest version is taken for the first of the wanted loaders that has one, or else the instance's. */
+    public InstallPlan install(Instance instance, ContentKind kind, ProjectRef project, Optional<String> versionId,
+            List<Installed> installed, Optional<ProjectRef> twin, List<Loader> wanted) {
         requireLoader(instance, kind);
         var catalog = catalogs.get(project.source());
         var projects = new Projects();
+        var loaders = kind != ContentKind.MOD || wanted.isEmpty() ? instance.loader().stream().toList() : wanted;
         var version = versionId.map(id -> catalog.version(project.id(), id))
-                .or(() -> newest(instance, kind, project));
+                .or(() -> newest(instance, kind, project, loaders));
         if (version.isEmpty()) {
             var title = projects.title(project);
             return new InstallPlan(List.of(), List.of(), List.of(), List.of(title), List.of(), List.of());
@@ -95,7 +102,7 @@ public final class Planner {
             if (project.isPresent() && planned(ref, steps.keySet(), projects)) {
                 return;
             }
-            var version = project.flatMap(found -> newest(instance, kind, ref));
+            var version = project.flatMap(found -> newest(instance, kind, ref, instance.loader().stream().toList()));
             if (version.isPresent()) {
                 steps.put(ref, new Step(InstallPlan.Action.INSTALL, version.get(), Optional.empty()));
             } else {
@@ -239,6 +246,7 @@ public final class Planner {
         while (!queue.isEmpty()) {
             var parent = queue.remove().version();
             var source = parent.source();
+            var loaders = needed(instance, kind, parent);
             for (var dependency : parent.dependencies()) {
                 var required = dependency.type().equals("required");
                 var pinned = dependency.versionId() != null && (required || dependency.projectId() == null)
@@ -287,8 +295,8 @@ public final class Planner {
                                 ? present.version(installed, source)
                                         .map(version -> new Step(InstallPlan.Action.ENABLE, version,
                                                 Optional.of(installed)))
-                                : pinned.filter(version -> fits(instance, kind, version))
-                                        .or(() -> newest(instance, kind, ref))
+                                : pinned.filter(version -> fits(instance, kind, version, loaders))
+                                        .or(() -> newest(instance, kind, ref, loaders))
                                         .map(version -> new Step(InstallPlan.Action.INSTALL, version,
                                                 Optional.empty()));
                         if (step.isPresent()) {
@@ -413,11 +421,35 @@ public final class Planner {
                 .collect(Collectors.toMap(Project::id, Function.identity(), (first, second) -> first));
     }
 
-    private Optional<ProjectVersion> newest(Instance instance, ContentKind kind, ProjectRef project) {
+    // What a mod made for another loader requires may only exist for that loader.
+    private static List<Loader> needed(Instance instance, ContentKind kind, ProjectVersion parent) {
+        var own = instance.loader().stream();
+        if (kind != ContentKind.MOD || parent.loaders().isEmpty()
+                || fits(kind, parent.loaders(), instance.loader().stream().toList())) {
+            return own.toList();
+        }
+        return Stream.concat(own,
+                        Stream.of(Loader.values()).filter(loader -> parent.loaders().contains(loader.id())).limit(1))
+                .toList();
+    }
+
+    private Optional<ProjectVersion> newest(Instance instance, ContentKind kind, ProjectRef project,
+            List<Loader> loaders) {
+        if (loaders.isEmpty()) {
+            return newest(instance, kind, project, Optional.<Loader>empty());
+        }
+        return loaders.stream()
+                .map(loader -> newest(instance, kind, project, Optional.of(loader)))
+                .flatMap(Optional::stream)
+                .findFirst();
+    }
+
+    private Optional<ProjectVersion> newest(Instance instance, ContentKind kind, ProjectRef project,
+            Optional<Loader> loader) {
         List<ProjectVersion> versions;
         try {
             versions = catalogs.get(project.source())
-                    .versions(project.id(), kind, instance.loader(), instance.minecraft());
+                    .versions(project.id(), kind, loader, instance.minecraft());
         } catch (ModrinthException e) {
             if (!e.code().equals("not_found")) {
                 throw e;
@@ -429,10 +461,15 @@ public final class Planner {
                         .thenComparing(ProjectVersion::publishedAt, Collections.reverseOrder()));
     }
 
-    private static boolean fits(Instance instance, ContentKind kind, ProjectVersion version) {
-        var loaders = ModrinthClient.loaderIds(kind, instance.loader());
+    private static boolean fits(Instance instance, ContentKind kind, ProjectVersion version, List<Loader> loaders) {
         return version.gameVersions().contains(instance.minecraft())
-                && (kind != ContentKind.MOD || version.loaders().stream().anyMatch(loaders::contains));
+                && (kind != ContentKind.MOD || fits(kind, version.loaders(), loaders));
+    }
+
+    private static boolean fits(ContentKind kind, List<String> made, List<Loader> loaders) {
+        return loaders.stream()
+                .flatMap(loader -> ModrinthClient.loaderIds(kind, Optional.of(loader)).stream())
+                .anyMatch(made::contains);
     }
 
     // Project details, asked for once.

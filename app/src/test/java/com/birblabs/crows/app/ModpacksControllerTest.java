@@ -1319,6 +1319,47 @@ class ModpacksControllerTest {
         server.json("/project/b/version", 200, "[" + version("b", "b-9", "2026-01-01T00:00:00Z") + "]");
     }
 
+    // Only Fabric has a version of B for this Forge instance.
+    private void findsAFabricMod() {
+        findsOneMod();
+        catalogue("b");
+        server.json("/project/b/version?loaders=%5B%22forge%22%5D&game_versions=%5B%221.20.1%22%5D", 200, "[]");
+        server.json("/project/b/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%221.20.1%22%5D", 200,
+                "[" + version("b", "b-2", "2026-01-01T00:00:00Z").replace("\"forge\"", "\"fabric\"") + "]");
+    }
+
+    @Test
+    void aSearchForAnotherLoaderShowsAndInstallsItsVersion() {
+        openAlpha();
+        findsAFabricMod();
+        controller.searching(true);
+        drain();
+        assertTrue(open().latest().isEmpty());
+
+        controller.filters(open().search().filters().withLoaders(Set.of(Loader.FABRIC)));
+        drain();
+        assertEquals("b-2", open().latest().get(onModrinth("b")).number());
+
+        controller.install(onModrinth("b"), null);
+        drain();
+        assertEquals("b-2", open().pending().items().getFirst().version().id());
+    }
+
+    @Test
+    void theColumnForgetsTheOtherLoaderWithTheFilter() {
+        openAlpha();
+        findsAFabricMod();
+        controller.searching(true);
+        drain();
+        controller.filters(open().search().filters().withLoaders(Set.of(Loader.FABRIC)));
+        drain();
+
+        controller.filters(null);
+        drain();
+
+        assertTrue(open().latest().isEmpty());
+    }
+
     @Test
     void resultsShowBeforeTheirVersions() {
         openAlpha();

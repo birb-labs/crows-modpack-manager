@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import com.birblabs.crows.modpack.Tag;
 import javafx.animation.PauseTransition;
@@ -416,7 +417,8 @@ public final class ModpacksView extends VBox {
             return;
         }
         if (open.pending() != null) {
-            install.update(messages, language.locale(), open.pending(), busy);
+            install.update(messages, language.locale(), open.pending(),
+                    open.kind() == ContentKind.MOD ? open.instance().loader() : Optional.empty(), busy);
             set(content, List.of(install));
             return;
         }

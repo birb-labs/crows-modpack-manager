@@ -204,7 +204,8 @@ class CollectionsPaneTest {
         FxToolkit.run(() -> {
             var dialog = new InstallDialog(views.record(ModpackActions.class));
             dialog.update(Views.MESSAGES, Locale.US,
-                    new InstallPlan(List.of(), List.of(), List.of(), List.of(), List.of(), List.of()), false);
+                    new InstallPlan(List.of(), List.of(), List.of(), List.of(), List.of(), List.of()), Optional.empty(),
+                    false);
 
             assertTrue(texts(dialog).contains(Views.MESSAGES.get("modpacks.nothing_to_install")));
         });

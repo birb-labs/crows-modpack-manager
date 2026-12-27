@@ -147,15 +147,17 @@ public final class ModrinthClient implements Catalog {
                 .forEach(item -> candidates.put(sum(item.file()), item));
         var current = byHashes(List.copyOf(candidates.keySet()));
         // What Modrinth says about the installed version decides the channel; records often lack it.
-        var byTypes = current.keySet().stream()
+        var wanted = loaderIds(kind, loader);
+        var groups = current.keySet().stream()
                 .filter(candidates::containsKey)
                 .collect(Collectors.groupingBy(
-                        hash -> current.get(hash).type().equals("release")
+                        hash -> new Group(current.get(hash).type().equals("release")
                                 ? List.of("release")
                                 : List.of("release", "beta", "alpha"),
+                                within(kind, current.get(hash), wanted)),
                         LinkedHashMap::new, Collectors.toList()));
         var latest = new LinkedHashMap<String, ProjectVersion>();
-        byTypes.forEach((types, hashes) -> latest.putAll(latest(hashes, loaderIds(kind, loader), minecraft, types)));
+        groups.forEach((group, hashes) -> latest.putAll(latest(hashes, group.loaders(), minecraft, group.types())));
         var newer = new LinkedHashMap<Path, ProjectVersion>();
         candidates.forEach((hash, item) -> {
             if (latest.containsKey(hash) && current.containsKey(hash) && latest.get(hash).newerThan(current.get(hash))) {
@@ -163,6 +165,14 @@ public final class ModrinthClient implements Catalog {
             }
         });
         return newer;
+    }
+
+    private record Group(List<String> types, List<String> loaders) {}
+
+    // A mod installed for another loader is updated within that loader.
+    static List<String> within(ContentKind kind, ProjectVersion current, List<String> wanted) {
+        return kind != ContentKind.MOD || current.loaders().isEmpty()
+                || current.loaders().stream().anyMatch(wanted::contains) ? wanted : current.loaders();
     }
 
     private String sum(Path file) {

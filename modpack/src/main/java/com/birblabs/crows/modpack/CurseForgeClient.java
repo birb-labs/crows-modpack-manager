@@ -249,15 +249,34 @@ public final class CurseForgeClient implements Catalog {
                 .filter(item -> !item.directory() && item.record()
                         .filter(record -> record.source() == ModRecord.Source.CURSEFORGE).isPresent())
                 .toList();
-        var candidates = candidates(ours.stream().map(item -> item.record().orElseThrow().projectId()).toList(),
-                kind, loader, minecraft);
+        var loaders = ModrinthClient.loaderIds(kind, loader);
+        var candidates = new LinkedHashMap<>(candidates(
+                ours.stream().map(item -> item.record().orElseThrow().projectId()).toList(), kind, loaders, minecraft));
         var wanted = ours.stream()
                 .flatMap(item -> Stream.concat(Stream.of(item.record().orElseThrow().versionId()),
                         candidates.getOrDefault(item.record().orElseThrow().projectId(), List.of()).stream()))
                 .distinct()
                 .toList();
-        var files = versionsById(wanted).stream()
-                .collect(Collectors.toMap(ProjectVersion::id, Function.identity(), (first, second) -> first));
+        var files = new LinkedHashMap<String, ProjectVersion>();
+        versionsById(wanted).forEach(version -> files.putIfAbsent(version.id(), version));
+        // Files made for another loader are asked about again, within it.
+        var others = new LinkedHashMap<List<String>, List<String>>();
+        ours.forEach(item -> {
+            var current = files.get(item.record().orElseThrow().versionId());
+            if (current != null) {
+                var own = ModrinthClient.within(kind, current, loaders);
+                if (!own.equals(loaders)) {
+                    others.computeIfAbsent(own, key -> new ArrayList<>()).add(current.projectId());
+                }
+            }
+        });
+        others.forEach((own, ids) -> {
+            var found = candidates(ids, kind, own, minecraft);
+            candidates.putAll(found);
+            versionsById(found.values().stream().flatMap(List::stream).distinct()
+                    .filter(id -> !files.containsKey(id)).toList())
+                    .forEach(version -> files.putIfAbsent(version.id(), version));
+        });
         var newer = new LinkedHashMap<Path, ProjectVersion>();
         for (var item : ours) {
             var record = item.record().orElseThrow();
@@ -278,9 +297,9 @@ public final class CurseForgeClient implements Catalog {
     }
 
     // The list of files is long, so the index that comes with each mod picks the ones worth asking about.
-    private Map<String, List<String>> candidates(List<String> projectIds, ContentKind kind, Optional<Loader> loader,
+    private Map<String, List<String>> candidates(List<String> projectIds, ContentKind kind, List<String> ids,
             String minecraft) {
-        var loaders = ModrinthClient.loaderIds(kind, loader).stream().map(CurseForgeClient::loaderNumber).toList();
+        var loaders = ids.stream().map(CurseForgeClient::loaderNumber).toList();
         return mods(projectIds).stream()
                 .collect(Collectors.toMap(mod -> Long.toString(mod.id()), mod -> list(mod.latestFilesIndexes()).stream()
                         .filter(index -> minecraft.equals(index.gameVersion()) && (kind != ContentKind.MOD
@@ -293,7 +312,7 @@ public final class CurseForgeClient implements Catalog {
     @Override
     public Map<String, ProjectVersion> latestCompatible(List<String> projectIds, ContentKind kind,
             Optional<Loader> loader, String minecraft) {
-        var candidates = candidates(projectIds, kind, loader, minecraft);
+        var candidates = candidates(projectIds, kind, ModrinthClient.loaderIds(kind, loader), minecraft);
         var files = versionsById(candidates.values().stream().flatMap(List::stream).distinct().toList()).stream()
                 .collect(Collectors.toMap(ProjectVersion::id, Function.identity(), (first, second) -> first));
         var latest = new LinkedHashMap<String, ProjectVersion>();

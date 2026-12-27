@@ -125,7 +125,7 @@ final class VersionDialog extends VBox {
     private void filters(boolean fresh) {
         var instance = open.instance();
         var game = fresh ? instance.minecraft() : minecraft.getValue();
-        var chosen = fresh ? instance.loader() : loader.getValue();
+        var chosen = fresh ? startingLoader() : loader.getValue();
         var games = new ArrayList<String>();
         games.add("");
         Stream.concat(Stream.of(instance.minecraft()),
@@ -148,6 +148,17 @@ final class VersionDialog extends VBox {
         loader.setManaged(mods);
     }
 
+    // Every loader, when none of the preferred ones has a version for this game.
+    private Optional<Loader> startingLoader() {
+        var instance = open.instance();
+        if (instance.loader().isEmpty() || open.kind() != ContentKind.MOD) {
+            return instance.loader();
+        }
+        return open.search().filters().preference(instance.loader().get()).stream()
+                .filter(one -> !filtered(chooser.versions(), open.kind(), instance.minecraft(), one).isEmpty())
+                .findFirst();
+    }
+
     private static <T> StringConverter<T> converter(Function<T, String> label) {
         return new StringConverter<>() {
             @Override
@@ -162,7 +173,7 @@ final class VersionDialog extends VBox {
         };
     }
 
-    private static String name(String loader) {
+    static String name(String loader) {
         return switch (loader) {
             case "neoforge" -> "NeoForge";
             default -> loader.substring(0, 1).toUpperCase(Locale.ROOT) + loader.substring(1);

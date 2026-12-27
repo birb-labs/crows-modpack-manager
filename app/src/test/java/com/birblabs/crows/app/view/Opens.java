@@ -22,6 +22,7 @@ final class Opens {
     private ModpacksState.Check check;
     private com.birblabs.crows.modpack.Shelf shelf = com.birblabs.crows.modpack.Shelf.EMPTY;
     private ContentKind kind = ContentKind.MOD;
+    private SearchFilters filters = SearchFilters.of("1.20.1", Optional.of(Loader.FORGE));
 
     static Opens of() {
         return new Opens();
@@ -67,6 +68,11 @@ final class Opens {
         return this;
     }
 
+    Opens filters(SearchFilters value) {
+        filters = value;
+        return this;
+    }
+
     Opens shelf(com.birblabs.crows.modpack.Shelf value) {
         shelf = value;
         return this;
@@ -82,6 +88,6 @@ final class Opens {
         return new ModpacksState.Open(instance, kind, false, "", installed, Map.of(), List.of(), false,
                 Map.of(), page, null, List.of(), null, Map.of(), List.of(), facts, Map.of(), Map.of(), panel, chooser,
                 shelf, past, editor,
-                new ModpacksState.Searching(SearchFilters.of("1.20.1", Optional.of(Loader.FORGE)), List.of(), List.of()), check);
+                new ModpacksState.Searching(filters, List.of(), List.of()), check);
     }
 }
