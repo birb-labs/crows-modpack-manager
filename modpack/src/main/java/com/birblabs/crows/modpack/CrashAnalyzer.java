@@ -7,6 +7,7 @@ import com.birblabs.crows.modpack.Crashes.Source;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -34,27 +35,38 @@ public final class CrashAnalyzer {
     private static final int SHOWN = 500;
     private static final Set<String> PLATFORM =
             Set.of("minecraft", "java", "fabricloader", "quilt_loader", "forge", "neoforge");
-    private static final Pattern CLASS_VERSION = Pattern.compile("class file version (\\d+)(?:\\.\\d+)?\\), this "
-            + "version of the Java Runtime only recognizes class file versions up to (\\d+)");
+    private static final Pattern CLASS_VERSION = Pattern.compile("class file version (\\d{1,4})(?:\\.\\d+)?\\), this "
+            + "version of the Java Runtime only recognizes class file versions up to (\\d{1,4})");
     private static final Pattern FORGE_NEEDS = Pattern.compile("Mod ID: '([^'\n]+)', Requested by: '([^'\n]+)', "
             + "Expected range: '([^'\n]*)', Actual version: '([^'\n]*)'");
     private static final Pattern FABRIC_NEEDS = Pattern.compile("Mod '[^'\n]*' \\(([\\w.-]+)\\) \\S+ requires "
             + "([^\n]+?) of (?:(?:mod )?'[^'\n]*' \\(([\\w.-]+)\\)|([\\w.-]+)), "
             + "(?:which is missing|but only the wrong versions? (?:is|are) present: ([^!\n]+))");
+    private static final Pattern NEOFORGE_NEEDS =
+            Pattern.compile("Mod ([\\w.-]+) requires ([\\w.-]+) ([^\n]*)\n\\s*Currently, \\2 is ([^\n]+)");
+    private static final Pattern INCOMPATIBLE =
+            Pattern.compile("Mod '?([\\w.-]+)'? is incompatible with '?([\\w.-]+)'?");
+    private static final Pattern NOT_CREATED =
+            Pattern.compile("Failed to create mod instance\\. ModID: ([\\w.-]+)[^\n]*\n([^\n]+)");
+    private static final Pattern ENTRYPOINT = Pattern.compile("due to errors, provided by '([\\w.-]+)'");
+    private static final Pattern CAUSE = Pattern.compile("(?m)^Caused by: (.+)$");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
-    private static final Pattern MOD_SECTION = Pattern.compile("(?s)\n-- MOD (\\S+) --\n(.*?)(?=\n-- |\\z)");
-    private static final Pattern MOD_FILE = Pattern.compile("Mod File: (.+)");
+    private static final Pattern MOD_SECTION =
+            Pattern.compile("(?s)\n-- (?:MOD (\\S+)|Mod loading issue for: (\\S+)) --\n(.*?)(?=\n-- |\\z)");
+    private static final Pattern MOD_FILE = Pattern.compile("Mod [Ff]ile: (.+)");
     private static final Pattern FAILURE_MESSAGE = Pattern.compile("Failure message: (.+)");
     private static final Pattern NATIVE_FRAME = Pattern.compile("(?m)^# C\\s+\\[([^+\\]\n]+)\\+0x");
     private static final Pattern DRIVER = Pattern.compile("(?i)(nvoglv|nvwgf2um|nvd3dum|atio6axx|atiglpxx|atig6pxx"
-            + "|amdxc|amdvlk|ig\\w*icd|igd\\w*um|libnvidia|libGLX_nvidia|libvulkan_|libgallium|\\w+_dri\\.so).*");
+            + "|amdxc|amdvlk|ig\\w*icd|igd\\w*um|libnvidia|libGL(X\\w*|dispatch)?\\.so|libEGL|libLLVM|libvulkan_"
+            + "|libgallium|opengl32|AppleMetal|\\w+_dri\\.so).*");
     private static final Pattern THROWN = Pattern.compile("(?m)^(?:Caused by: )?[\\w.$]+(?:Exception|Error)\\b.*$");
     private static final Pattern MIXIN_FAILURE =
             Pattern.compile("(?i)mixin.*(fail|error|exception)|(fail|error|exception).*mixin");
     private static final Pattern MIXIN = Pattern.compile("(?<![\\w.-])([\\w.-]+\\.json):[\\w.$]+(?: from mod ([\\w-]+))?");
     private static final Pattern SYSTEM_LIBRARY = Pattern.compile("(?i)(libjvm|jvm|libjava|java|libc|libm|libpthread"
             + "|ld-linux[\\w-]*|libstdc\\+\\+|libgcc_s|ntdll|kernel32|kernelbase|msvcr\\w*|ucrtbase|vcruntime\\w*"
-            + "|libnet|net|libzip|zip|lib\\w*lwjgl\\w*|lwjgl\\w*|libglfw|glfw|libopenal|openal)([.-].*)?");
+            + "|libnet|net|libzip|zip|lib\\w*lwjgl\\w*|lwjgl\\w*|libglfw|glfw|libopenal|openal|user32|gdi32"
+            + "|libX(11|ext|randr|i|cursor|xf86vm)|libxcb[\\w-]*|libwayland[\\w-]*)([.-].*)?");
     private static final Pattern STACK_FRAME =
             Pattern.compile("^\\s+at (?:[^/\\s]*/{1,2})*([\\w$.]+)\\.[\\w$<>-]+\\(");
     private static final Pattern JAVA_FRAME =
@@ -66,7 +78,11 @@ public final class CrashAnalyzer {
     private static final Pattern GAME = Pattern.compile("(java|javax|jdk|sun|com\\.sun|net\\.minecraft|com\\.mojang"
             + "|net\\.minecraftforge|net\\.neoforged|cpw\\.mods|net\\.fabricmc|org\\.quiltmc|org\\.spongepowered"
             + "|org\\.lwjgl|org\\.objectweb|org\\.apache|org\\.slf4j|io\\.netty|it\\.unimi|com\\.google|oshi|kotlin"
-            + "|scala|org\\.prismlauncher|io\\.github\\.zekerzhayard)\\.");
+            + "|scala|org\\.prismlauncher|io\\.github\\.zekerzhayard|com\\.electronwill|com\\.llamalad7\\.mixinextras"
+            + "|org\\.joml|org\\.ow2|org\\.yaml|org\\.antlr|org\\.jetbrains|com\\.typesafe|blue\\.endless"
+            + "|com\\.moandjiezana|com\\.github\\.benmanes)\\.");
+    // How the frames of a Java error mark a method implemented in native code.
+    private static final Pattern NATIVE_METHOD = Pattern.compile("\\+0(?![\\dx])|\\(0 bytes\\)");
     private static final int FRAMES = 200;
     private static final int SUSPECTS = 3;
     private static final long PACKED_LIMIT = 64 << 20;
@@ -81,8 +97,12 @@ public final class CrashAnalyzer {
 
     private CrashAnalyzer(Evidence evidence, List<Installed> installed) {
         this.evidence = evidence;
-        this.installed = installed;
-        this.text = evidence.text().lines().map(line -> cut(line, READ)).collect(Collectors.joining("\n"));
+        // Lookups take the first file that fits, so the ones in use come first.
+        this.installed = installed.stream().sorted(Comparator.comparing(item -> !item.enabled())).toList();
+        this.text = evidence.text().lines()
+                .filter(line -> evidence.source() != Source.LOG || !line.contains("[CHAT]"))
+                .map(line -> cut(line, READ))
+                .collect(Collectors.joining("\n"));
         this.body = switch (evidence.source()) {
             case REPORT -> until(text, "-- System Details --");
             case JVM -> header() + "\n" + javaFrames();
@@ -96,6 +116,9 @@ public final class CrashAnalyzer {
         analyzer.java();
         analyzer.forgeNeeds();
         analyzer.fabricNeeds();
+        analyzer.neoForgeNeeds();
+        analyzer.incompatible();
+        analyzer.notStarted();
         analyzer.modSections();
         analyzer.driver();
         analyzer.mixin();
@@ -119,6 +142,8 @@ public final class CrashAnalyzer {
             if (body.contains("insufficient memory for the Java Runtime") || body.contains("Native memory allocation (")) {
                 add("crash_system_memory", List.of(), "");
             }
+        } else if (body.contains("java.lang.OutOfMemoryError: unable to create")) {
+            add("crash_system_memory", List.of(), "");
         } else if (body.contains("java.lang.OutOfMemoryError")) {
             add("crash_memory", List.of(), "");
         }
@@ -139,6 +164,34 @@ public final class CrashAnalyzer {
                 needs(found[3] != null ? found[3] : found[4], found[1], found[2], found[5]));
     }
 
+    private void neoForgeNeeds() {
+        each(NEOFORGE_NEEDS, found -> needs(found[2], found[1], found[3],
+                found[4].strip().equals("not installed") ? null : found[4]));
+    }
+
+    private void incompatible() {
+        each(INCOMPATIBLE, found -> add("crash_incompatible",
+                Stream.of(found[1], found[2]).map(ids()::get).filter(Objects::nonNull).distinct().toList(), "",
+                found[1], found[2]));
+    }
+
+    // The loader saying which mod failed to start is worth more than any stack.
+    private void notStarted() {
+        each(NOT_CREATED, found -> loader(found[1], found[2].strip()));
+        var entrypoint = ENTRYPOINT.matcher(body);
+        if (entrypoint.find()) {
+            var told = CAUSE.matcher(body).results()
+                    .map(result -> result.group(1))
+                    .reduce((first, second) -> second)
+                    .orElse(entrypoint.group());
+            loader(entrypoint.group(1), told);
+        }
+    }
+
+    private void loader(String id, String told) {
+        add("crash_loader", Optional.ofNullable(ids().get(id)).map(List::of).orElse(List.of()), "", id, told);
+    }
+
     private void needs(String wanted, String requester, String range, String present) {
         if (wanted.equals("java")) {
             var needed = NUMBER.matcher(range);
@@ -155,13 +208,16 @@ public final class CrashAnalyzer {
     private void modSections() {
         var sections = MOD_SECTION.matcher(body);
         while (sections.find()) {
-            var message = FAILURE_MESSAGE.matcher(sections.group(2));
-            if (!message.find()) {
+            var section = sections.group(3);
+            var message = FAILURE_MESSAGE.matcher(section);
+            // What a section says about dependencies is already told as such.
+            if (!message.find() || NEOFORGE_NEEDS.matcher(section).find() || INCOMPATIBLE.matcher(section).find()) {
                 continue;
             }
-            var file = MOD_FILE.matcher(sections.group(2));
+            var file = MOD_FILE.matcher(section);
             var files = file.find() ? named(file.group(1).strip()) : List.<Path>of();
-            add("crash_loader", files, "", sections.group(1), message.group(1).strip());
+            var id = sections.group(1) != null ? sections.group(1) : sections.group(2);
+            add("crash_loader", files, "", id, message.group(1).strip());
         }
     }
 
@@ -210,26 +266,32 @@ public final class CrashAnalyzer {
         }
         var file = Optional.ofNullable(holders(Set.of(library), name -> name.substring(name.lastIndexOf('/') + 1))
                         .get(library))
-                .or(() -> frames().stream().limit(1).flatMap(first -> accused(first, Map.of()).stream()).findFirst());
+                .or(() -> frames().stream().limit(1).filter(Frame::nativeMethod)
+                        .flatMap(first -> accused(first, Map.of(), Map.of()).stream()).findFirst());
         file.ifPresent(found -> add("crash_native", List.of(found), "", library, title(found)));
     }
 
     private void suspects() {
         var frames = frames();
         var unnamed = frames.stream()
-                .filter(frame -> accused(frame, Map.of()).isEmpty() && !frame.fromGame())
-                .map(Frame::entry)
+                .filter(frame -> !frame.fromGame() && accused(frame, Map.of(), Map.of()).isEmpty())
+                .toList();
+        var entries = unnamed.stream().filter(frame -> frame.jar().isEmpty()).map(Frame::entry)
                 .collect(Collectors.toSet());
-        var classes = unnamed.isEmpty() ? Map.<String, Path>of() : holders(unnamed, Function.identity());
+        var classes = entries.isEmpty() ? Map.<String, Path>of() : holders(entries, Function.identity());
+        // A jar the stack names and no file is called can only be one packed inside a mod.
+        var packed = unnamed.stream().map(Frame::jar).filter(jar -> !jar.isEmpty()).collect(Collectors.toSet());
+        var hosts = packed.isEmpty() ? Map.<String, Path>of() : holders(packed, CrashAnalyzer::basename);
         frames.stream()
-                .flatMap(frame -> accused(frame, classes).stream())
+                .flatMap(frame -> accused(frame, classes, hosts).stream())
                 .distinct()
                 .limit(SUSPECTS)
                 .forEach(file -> add("crash_suspect", List.of(file), "", title(file)));
     }
 
     /** One line of a stack: the class it runs and whatever it says about who wrote it. */
-    private record Frame(String entry, boolean fromGame, List<String> handlers, List<String> ids, String jar) {}
+    private record Frame(String entry, boolean fromGame, List<String> handlers, List<String> ids, String jar,
+            boolean nativeMethod) {}
 
     private List<Frame> frames() {
         var jvm = evidence.source() == Source.JVM;
@@ -249,7 +311,7 @@ public final class CrashAnalyzer {
             var jar = JAR.matcher(line);
             frames.add(new Frame(name.split("\\$", 2)[0].replace('.', '/') + ".class", GAME.matcher(name).lookingAt(),
                     groups(HANDLER, line), groups(jvm ? FRAME_MOD : TRANSFORMED, line),
-                    !jvm && jar.find() ? jar.group(1) : ""));
+                    !jvm && jar.find() ? jar.group(1) : "", jvm && NATIVE_METHOD.matcher(line).find()));
             if (frames.size() == FRAMES) {
                 break;
             }
@@ -262,7 +324,7 @@ public final class CrashAnalyzer {
         return pattern.matcher(until(line, " {")).results().map(result -> result.group(1)).toList();
     }
 
-    private List<Path> accused(Frame frame, Map<String, Path> classes) {
+    private List<Path> accused(Frame frame, Map<String, Path> classes, Map<String, Path> hosts) {
         var found = new ArrayList<Path>();
         frame.handlers().stream().map(ids()::get).filter(Objects::nonNull).forEach(found::add);
         // The game and the loaders call every mod, so their own classes blame nobody.
@@ -272,8 +334,9 @@ public final class CrashAnalyzer {
             if (named.isEmpty()) {
                 var jar = frame.jar().isEmpty() ? List.<Path>of() : named(frame.jar());
                 found.addAll(jar);
-                if (jar.isEmpty() && classes.containsKey(frame.entry())) {
-                    found.add(classes.get(frame.entry()));
+                if (jar.isEmpty()) {
+                    var holder = frame.jar().isEmpty() ? classes.get(frame.entry()) : hosts.get(frame.jar());
+                    Optional.ofNullable(holder).ifPresent(found::add);
                 }
             }
         }
@@ -293,7 +356,7 @@ public final class CrashAnalyzer {
             try (var zip = new ZipFile(file.toFile())) {
                 zip.stream().map(entry -> key.apply(entry.getName())).filter(wanted::contains)
                         .forEach(name -> found.putIfAbsent(name, file));
-            } catch (IOException e) {
+            } catch (IOException | IllegalArgumentException e) {
                 // A damaged jar holds nothing.
             }
         }
@@ -313,7 +376,7 @@ public final class CrashAnalyzer {
                         }
                     }
                 }
-            } catch (IOException e) {
+            } catch (IOException | IllegalArgumentException e) {
                 // A damaged jar holds nothing.
             }
         }
@@ -322,7 +385,7 @@ public final class CrashAnalyzer {
 
     // The installed file a path written by the loader ends in.
     private List<Path> named(String path) {
-        var name = path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+        var name = basename(path);
         return installed.stream()
                 .filter(item -> !item.directory() && item.filename().equals(name))
                 .map(Installed::file)
@@ -330,22 +393,28 @@ public final class CrashAnalyzer {
                 .toList();
     }
 
+    private static String basename(String path) {
+        return path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+    }
+
     // Every mod id the files declare, their own before the ones of jars packed inside.
     private Map<String, Path> ids() {
         if (ids == null) {
             ids = new LinkedHashMap<>();
-            var read = new LinkedHashMap<Path, JarInfo>();
-            for (var item : installed) {
-                if (!item.directory()) {
-                    try {
-                        read.put(item.file(), JarInfo.read(item.file()));
-                    } catch (ModrinthException e) {
-                        // A damaged jar names nothing.
+            for (var enabled : new boolean[] {true, false}) {
+                var read = new LinkedHashMap<Path, JarInfo>();
+                for (var item : installed) {
+                    if (!item.directory() && item.enabled() == enabled) {
+                        try {
+                            read.put(item.file(), JarInfo.read(item.file()));
+                        } catch (ModrinthException | IllegalArgumentException e) {
+                            // A damaged jar names nothing.
+                        }
                     }
                 }
+                read.forEach((file, info) -> declare(info, file));
+                read.forEach((file, info) -> info.nested().forEach(nested -> declareAll(nested, file)));
             }
-            read.forEach((file, info) -> declare(info, file));
-            read.forEach((file, info) -> info.nested().forEach(nested -> declareAll(nested, file)));
         }
         return ids;
     }
@@ -402,19 +471,27 @@ public final class CrashAnalyzer {
     private String excerpt() {
         var told = switch (evidence.source()) {
             case REPORT -> {
-                var from = body.indexOf("Description: ");
-                yield until(body.substring(Math.max(from, 0)), "A detailed walkthrough");
+                var from = body.substring(Math.max(body.indexOf("Description: "), 0));
+                var issues = MOD_SECTION.matcher(from);
+                // What failed to load is told after the walkthrough, which otherwise only repeats the stack.
+                yield issues.find()
+                        ? from.lines().findFirst().orElse("") + "\n" + from.substring(issues.start() + 1)
+                        : until(from, "A detailed walkthrough");
             }
             case JVM -> body;
             case LOG -> fromFailure();
         };
-        return told.lines().filter(line -> !line.equals("#")).limit(EXCERPT_LINES).map(line -> cut(line, SHOWN)).collect(Collectors.joining("\n"))
+        return told.lines()
+                .filter(line -> !line.equals("#"))
+                .limit(EXCERPT_LINES)
+                .map(line -> cut(line, SHOWN))
+                .collect(Collectors.joining("\n"))
                 .strip();
     }
 
     private String fromFailure() {
-        var failure = Crashes.FAILURE.matcher(text);
-        return failure.find() ? text.substring(text.lastIndexOf('\n', failure.start()) + 1) : text;
+        var start = Crashes.failureStart(text);
+        return start < 0 ? text : text.substring(start);
     }
 
     private String header() {

@@ -1618,13 +1618,21 @@ public final class ModpacksController implements ModpackActions {
             var mods = Library.list(target, ContentKind.MOD);
             var findings = Checkup.run(target, mods, PrismSetup.read(target, root, PrismSetup.totalMemory()),
                     PrismSetup.majors(target.minecraft(), root, meta), sums);
-            return new ModpacksState.Check(findings, Crashes.latest(target).map(found -> crash(found, mods))
-                    .orElse(null));
+            return new ModpacksState.Check(findings, lastFailure(target, mods));
         }, made -> {
             if (asked == checkRequest) {
                 check = made;
             }
         });
+    }
+
+    // What a failed run left behind can be anything; reading it must not take the rest of the check down.
+    private static ModpacksState.Crash lastFailure(Instance target, List<Installed> mods) {
+        try {
+            return Crashes.latest(target).map(found -> crash(found, mods)).orElse(null);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static ModpacksState.Crash crash(Crashes.Evidence evidence, List<Installed> mods) {

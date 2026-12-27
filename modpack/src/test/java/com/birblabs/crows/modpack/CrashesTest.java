@@ -154,4 +154,34 @@ class CrashesTest {
         assertTrue(text.length() <= 2 << 20);
         assertTrue(text.startsWith("first line\n"));
     }
+
+    @Test
+    void whatAHealthyRunAlsoLogsIsNotAFailure() throws IOException {
+        var trust = "[12:00:00] [worker/FATAL] [TrustManager/]: Could not determine mod trust worthiness\n";
+        for (var text : java.util.List.of(trust,
+                "[12:00:00] [main/WARN]: Mixin apply for mod foo failed foo.mixins.json:A\n",
+                "[12:00:00] [main/INFO]: [System] [CHAT] java.lang.OutOfMemoryError\n",
+                "[12:00:00] [main/FATAL]: odd\n[12:00:09] [Render thread/INFO] [x/]: Stopping!\n")) {
+            game("logs/latest.log", text, Duration.ZERO);
+
+            assertTrue(Crashes.latest(instance()).isEmpty(), text);
+        }
+    }
+
+    @Test
+    void aLoadingErrorCountsThoughTheGameWasClosedNormally() throws IOException {
+        game("logs/latest.log", "[12:00:00] [main/FATAL]: Failed to wait for future Mod Construction\n"
+                + "[12:00:09] [main/INFO]: Stopping!\n", Duration.ZERO);
+
+        assertEquals(Source.LOG, latest().source());
+    }
+
+    @Test
+    void theLogThatNamesTheReportBelongsToItHoweverLongTheGameStayedOpen() throws IOException {
+        game("crash-reports/crash-a.txt", "report", Duration.ZERO);
+        game("logs/latest.log", BROKEN + "Crash report saved to /x/crash-reports/crash-a.txt\n", Duration.ofHours(1));
+
+        assertEquals(Source.REPORT, latest().source());
+        assertFalse(latest().ranAgain());
+    }
 }

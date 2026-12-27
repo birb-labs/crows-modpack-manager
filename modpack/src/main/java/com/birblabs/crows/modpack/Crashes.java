@@ -24,10 +24,14 @@ public final class Crashes {
     private static final int LIMIT = 2 << 20;
     // The log is closed a little after the report of the same failure.
     private static final Duration SAME_RUN = Duration.ofMinutes(2);
-    static final Pattern FAILURE = Pattern.compile("/FATAL]|---- Minecraft Crash Report ----"
-            + "|Incompatible mods? (found|set)!|Missing or unsupported mandatory dependencies"
-            + "|java\\.lang\\.OutOfMemoryError|UnsupportedClassVersionError|Mixin apply .{0,200}failed"
-            + "|Unreported exception thrown|Failed to start Minecraft");
+    private static final Pattern FAILURE = Pattern.compile("---- Minecraft Crash Report ----"
+            + "|Incompatible mods? (found|set)!|Incompatibilities between mods|Missing or unsupported mandatory "
+            + "dependencies|Error during pre-loading phase|Failed to create mod instance|Failed to wait for future"
+            + "|(Unr|R)eported exception thrown|Failed to start Minecraft|java\\.lang\\.OutOfMemoryError"
+            + "|UnsupportedClassVersionError");
+    // Runs that go well log these too, so they only count when the game did not close normally.
+    private static final Pattern DOUBTFUL = Pattern.compile("/FATAL]|Mixin apply .{0,200}failed");
+    private static final Pattern HARMLESS = Pattern.compile("/WARN]|\\[TrustManager/]");
 
     private record Found(Path file, Source source, Instant when) {}
 
@@ -44,12 +48,31 @@ public final class Crashes {
         var log = found(game.resolve("logs").resolve("latest.log"), Source.LOG);
         var later = log.filter(found -> report.isEmpty()
                 || found.when().isAfter(report.get().when().plus(SAME_RUN)));
-        var failed = later.map(found -> read(found)).filter(text -> FAILURE.matcher(text).find());
-        if (failed.isPresent()) {
-            return Optional.of(evidence(instance, later.get(), failed.get(), false));
+        var text = later.map(Crashes::read).orElse("");
+        // A log that names the report is of the same run, however long the error screen stayed open.
+        var ranAgain = later.isPresent()
+                && report.filter(found -> text.contains(found.file().getFileName().toString())).isEmpty();
+        if (ranAgain && failureStart(text) >= 0) {
+            return Optional.of(evidence(instance, later.get(), text, false));
         }
-        var ranAgain = later.isPresent();
         return report.map(found -> evidence(instance, found, read(found), ranAgain));
+    }
+
+    /** Where the first line telling of a failure starts, or -1 when the log shows none. */
+    static int failureStart(String log) {
+        var stopped = log.lastIndexOf("]: Stopping!");
+        var start = 0;
+        while (start < log.length()) {
+            var end = log.indexOf('\n', start);
+            end = end < 0 ? log.length() : end;
+            var line = log.substring(start, end);
+            if (!line.contains("[CHAT]") && (FAILURE.matcher(line).find()
+                    || start > stopped && DOUBTFUL.matcher(line).find() && !HARMLESS.matcher(line).find())) {
+                return start;
+            }
+            start = end + 1;
+        }
+        return -1;
     }
 
     private static Evidence evidence(Instance instance, Found found, String text, boolean ranAgain) {

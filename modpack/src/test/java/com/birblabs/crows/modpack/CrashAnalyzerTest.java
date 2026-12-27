@@ -356,4 +356,180 @@ class CrashAnalyzerTest {
         assertTrue(diagnosis.excerpt().startsWith("[12:00:01] [main/FATAL]: Failed"));
         assertEquals(List.of("java.lang.IllegalStateException: no"), diagnosis.causes().getFirst().args());
     }
+
+    private static String neoForge(String id, String file, String message) {
+        return report("Mod loading failures have occurred", "java.lang.Exception: Mod Loading has failed",
+                "-- Head --\nThread: main\n-- Mod loading issue for: " + id + " --\nDetails:\n\tMod file: " + file
+                        + "\n\tFailure message: " + message + "\n\tMod version: 1.0\n");
+    }
+
+    @Test
+    void aNeoForgeLoadingIssueIsExplained() {
+        forge("create");
+
+        var diagnosis = analyze(Source.REPORT, neoForge("create", "/x/mods/create.jar", "Create broke"));
+
+        assertEquals(List.of("crash_loader"), diagnosis.causes().stream().map(Finding::key).toList());
+        assertEquals(List.of("create", "Create broke"), diagnosis.causes().getFirst().args());
+        assertEquals(List.of("create.jar"), names(diagnosis.causes().getFirst()));
+        assertTrue(diagnosis.excerpt().startsWith("Description: Mod loading failures"));
+        assertTrue(diagnosis.excerpt().contains("Failure message: Create broke"));
+    }
+
+    @Test
+    void aNeoForgeMissingDependencyCanBeSearchedFor() {
+        forge("addon");
+
+        var found = only(Source.REPORT, neoForge("addon", "/x/mods/addon.jar",
+                "Mod addon requires create 6.0 or above\n\t\tCurrently, create is not installed"));
+
+        assertEquals("crash_missing", found.key());
+        assertEquals(List.of("create", "addon"), found.args());
+        assertEquals("create", found.missing());
+    }
+
+    @Test
+    void incompatibleModsAreBothShownOnce() {
+        forge("aa");
+        forge("bb");
+
+        var found = only(Source.LOG, "[22:23:27] [main/ERROR]: Incompatibilities between mods:\n"
+                + "\tMod 'aa' is incompatible with 'bb', versions: '[0,)'; Version found: '1.0'\n"
+                + "[22:23:37] [Render thread/FATAL] [x/CORE]: Error during pre-loading phase: Mod aa is incompatible "
+                + "with bb 0 or above\nCurrently, bb is 1.0\n");
+
+        assertEquals("crash_incompatible", found.key());
+        assertEquals(List.of("aa", "bb"), found.args());
+        assertEquals(List.of("aa.jar", "bb.jar"), names(found));
+    }
+
+    @Test
+    void theModThatFailedToStartIsNamedInsteadOfTheOnesThatBrokeAfterIt() {
+        forge("sodium");
+        forge("xaero");
+
+        var found = only(Source.LOG, "[21:35:51] [worker/ERROR] [x/LOADING]: Failed to create mod instance. ModID: "
+                + "xaero, class a.B\njava.lang.IllegalStateException: boom\n"
+                + "[21:35:53] [Render thread/FATAL] [x/LOADING]: Failed to wait for future Mod Construction\n"
+                + "\tat TRANSFORMER/sodium@1/a.B.c(B.java:1)\n");
+
+        assertEquals("crash_loader", found.key());
+        assertEquals(List.of("xaero", "java.lang.IllegalStateException: boom"), found.args());
+        assertEquals(List.of("xaero.jar"), names(found));
+    }
+
+    @Test
+    void theModFabricSaysFailedToStartIsTheOnlyOneNamed() {
+        fabric("jei");
+        var text = report("Initializing game", "java.lang.RuntimeException: Could not execute entrypoint stage 'main' "
+                + "due to errors, provided by 'amecs' at 'x.Y'!\n\tat knot//x.Y.handler$fhe000$jei$z(Y.java:1)\n"
+                + "Caused by: java.lang.NoClassDefFoundError: a/B", "");
+
+        var gone = only(Source.REPORT, text);
+        assertEquals("crash_loader", gone.key());
+        assertEquals(List.of("amecs", "java.lang.NoClassDefFoundError: a/B"), gone.args());
+        assertTrue(gone.files().isEmpty());
+
+        fabric("amecs");
+        assertEquals(List.of("amecs.jar"), names(only(Source.REPORT, text)));
+    }
+
+    @Test
+    void theLibrariesPackedInAModAccuseNobody() {
+        jar("config.jar", "com/electronwill/nightconfig/core/Parser.class", "x", "org/joml/Math.class", "x",
+                "com/llamalad7/mixinextras/Wrap.class", "x");
+
+        var accused = accused(Source.REPORT, frames("com.electronwill.nightconfig.core.Parser.parse(Parser.java:1)",
+                "org.joml.Math.sin(Math.java:1)", "com.llamalad7.mixinextras.Wrap.run(Wrap.java:1)"));
+
+        assertEquals(List.of("crash_unknown Ticking entity: java.lang.NullPointerException: boom"), accused);
+    }
+
+    @Test
+    void aFrameOfAJarThatIsGoneAccusesOnlyTheModThatPacksIt() {
+        jar("foo.jar", "gone/Mod.class", "x");
+        jar("holder.jar", "META-INF/jarjar/lib.jar", Jars.bytes("me/lib/Other.class", "x"));
+
+        var accused = accused(Source.REPORT, frames("gone.Mod.run(Mod.java:1) ~[removed.jar:?]",
+                "me.lib.Other.run(Other.java:1) ~[lib.jar%2312!/:?]"));
+
+        assertEquals(List.of("crash_suspect holder.jar"), accused);
+    }
+
+    @Test
+    void theEnabledCopyOfAModIsTheOneAccused() {
+        var mod = "[[mods]]\nmodId=\"alib\"\n";
+        jar("alib-1.0.jar.disabled", "META-INF/mods.toml", mod, "me/alib/Thing.class", "x");
+        jar("alib-2.0.jar", "META-INF/mods.toml", mod, "me/alib/Thing.class", "x");
+
+        for (var line : List.of("TRANSFORMER/alib@2.0/me.alib.Thing.run(Thing.java:1)",
+                "me.alib.Thing.run(Thing.java:1)")) {
+            assertEquals(List.of("alib-2.0.jar"), names(only(Source.REPORT, frames(line))));
+        }
+    }
+
+    @Test
+    void theGraphicsLibrariesOfTheSystemAreNotBlamedOnMods() {
+        forge("sodium");
+
+        for (var library : List.of("libLLVM.so.18.1", "libGLdispatch.so.0", "libEGL_mesa.so.0", "opengl32.dll",
+                "AppleMetalOpenGLRenderer")) {
+            var found = only(Source.JVM, javaError("#  SIGSEGV (0xb)\n# Problematic frame:\n# C  [" + library
+                    + "+0x1]\n", "j  a.B.c()V+0 sodium@1\n"));
+            assertEquals("crash_driver", found.key(), library);
+        }
+        for (var library : List.of("libX11.so.6", "USER32.dll")) {
+            var accused = accused(Source.JVM, javaError("#  SIGSEGV (0xb)\n# Problematic frame:\n# C  [" + library
+                    + "+0x1]\n", "j  a.B.c()V+0 sodium@1\n"));
+            assertEquals(List.of("crash_suspect sodium.jar"), accused, library);
+        }
+    }
+
+    @Test
+    void anUnknownLibraryIsOnlyPinnedOnAModThatCalledIntoNativeCode() {
+        forge("sodium");
+
+        var accused = accused(Source.JVM, javaError("#  SIGSEGV (0xb)\n# Problematic frame:\n# C  [libfoo.so+0x1]\n",
+                "j  a.B.c()V+12 sodium@1\n"));
+
+        assertEquals(List.of("crash_suspect sodium.jar"), accused);
+    }
+
+    @Test
+    void anUnreadableJarPackedInAModStopsNothing() throws java.io.IOException {
+        var packed = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(packed, java.nio.charset.StandardCharsets.ISO_8859_1)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("\u00e9.class"));
+        }
+        jar("odd.jar", "META-INF/jars/lib.jar", packed.toByteArray());
+
+        var accused = accused(Source.REPORT, frames("me.gone.Thing.run(Thing.java:1)"));
+
+        assertEquals(List.of("crash_unknown Ticking entity: java.lang.NullPointerException: boom"), accused);
+    }
+
+    @Test
+    void anImpossibleClassVersionIsIgnored() {
+        var found = only(Source.REPORT, report("Init", "java.lang.UnsupportedClassVersionError: a/B (class file "
+                + "version 99999999999.0), this version of the Java Runtime only recognizes class file versions up to "
+                + "61.0", ""));
+
+        assertEquals("crash_unknown", found.key());
+    }
+
+    @Test
+    void noRoomForAThreadIsNotSolvedByAskingForMoreMemory() {
+        var found = only(Source.REPORT,
+                report("Init", "java.lang.OutOfMemoryError: unable to create native thread: possibly out of memory", ""));
+
+        assertEquals("crash_system_memory", found.key());
+    }
+
+    @Test
+    void whatPlayersSayInChatIsNotRead() {
+        var found = only(Source.LOG, "[12:00:00] [main/FATAL]: Failed\njava.lang.IllegalStateException: no\n"
+                + "[12:00:01] [Render thread/INFO]: [System] [CHAT] java.lang.OutOfMemoryError\n");
+
+        assertEquals("crash_unknown", found.key());
+    }
 }

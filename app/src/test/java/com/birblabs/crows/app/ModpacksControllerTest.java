@@ -2114,6 +2114,30 @@ class ModpacksControllerTest {
     }
 
     @Test
+    void anUnreadableFailureDoesNotTakeTheCheckDown() throws IOException {
+        var mods = dir.resolve("instances/alpha/minecraft/mods");
+        Files.createDirectories(mods);
+        var packed = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(packed, java.nio.charset.StandardCharsets.ISO_8859_1)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("\u00e9.class"));
+        }
+        try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(mods.resolve("odd.jar")))) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("META-INF/jars/lib.jar"));
+            zip.write(packed.toByteArray());
+        }
+        var report = dir.resolve("instances/alpha/minecraft/crash-reports/crash-a.txt");
+        Files.createDirectories(report.getParent());
+        Files.writeString(report, "---- Minecraft Crash Report ----\nDescription: Init\n\n"
+                + "java.lang.NullPointerException\n\tat me.gone.Thing.run(Thing.java:1)\n");
+        openAlpha();
+
+        controller.check();
+        drain();
+
+        assertNotNull(open().check().findings());
+    }
+
+    @Test
     void theCheckRunsAgainAfterAFix() {
         openAlpha();
         controller.check();
