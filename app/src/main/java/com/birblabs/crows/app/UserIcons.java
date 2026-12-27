@@ -125,7 +125,9 @@ public final class UserIcons {
     }
 
     static boolean svg(byte[] bytes) {
-        var start = new String(bytes, 0, Math.min(bytes.length, 4096), StandardCharsets.UTF_8).strip();
+        var start = new String(bytes, 0, Math.min(bytes.length, 4096), StandardCharsets.UTF_8)
+                .replace("\uFEFF", "")
+                .strip();
         return start.startsWith("<") && start.contains("<svg");
     }
 

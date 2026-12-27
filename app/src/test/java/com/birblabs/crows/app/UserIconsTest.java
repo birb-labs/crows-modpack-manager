@@ -63,6 +63,16 @@ class UserIconsTest {
     }
 
     @Test
+    void a_drawing_saved_with_a_byte_order_mark_is_taken() throws IOException {
+        var file = Files.writeString(dir.resolve("a.svg"), "\uFEFF" + """
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+                  <rect width="24" height="24" fill="#00ff00"/>
+                </svg>""");
+
+        assertEquals(Color.GREEN.getRGB(), stored(icons().add(file)).getRGB(64, 64));
+    }
+
+    @Test
     void a_drawing_cannot_bring_in_other_files() throws IOException {
         var secret = png("secret.png", 24, 24);
         var file = Files.writeString(dir.resolve("a.svg"), """

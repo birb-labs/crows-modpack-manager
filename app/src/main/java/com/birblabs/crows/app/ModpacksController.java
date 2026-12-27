@@ -161,9 +161,9 @@ public final class ModpacksController implements ModpackActions {
     private int chooserRequest;
     private final Set<String> fetching = new HashSet<>();
     private InstallPlan plan;
-    // Search results marked to be installed together, and whether the plan on screen is of them.
+    // Search results marked to be installed together, and the plan made of them.
     private final Map<ProjectRef, String> picked = new LinkedHashMap<>();
-    private boolean planOfPicked;
+    private InstallPlan planOfPicked;
     private List<String> warnings = List.of();
     private List<Path> warned = List.of();
     private String undoable;
@@ -376,7 +376,6 @@ public final class ModpacksController implements ModpackActions {
         var present = installed;
         run(() -> assembled(target, present, wanted.get()), made -> {
             plan = made.plan();
-            planOfPicked = false;
             if (made.problem() != null) {
                 messageKey = made.problem();
             }
@@ -988,8 +987,7 @@ public final class ModpacksController implements ModpackActions {
                 joined(present, companions(target, content)), twin, loaders),
                 planned -> {
                     plan = planned;
-                    planOfPicked = false;
-                    closeChooser();
+                            closeChooser();
                 });
     }
 
@@ -1101,7 +1099,7 @@ public final class ModpacksController implements ModpackActions {
         var loaders = loaders();
         run(() -> collection(target, content, wanted, present, loaders), planned -> {
             plan = planned;
-            planOfPicked = true;
+            planOfPicked = planned;
             closeChooser();
         });
     }
@@ -1114,10 +1112,10 @@ public final class ModpacksController implements ModpackActions {
         if (plan != null && !plan.items().isEmpty()) {
             var content = kind;
             var items = plan.items();
-            plan = null;
-            if (planOfPicked) {
+            if (plan == planOfPicked) {
                 picked.clear();
             }
+            plan = null;
             hold(items.stream().map(item -> new Changes.Step(content, new Change.Put(item))).toList(),
                     History.Kind.CHANGE, label(items.stream().map(item -> item.project().title()).toList()));
         } else if (past != null && past.plan() != null && !past.plan().steps().isEmpty()) {
@@ -1400,7 +1398,10 @@ public final class ModpacksController implements ModpackActions {
 
     @Override
     public void saveGroup(TagGroup group) {
-        remember(current -> current.saveGroup(group));
+        remember(current -> group.id().isEmpty()
+                || current.groups().stream().anyMatch(known -> known.id().equals(group.id()))
+                        ? current.saveGroup(group)
+                        : current);
     }
 
     @Override

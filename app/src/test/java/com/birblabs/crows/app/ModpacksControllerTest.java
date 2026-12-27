@@ -316,6 +316,11 @@ class ModpacksControllerTest {
         assertTrue(Files.readString(dir.resolve("library.json")).contains("Mood"));
         controller.saveGroup(new TagGroup("", "mood", "", ""));
         assertEquals("error.group_name", controller.state().messageKey());
+
+        // A field losing focus may still save the group just deleted.
+        controller.saveGroup(new TagGroup(groups.get(0).id(), "Kind", "#112233", "line.star"));
+        assertEquals(List.of("Mood", ""),
+                controller.state().library().groups().stream().map(TagGroup::name).toList());
     }
 
     @Test
@@ -1152,6 +1157,31 @@ class ModpacksControllerTest {
         controller.pick(onModrinth("c"), "C", true);
 
         controller.install(onModrinth("b"), null);
+        drain();
+        controller.confirm();
+        drain();
+
+        assertEquals(Set.of(onModrinth("c")), open().picked().keySet());
+    }
+
+    @Test
+    void anUpdateConfirmedAfterACancelledPlanKeepsTheMarks() throws IOException {
+        openAlpha();
+        findsTwoMods();
+        controller.pick(onModrinth("c"), "C", true);
+        controller.installPicked();
+        drain();
+        controller.cancel();
+
+        var hash = Sums.of(mods("alpha").resolve("a-1.jar"), "sha512");
+        server.json("/version_files", 200,
+                "{\"%s\":%s}".formatted(hash, version("a", "a-1", "2026-01-01T00:00:00Z")));
+        server.json("/version_files/update", 200,
+                "{\"%s\":%s}".formatted(hash, version("a", "a-2", "2026-02-01T00:00:00Z")));
+        catalogue("a");
+        controller.checkUpdates();
+        drain();
+        controller.updateAll();
         drain();
         controller.confirm();
         drain();
