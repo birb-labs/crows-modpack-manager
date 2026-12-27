@@ -1,15 +1,21 @@
 package com.birblabs.crows.app.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.modpack.ModRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.shape.Path;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -48,6 +54,105 @@ class ItemTableTest {
             case Line.Header header -> "[" + header.group().title() + "]";
             case Line.Item item -> item.row().key();
         }).toList();
+    }
+
+    private static List<Group> folders() {
+        var render = new Group("render", "Render", List.of(), List.of("a"), Icon.FOLDER, "");
+        return List.of(new Group("perf", "Performance", List.of(render), List.of("b"), Icon.FOLDER, ""),
+                new Group("rest", "Rest", List.of(), List.of("c"), Icon.FOLDER, ""));
+    }
+
+    private static ItemTable drawn(List<Group> groups, Set<String> closed) {
+        var table = table(groups, closed);
+        table.applyCss();
+        table.layout();
+        return table;
+    }
+
+    private static Node node(ItemTable table, String id) {
+        return FxToolkit.find(table, Node.class, id);
+    }
+
+    private static Bounds place(Node node) {
+        return node.localToScene(node.getBoundsInLocal());
+    }
+
+    private static boolean shows(ItemTable table, String column) {
+        return view(table).getColumns().stream().filter(found -> found.getId().equals(column)).findFirst()
+                .orElseThrow().isVisible();
+    }
+
+    private static Path tree(ItemTable table, String key) {
+        return (Path) node(table, "branch-" + key).lookup(".tree-line");
+    }
+
+    @Test
+    void aGroupedTableDrawsThePictureBesideTheName() {
+        FxToolkit.run(() -> {
+            var table = drawn(folders(), Set.of());
+
+            assertFalse(shows(table, "PICTURE"));
+            assertSame(node(table, "branch-a"), node(table, "picture-a").getParent().getParent());
+
+            table.group(List.of(), Set.of());
+            table.update(Views.MESSAGES, ROWS, Column.defaults(), "", row -> List.of());
+
+            assertTrue(shows(table, "PICTURE"));
+        });
+    }
+
+    @Test
+    void pictureLessColumnsStayPictureLessInsideTheTree() {
+        FxToolkit.run(() -> {
+            var table = new ItemTable("t", true, url -> null);
+            table.group(folders(), Set.of());
+            table.update(Views.MESSAGES, ROWS, Set.of(Column.NAME), "", row -> List.of());
+            new Scene(table, 900, 600);
+            table.applyCss();
+            table.layout();
+
+            assertNull(table.lookup("#picture-a"));
+        });
+    }
+
+    @Test
+    void everyLevelStepsInFromTheOneAbove() {
+        FxToolkit.run(() -> {
+            var table = drawn(folders(), Set.of());
+
+            var edge = place(node(table, "branch-perf")).getMinX();
+            assertEquals(edge, place(node(table, "group-perf")).getMinX(), 0.5);
+            assertEquals(edge + Branch.STEP, place(node(table, "group-render")).getMinX(), 0.5);
+            assertEquals(edge + Branch.STEP, place(node(table, "picture-b")).getMinX(), 0.5);
+            assertEquals(edge + 2 * Branch.STEP, place(node(table, "picture-a")).getMinX(), 0.5);
+        });
+    }
+
+    @Test
+    void linesRunFromAGroupToItsChildren() {
+        FxToolkit.run(() -> {
+            var table = drawn(folders(), Set.of());
+
+            var stem = place(tree(table, "perf"));
+            var parent = place(node(table, "branch-perf").getParent());
+            assertTrue(stem.getMinY() > parent.getCenterY());
+            assertEquals(parent.getMaxY(), stem.getMaxY(), 2);
+
+            var middle = place(tree(table, "render"));
+            var between = place(node(table, "branch-render").getParent());
+            assertEquals(between.getMinY(), middle.getMinY(), 2);
+            assertEquals(between.getMaxY(), middle.getMaxY(), 2);
+
+            var end = place(tree(table, "b"));
+            var last = place(node(table, "branch-b").getParent());
+            assertEquals(last.getMinY(), end.getMinY(), 2);
+            assertEquals(last.getCenterY(), end.getMaxY(), 2);
+        });
+    }
+
+    @Test
+    void aClosedGroupHasNoLineBelowIt() {
+        FxToolkit.run(() -> assertTrue(tree(drawn(folders(), Set.of("perf")), "perf").getElements().isEmpty()));
     }
 
     @Test

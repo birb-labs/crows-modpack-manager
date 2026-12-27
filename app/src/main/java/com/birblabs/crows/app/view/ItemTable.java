@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.ListChangeListener;
 import javafx.event.EventTarget;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
@@ -76,8 +75,6 @@ final class ItemTable extends VBox {
         default void drop(Line.Header header, List<String> keys) {
         }
     }
-
-    private static final double INDENT = 16;
 
     private final boolean toggles;
     private final Function<String, Image> images;
@@ -341,6 +338,9 @@ final class ItemTable extends VBox {
                 .filter(column -> !column.optional() || visible.contains(column))
                 .forEach(kept::add);
         kept.add(Column.NAME);
+        // In a tree the picture goes along with the name, or it would not step in with it.
+        var inName = !groups.isEmpty() && kept.remove(Column.PICTURE);
+        columns.get(Column.NAME).setMinWidth(inName ? 188 : 150);
         var room = table.getWidth() - 16;
         for (var spare : List.of(Column.CREATOR, Column.LOADER, Column.SOURCES, Column.TAGS, Column.VERSION,
                 Column.PICTURE,
@@ -513,12 +513,20 @@ final class ItemTable extends VBox {
                     case Line.Item item -> draw(column, item);
                 });
             }
+
+            @Override
+            protected void layoutChildren() {
+                super.layoutChildren();
+                if (getGraphic() instanceof Branch branch) {
+                    branch.span(getHeight());
+                }
+            }
         };
     }
 
     private Node draw(Column column, Line.Header header) {
         return switch (column) {
-            case NAME -> heading(header);
+            case NAME -> branch(header, header.group().key(), heading(header));
             case ENABLED -> cells.header(header);
             default -> null;
         };
@@ -539,20 +547,43 @@ final class ItemTable extends VBox {
         var box = new HBox(8, arrow, icon, title, count);
         box.setId("group-" + header.group().key());
         box.setAlignment(Pos.CENTER_LEFT);
-        box.setPadding(new Insets(0, 0, 0, header.depth() * INDENT));
         box.setAccessibleText(header.group().title());
         return box;
+    }
+
+    private static Node branch(Line line, String key, Node content) {
+        var branch = new Branch(line, content);
+        branch.setId("branch-" + key);
+        return branch;
+    }
+
+    private Node picture(ItemRow row) {
+        return Pictures.tile(row.title(), images.apply(row.iconUrl()), 30);
+    }
+
+    private Node named(Line.Item line) {
+        var row = line.row();
+        if (groups.isEmpty()) {
+            return dimmed(row, name(row));
+        }
+        var text = name(row);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        var content = new HBox(8, text);
+        content.setAlignment(Pos.CENTER_LEFT);
+        content.setMinWidth(0);
+        if (visible.contains(Column.PICTURE)) {
+            var picture = picture(row);
+            picture.setId("picture-" + row.key());
+            content.getChildren().addFirst(picture);
+        }
+        return branch(line, row.key(), dimmed(row, content));
     }
 
     private Node draw(Column column, Line.Item line) {
         var row = line.row();
         return switch (column) {
-            case PICTURE -> dimmed(row, Pictures.tile(row.title(), images.apply(row.iconUrl()), 30));
-            case NAME -> {
-                var name = name(row);
-                name.setStyle("-fx-padding: 0 0 0 " + line.depth() * INDENT + ";");
-                yield dimmed(row, name);
-            }
+            case PICTURE -> dimmed(row, picture(row));
+            case NAME -> named(line);
             case SOURCES -> sources(row);
             case VERSION -> plain(row.version());
             case LOADER -> plain(String.join(", ", row.loaders()));

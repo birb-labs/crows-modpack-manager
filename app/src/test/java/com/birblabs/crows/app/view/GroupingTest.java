@@ -53,6 +53,20 @@ class GroupingTest {
     }
 
     @Test
+    void eachLineKnowsWhichBranchesGoOnBelowIt() {
+        var shelf = new Shelf(List.of(new Shelf.Folder("p", "Performance", ""), new Shelf.Folder("r", "Render", "p"),
+                new Shelf.Folder("e", "Empty", "")), Map.of(), Set.of());
+        var rows = List.of(row("lithium", List.of(), List.of()), row("sodium", List.of(), List.of()),
+                row("jei", List.of(), List.of()));
+
+        var lines = arrange(Grouping.FOLDER, rows, shelf, Map.of("lithium", "p", "sodium", "r"), Set.of(), false);
+
+        assertEquals(List.of(List.of(), List.of(), List.of(true), List.of(true, false), List.of(false), List.of(),
+                List.of(false)), lines.stream().map(Line::rails).toList());
+        assertEquals(List.of(false, true, true, false, false, true, false), lines.stream().map(Line::stem).toList());
+    }
+
+    @Test
     void anItemShowsUnderEachOfItsCategoriesAndTheLeftoverComesLast() {
         var rows = List.of(row("a", List.of(), List.of("Magic", "Food")), row("b", List.of(), List.of()),
                 row("c", List.of(), List.of("Food")));
