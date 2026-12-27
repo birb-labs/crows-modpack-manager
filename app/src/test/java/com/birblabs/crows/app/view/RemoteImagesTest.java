@@ -7,12 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.birblabs.crows.account.FakeServer;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.file.Path;
 import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class RemoteImagesTest {
     private static final byte[] PNG = Base64.getDecoder().decode(
@@ -26,6 +29,49 @@ class RemoteImagesTest {
 
     private void answer() throws InterruptedException {
         ui.poll(5, TimeUnit.SECONDS).run();
+        for (var task = ui.poll(); task != null; task = ui.poll()) {
+            task.run();
+        }
+    }
+
+    private RemoteImages kept(Path folder) {
+        return new RemoteImages(ui::add, () -> arrived++, 2, () -> now, folder, uri -> uri.getPath().startsWith("/a"));
+    }
+
+    @Test
+    void severalPicturesAreAnnouncedOnce() throws InterruptedException {
+        server.reply("/a.png", 200, "image/png", PNG);
+        server.reply("/b.png", 200, "image/png", PNG);
+        images.get(server.uri() + "/a.png");
+        images.get(server.uri() + "/b.png");
+        while (ui.size() < 2) {
+            Thread.sleep(10);
+        }
+
+        answer();
+
+        assertEquals(1, arrived);
+    }
+
+    @Test
+    void aPictureThatMayBeKeptIsNotFetchedAgain(@TempDir Path folder) throws InterruptedException {
+        server.reply("/a.png", 200, "image/png", PNG);
+        server.reply("/b.png", 200, "image/png", PNG);
+        var first = kept(folder);
+        first.get(server.uri() + "/a.png");
+        answer();
+        first.get(server.uri() + "/b.png");
+        answer();
+
+        var again = kept(folder);
+        again.get(server.uri() + "/a.png");
+        answer();
+        again.get(server.uri() + "/b.png");
+        answer();
+
+        assertEquals(1, (int) again.get(server.uri() + "/a.png").getWidth());
+        assertEquals(List.of("/a.png", "/b.png", "/b.png"),
+                server.requests.stream().map(FakeServer.Request::path).toList());
     }
 
     @AfterEach
@@ -40,7 +86,7 @@ class RemoteImagesTest {
 
         assertNull(images.get(url));
         assertNull(images.get(url));
-        ui.poll(5, TimeUnit.SECONDS).run();
+        answer();
 
         assertEquals(1, (int) images.get(url).getWidth());
         assertEquals(1, arrived);
