@@ -402,7 +402,7 @@ final class ItemTable extends VBox {
             case CREATOR -> sized(table, 70, 110);
             case TAGS -> sized(table, 110, 150);
             case ACTIONS -> fixed(table, toggles ? 178 : 126);
-            case ENABLED -> fixed(table, 62);
+            case ENABLED -> fixed(table, 52);
         }
         return table;
     }

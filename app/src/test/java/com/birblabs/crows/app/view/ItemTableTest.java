@@ -14,6 +14,7 @@ import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.shape.Path;
 import org.junit.jupiter.api.BeforeAll;
@@ -289,6 +290,27 @@ class ItemTableTest {
 
             assertEquals("-fx-stroke: #AA00FF;", painted.getStyle());
             assertEquals("", plain.getStyle());
+        });
+    }
+
+    @Test
+    void selecting_a_row_does_not_shift_its_content() {
+        FxToolkit.run(() -> {
+            var table = table(List.of(), Set.of());
+            for (var sheet : List.of("dark", "theme")) {
+                table.getScene().getStylesheets().add(ItemTable.class
+                        .getResource("/com/birblabs/crows/app/" + sheet + ".css").toExternalForm());
+            }
+            view(table).getSelectionModel().select(1);
+            table.applyCss();
+            table.layout();
+            var rows = table.lookupAll(".table-row-cell").stream()
+                    .map(TableRow.class::cast)
+                    .filter(row -> !row.isEmpty())
+                    .toList();
+
+            assertEquals(1, rows.stream().map(row -> row.getInsets().getLeft()).distinct().count());
+            assertEquals(3, rows.size());
         });
     }
 }

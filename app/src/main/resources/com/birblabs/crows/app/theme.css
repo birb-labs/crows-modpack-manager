@@ -42,10 +42,10 @@
 .segmented .toggle-button:selected { -fx-background-color: -c-teal; -fx-text-fill: -c-ink; -fx-font-family: "Barlow SemiBold"; }
 .segmented .toggle-button:focused { -fx-border-color: -c-amber-hover; }
 
-.toggle-button.switch { -fx-background-color: -c-line; -fx-background-radius: 12; -fx-padding: 3; -fx-content-display: graphic-only; -fx-border-color: transparent; -fx-border-radius: 12; }
+.toggle-button.switch { -fx-background-color: -c-line; -fx-background-radius: 10; -fx-padding: 2; -fx-content-display: graphic-only; -fx-border-color: transparent; -fx-border-radius: 10; }
 .toggle-button.switch:selected { -fx-background-color: -c-amber; }
 .toggle-button.switch:focused { -fx-border-color: -c-amber-hover; -fx-border-width: 2; }
-.switch .thumb { -fx-background-color: -c-ink; -fx-background-radius: 9; -fx-pref-width: 18px; -fx-pref-height: 18px; }
+.switch .thumb { -fx-background-color: -c-ink; -fx-background-radius: 7; -fx-pref-width: 14px; -fx-pref-height: 14px; }
 
 .footer { -fx-background-color: -c-bar; -fx-border-color: -c-line transparent transparent transparent; -fx-padding: 10 20; }
 .footer .label { -fx-font-size: 13px; }
@@ -145,12 +145,12 @@
 .table-view .column-header { -fx-background-color: transparent; -fx-border-color: transparent; -fx-size: 30px; }
 .table-view .column-header .label { -fx-text-fill: -c-muted; -fx-font-size: 13px; -fx-alignment: center-left; }
 .table-view .column-header .arrow, .table-view .column-header .sort-order-dot { -fx-background-color: -c-muted; }
-.table-row-cell { -fx-background-color: -c-panel; -fx-border-color: -c-line transparent transparent transparent; -fx-cell-size: 48px; }
+.table-row-cell { -fx-background-color: -c-panel; -fx-border-color: -c-line transparent transparent transparent; -fx-border-width: 1 0 0 3; -fx-cell-size: 48px; }
 .table-row-cell:empty { -fx-background-color: transparent; -fx-border-color: transparent; }
 .table-row-cell:filled:hover, .table-row-cell.viewing { -fx-background-color: -c-bg; }
-.table-row-cell.viewing { -fx-border-color: -c-line transparent transparent -c-amber; -fx-border-width: 1 0 0 3; }
+.table-row-cell.viewing { -fx-border-color: -c-line transparent transparent -c-amber; }
 .table-view:focused .table-row-cell:filled:selected { -fx-background-color: -c-bg; }
-.table-view .table-row-cell:filled:selected { -fx-background-color: -c-bg; -fx-border-color: -c-line transparent transparent -c-teal; -fx-border-width: 1 0 0 3; }
+.table-view .table-row-cell:filled:selected { -fx-background-color: -c-bg; -fx-border-color: -c-line transparent transparent -c-teal; }
 .table-row-cell.group, .table-row-cell.group:filled:hover { -fx-background-color: -c-bar; -fx-cell-size: 64px; }
 .group-title { -fx-font-family: "Barlow SemiBold"; -fx-font-size: 15px; }
 .tree-line { -fx-stroke: -c-muted; -fx-stroke-width: 1; -fx-opacity: 0.55; }
@@ -161,6 +161,7 @@
 .button.row-action:hover .icon { -fx-stroke: -c-text; }
 .button.row-action.locked .icon { -fx-stroke: -c-amber; }
 .button.row-action.update .icon { -fx-stroke: -c-green; }
+.button.destructive .icon, .button.destructive:hover .icon { -fx-stroke: #df6277; }
 .warning .icon { -fx-stroke: -c-amber; }
 .label.warning-text { -fx-text-fill: -c-amber; }
 .menu-button.tool { -fx-background-color: transparent; -fx-background-radius: 3; -fx-border-color: -c-line; -fx-border-radius: 3; }

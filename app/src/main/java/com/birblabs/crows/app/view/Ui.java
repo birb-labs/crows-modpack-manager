@@ -70,6 +70,9 @@ final class Ui {
     static Button icon(String id, Icon icon, String name, String style, boolean busy, Runnable action) {
         var button = button(id, "", style, busy, action);
         button.getStyleClass().add("icon-button");
+        if (icon == Icon.TRASH) {
+            button.getStyleClass().add("destructive");
+        }
         button.setGraphic(icon.node(18));
         button.setAccessibleText(name);
         button.setTooltip(tip(name));

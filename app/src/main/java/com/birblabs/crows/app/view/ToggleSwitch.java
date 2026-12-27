@@ -16,8 +16,8 @@ final class ToggleSwitch extends ToggleButton {
         thumb.getStyleClass().add("thumb");
         thumb.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         var track = new StackPane(thumb);
-        track.setMinSize(38, 18);
-        track.setMaxSize(38, 18);
+        track.setMinSize(28, 14);
+        track.setMaxSize(28, 14);
         track.setAlignment(on ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
         setGraphic(track);
         setOnAction(event -> onChange.accept(isSelected()));

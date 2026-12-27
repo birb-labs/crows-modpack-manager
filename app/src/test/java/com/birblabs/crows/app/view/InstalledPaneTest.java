@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import javafx.scene.layout.Region;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckMenuItem;
@@ -322,6 +323,19 @@ class InstalledPaneTest {
             narrowed.fire();
             assertTrue(last("enableAll").endsWith(" false"));
             assertFalse(last("enableAll").contains("b.jar"));
+        });
+    }
+
+    @Test
+    void the_item_switch_is_small() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false));
+            var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
+
+            var toggle = FxToolkit.find(pane, ToggleButton.class, "toggle-a.jar");
+            var track = (Region) toggle.getGraphic();
+            assertEquals(28, track.getMaxWidth());
+            assertEquals(14, track.getMaxHeight());
         });
     }
 
