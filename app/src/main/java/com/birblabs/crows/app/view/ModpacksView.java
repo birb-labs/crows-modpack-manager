@@ -1,11 +1,14 @@
 package com.birblabs.crows.app.view;
 
 import com.birblabs.crows.app.UiPrefs;
+import com.birblabs.crows.app.UserIcons;
 import com.birblabs.crows.core.Language;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ContentKind;
 import com.birblabs.crows.modpack.Instance;
 import com.birblabs.crows.modpack.ModRecord;
+import com.birblabs.crows.modpack.Tag;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -18,7 +21,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
-import com.birblabs.crows.modpack.Tag;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -35,6 +37,7 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
 /**
@@ -107,6 +110,11 @@ public final class ModpacksView extends VBox {
     }
 
     public ModpacksView(ModpackActions actions, Consumer<URI> openLink, Consumer<UiPrefs> prefs, ColorStore colors) {
+        this(actions, openLink, prefs, colors, UserIcons.none());
+    }
+
+    public ModpacksView(ModpackActions actions, Consumer<URI> openLink, Consumer<UiPrefs> prefs, ColorStore colors,
+            UserIcons userIcons) {
         this.actions = actions;
         var images = new RemoteImages(Platform::runLater, this::imagesArrived);
         this.installed = new InstalledPane(actions, images::get);
@@ -125,10 +133,12 @@ public final class ModpacksView extends VBox {
         installed.onTags(manageTags);
         installed.onFolderSettings(this::editFolder);
         var chooser = new ColorWindow(colors);
+        var icons = new IconLibrary(userIcons);
+        installed.icons(icons);
         this.folderDialog = new FolderDialog(actions, () -> {
             editingFolder = false;
             update(view, state);
-        }, chooser);
+        }, chooser, icons, userIcons, this::chooseIconFile);
         this.tags = new TagsDialog(actions, () -> {
             managingTags = false;
             update(view, state);
@@ -484,6 +494,14 @@ public final class ModpacksView extends VBox {
                     editingFolder = true;
                     update(view, state);
                 });
+    }
+
+    private Optional<Path> chooseIconFile() {
+        var chooser = new FileChooser();
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG, JPG, GIF, WebP, SVG",
+                "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.svg"));
+        var window = getScene() == null ? null : getScene().getWindow();
+        return Optional.ofNullable(chooser.showOpenDialog(window)).map(File::toPath);
     }
 
     private void search() {

@@ -100,4 +100,26 @@ class UserIconsTest {
         assertFalse(icons().file(key).isPresent());
         assertEquals(List.of(), icons().keys());
     }
+
+    @Test
+    void an_added_picture_is_named_after_its_file_until_removed() throws IOException {
+        var key = icons().add(png("Red Flag.png", 8, 8));
+
+        assertEquals("Red Flag", icons().name(key));
+        assertEquals(List.of(key), icons().keys());
+        icons().remove(key);
+        try (var left = Files.list(dir.resolve("icons"))) {
+            assertEquals(0, left.count());
+        }
+    }
+
+    @Test
+    void without_a_folder_there_is_nothing_and_nothing_can_be_added() throws IOException {
+        var none = UserIcons.none();
+        var file = png("a.png", 8, 8);
+
+        assertEquals(List.of(), none.keys());
+        assertTrue(none.file("user.00000000-0000-0000-0000-000000000000.png").isEmpty());
+        assertThrows(ModrinthException.class, () -> none.add(file));
+    }
 }

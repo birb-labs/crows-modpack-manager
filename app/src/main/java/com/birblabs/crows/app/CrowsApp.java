@@ -129,7 +129,7 @@ public final class CrowsApp extends Application implements ViewActions {
         modpacks = modpacks(store);
         modpacks.recover();
         modpacksView = new ModpacksView(modpacks, CrowsApp::browse, this::prefs,
-                new ColorStore(dirs.root().resolve("colors.json")));
+                new ColorStore(dirs.root().resolve("colors.json")), new UserIcons(dirs.root().resolve("icons")));
         account = new AccountController(new AccountService(store, ApiClient::new), accounts,
                 Platform::runLater, CrowsApp::browse, drafts, this::render);
         account.start();

@@ -36,6 +36,11 @@ public final class UserIcons {
         this.folder = folder;
     }
 
+    /** Keeps nothing, for where there is nowhere to write. */
+    public static UserIcons none() {
+        return new UserIcons(null);
+    }
+
     public String add(Path file) {
         try {
             if (Files.size(file) > MOST_BYTES) {
@@ -43,9 +48,13 @@ public final class UserIcons {
             }
             var bytes = Files.readAllBytes(file);
             var picture = svg(bytes) ? drawn(bytes) : read(bytes);
+            if (folder == null) {
+                throw new ModrinthException("icon_file");
+            }
             var name = UUID.randomUUID() + ".png";
             Files.createDirectories(folder);
             ImageIO.write(picture, "png", folder.resolve(name).toFile());
+            Files.writeString(named(folder.resolve(name)), title(file));
             return "user." + name;
         } catch (IOException | RuntimeException e) {
             if (e instanceof ModrinthException refused) {
@@ -59,22 +68,34 @@ public final class UserIcons {
         file(key).ifPresent(found -> {
             try {
                 Files.delete(found);
+                Files.deleteIfExists(named(found));
             } catch (IOException e) {
                 throw new ModrinthException("disk_error", e);
             }
         });
     }
 
+    /** What the file was called when it was brought in. */
+    public String name(String key) {
+        return file(key).map(found -> {
+            try {
+                return Files.isRegularFile(named(found)) ? Files.readString(named(found)) : "";
+            } catch (IOException e) {
+                return "";
+            }
+        }).orElse("");
+    }
+
     public Optional<Path> file(String key) {
         var match = KEY.matcher(key);
-        return match.matches()
+        return folder != null && match.matches()
                 ? Optional.of(folder.resolve(match.group(1))).filter(Files::isRegularFile)
                 : Optional.empty();
     }
 
     /** Oldest first. */
     public List<String> keys() {
-        if (!Files.isDirectory(folder)) {
+        if (folder == null || !Files.isDirectory(folder)) {
             return List.of();
         }
         try (Stream<Path> files = Files.list(folder)) {
@@ -90,6 +111,17 @@ public final class UserIcons {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static Path named(Path picture) {
+        return picture.resolveSibling(picture.getFileName().toString().replace(".png", ".name"));
+    }
+
+    private static String title(Path file) {
+        var name = file.getFileName().toString();
+        var dot = name.lastIndexOf('.');
+        var stem = (dot > 0 ? name.substring(0, dot) : name).replaceAll("\\p{Cntrl}", "").strip();
+        return stem.length() > 60 ? stem.substring(0, 60) : stem;
     }
 
     private static boolean svg(byte[] bytes) {

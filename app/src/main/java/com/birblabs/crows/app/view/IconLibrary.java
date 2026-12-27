@@ -63,7 +63,7 @@ public final class IconLibrary {
     }
 
     public String name(Messages messages, String key) {
-        return ENTRIES.containsKey(key) ? messages.get("icon." + key) : "";
+        return ENTRIES.containsKey(key) ? messages.get("icon." + key) : users.name(key);
     }
 
     /** The color applies to line drawings only; what is unknown draws as a folder. */

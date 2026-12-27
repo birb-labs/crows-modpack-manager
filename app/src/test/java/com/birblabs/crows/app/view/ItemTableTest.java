@@ -58,9 +58,9 @@ class ItemTableTest {
     }
 
     private static List<Group> folders() {
-        var render = new Group("render", "Render", List.of(), List.of("a"), Icon.FOLDER, "");
-        return List.of(new Group("perf", "Performance", List.of(render), List.of("b"), Icon.FOLDER, ""),
-                new Group("rest", "Rest", List.of(), List.of("c"), Icon.FOLDER, ""));
+        var render = new Group("render", "Render", List.of(), List.of("a"), "FOLDER", "");
+        return List.of(new Group("perf", "Performance", List.of(render), List.of("b"), "FOLDER", ""),
+                new Group("rest", "Rest", List.of(), List.of("c"), "FOLDER", ""));
     }
 
     private static ItemTable drawn(List<Group> groups, Set<String> closed) {
@@ -210,8 +210,8 @@ class ItemTableTest {
     @Test
     void aRowShownInTwoGroupsIsChosenOnce() {
         FxToolkit.run(() -> {
-            var both = List.of(new Group("one", "one", List.of(), List.of("a"), Icon.TAG, ""),
-                    new Group("two", "two", List.of(), List.of("a"), Icon.TAG, ""));
+            var both = List.of(new Group("one", "one", List.of(), List.of("a"), "TAG", ""),
+                    new Group("two", "two", List.of(), List.of("a"), "TAG", ""));
             var table = table(both, Set.of());
             table.onSelection(keys -> {});
 
@@ -243,8 +243,8 @@ class ItemTableTest {
     @Test
     void aRedrawDoesNotChooseTheOtherCopyOfARow() {
         FxToolkit.run(() -> {
-            var both = List.of(new Group("one", "one", List.of(), List.of("a"), Icon.TAG, ""),
-                    new Group("two", "two", List.of(), List.of("a"), Icon.TAG, ""));
+            var both = List.of(new Group("one", "one", List.of(), List.of("a"), "TAG", ""),
+                    new Group("two", "two", List.of(), List.of("a"), "TAG", ""));
             var table = table(both, Set.of());
             table.onSelection(keys -> {});
             var second = lines(table).lastIndexOf("a");
@@ -252,7 +252,7 @@ class ItemTableTest {
 
             var more = new ArrayList<>(ROWS);
             more.add(row("d", "mezz"));
-            table.group(List.of(new Group("one", "one", List.of(), List.of("a", "d"), Icon.TAG, ""), both.get(1)), Set.of());
+            table.group(List.of(new Group("one", "one", List.of(), List.of("a", "d"), "TAG", ""), both.get(1)), Set.of());
             table.update(Views.MESSAGES, more, Column.defaults(), "", row -> List.of());
 
             assertEquals(List.of(lines(table).lastIndexOf("a")),
@@ -279,8 +279,8 @@ class ItemTableTest {
     @Test
     void aHeadingShowsItsIconInItsColor() {
         FxToolkit.run(() -> {
-            var groups = List.of(new Group("one", "one", List.of(), List.of("a"), Icon.WAND, "#AA00FF"),
-                    new Group("two", "two", List.of(), List.of("b"), Icon.TAG, ""));
+            var groups = List.of(new Group("one", "one", List.of(), List.of("a"), "WAND", "#AA00FF"),
+                    new Group("two", "two", List.of(), List.of("b"), "TAG", ""));
             var table = table(groups, Set.of());
             table.applyCss();
             table.layout();

@@ -1,5 +1,6 @@
 package com.birblabs.crows.app.view;
 
+import com.birblabs.crows.app.UserIcons;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.ModRecord;
 import com.birblabs.crows.modpack.Tag;
@@ -104,6 +105,8 @@ final class ItemTable extends VBox {
     private Object filterShape;
     private Object columnShape;
     private Object scope;
+
+    private IconLibrary icons = new IconLibrary(UserIcons.none());
 
     ItemTable(String id, boolean toggles, Function<String, Image> images) {
         this.toggles = toggles;
@@ -532,6 +535,10 @@ final class ItemTable extends VBox {
         };
     }
 
+    void icons(IconLibrary library) {
+        icons = library;
+    }
+
     private Node heading(Line.Header header) {
         var arrow = (header.open() ? Icon.CHEVRON_DOWN : Icon.CHEVRON_RIGHT).node(14);
         var title = plain(header.group().title());
@@ -539,11 +546,8 @@ final class ItemTable extends VBox {
         var count = plain("(" + header.rows().size() + ")");
         count.getStyleClass().add("muted");
         count.setMinWidth(USE_PREF_SIZE);
-        var icon = header.group().icon().node(20);
+        var icon = icons.node(header.group().icon(), 20, header.group().color());
         icon.setId("group-icon-" + header.group().key());
-        if (!header.group().color().isEmpty()) {
-            icon.lookup(".icon").setStyle("-fx-stroke: " + header.group().color() + ";");
-        }
         var box = new HBox(8, arrow, icon, title, count);
         box.setId("group-" + header.group().key());
         box.setAlignment(Pos.CENTER_LEFT);

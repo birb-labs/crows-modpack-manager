@@ -1,39 +1,46 @@
 package com.birblabs.crows.app.view;
 
+import com.birblabs.crows.app.UserIcons;
 import com.birblabs.crows.core.Messages;
 import com.birblabs.crows.modpack.Shelf;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
-import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /** The name, icon, color and rule of one folder. Nothing changes before saving. */
 final class FolderDialog extends VBox {
-    static final List<Icon> ICONS = List.of(Icon.FOLDER, Icon.STAR, Icon.SWORD, Icon.WAND, Icon.SPARKLE, Icon.BOLT,
-            Icon.GAUGE, Icon.WRENCH, Icon.GEAR, Icon.BOOK, Icon.MAP, Icon.GLOBE, Icon.LEAF, Icon.FOOD, Icon.PAW,
-            Icon.CHEST, Icon.BOX, Icon.BRICK, Icon.HOME, Icon.CART, Icon.CHAT, Icon.SHIELD, Icon.KEY, Icon.EYE);
-
     private final OrganizeActions actions;
     private final Runnable close;
     private final ColorChooser colors;
+    private final IconLibrary library;
+    private final UserIcons users;
+    private final Supplier<Optional<Path>> chooseFile;
     private String color;
+    private String icon;
 
-    FolderDialog(OrganizeActions actions, Runnable close, ColorChooser colors) {
+    FolderDialog(OrganizeActions actions, Runnable close, ColorChooser colors, IconLibrary library, UserIcons users,
+            Supplier<Optional<Path>> chooseFile) {
         this.actions = actions;
         this.close = close;
         this.colors = colors;
+        this.library = library;
+        this.users = users;
+        this.chooseFile = chooseFile;
         getStyleClass().addAll("dialog", "folder-dialog");
     }
 
@@ -43,19 +50,8 @@ final class FolderDialog extends VBox {
         var name = new TextField(folder.name());
         name.setId("folder-name");
 
-        var group = new ToggleGroup();
-        var icons = new FlowPane(6, 6);
-        for (var icon : ICONS) {
-            var choice = new ToggleButton();
-            choice.setId("folder-icon-" + icon.name());
-            choice.getStyleClass().add("icon-choice");
-            choice.setGraphic(icon.node(18));
-            choice.setUserData(icon);
-            choice.setToggleGroup(group);
-            choice.setSelected(icon.name().equals(folder.icon()));
-            choice.setAccessibleText(icon.name());
-            icons.getChildren().add(choice);
-        }
+        icon = folder.icon();
+        var icons = new IconPicker(library, users, messages, chooseFile, icon, key -> icon = key);
 
         var swatch = new Region();
         swatch.getStyleClass().add("swatch");
@@ -95,19 +91,11 @@ final class FolderDialog extends VBox {
                 pick(messages, tagBoxes), all);
         rule.managedProperty().bind(rule.visibleProperty());
         rule.visibleProperty().bind(dynamic.selectedProperty());
-        var scroll = new ScrollPane(rule);
-        scroll.setFitToWidth(true);
-        scroll.setMinHeight(130);
-        scroll.setMaxHeight(220);
-        scroll.managedProperty().bind(scroll.visibleProperty());
-        scroll.visibleProperty().bind(dynamic.selectedProperty());
-
         var save = Ui.button("folder-save", messages.get("folder.settings.save"), "primary", false, () -> {
-            var chosen = group.getSelectedToggle() == null ? "" : ((Icon) group.getSelectedToggle().getUserData()).name();
             var made = dynamic.isSelected()
                     ? new Shelf.Rule(ticked(categoryBoxes), ticked(tagBoxes), all.isSelected())
                     : Shelf.Rule.NONE;
-            if (actions.styleFolder(folder.id(), name.getText().strip(), chosen, color, made)) {
+            if (actions.styleFolder(folder.id(), name.getText().strip(), icon, color, made)) {
                 close.run();
             }
         });
@@ -119,10 +107,15 @@ final class FolderDialog extends VBox {
         check.run();
         var cancel = Ui.button("folder-cancel", messages.get("folder.settings.cancel"), "ghost", false, close);
         var buttons = new HBox(8, Ui.spacer(), cancel, save);
-        getChildren().setAll(Ui.label(messages.get("folder.settings"), "heading"),
-                Ui.label(messages.get("folder.settings.name"), "muted"), name,
+        var fields = new VBox(12, Ui.label(messages.get("folder.settings.name"), "muted"), name,
                 Ui.label(messages.get("folder.settings.icon"), "muted"), icons,
-                Ui.label(messages.get("folder.settings.color"), "muted"), colorRow, dynamic, scroll, buttons);
+                Ui.label(messages.get("folder.settings.color"), "muted"), colorRow, dynamic, rule);
+        // Only the fields scroll, so saving stays in sight however short the window is.
+        var scroll = new ScrollPane(fields);
+        scroll.setFitToWidth(true);
+        scroll.setMinHeight(200);
+        VBox.setVgrow(scroll, Priority.SOMETIMES);
+        getChildren().setAll(Ui.label(messages.get("folder.settings"), "heading"), scroll, buttons);
     }
 
     Node field() {

@@ -53,7 +53,11 @@ public enum Grouping {
         };
     }
 
-    private Icon icon(String name) {
+    private String icon(String name) {
+        return symbol(name).name();
+    }
+
+    private Icon symbol(String name) {
         return switch (this) {
             case CATEGORY -> CATEGORIES.getOrDefault(name.toLowerCase(Locale.ROOT), Icon.TAG);
             case CREATOR -> Icon.USERS;
@@ -113,16 +117,12 @@ public enum Grouping {
         return groups;
     }
 
-    private static Icon chosen(String name) {
-        return FolderDialog.ICONS.stream().filter(icon -> icon.name().equals(name)).findFirst().orElse(Icon.FOLDER);
-    }
-
     private List<Group> tree(Shelf shelf, String parent, Map<String, List<String>> members) {
         return shelf.folders().stream()
                 .filter(folder -> folder.parent().equals(parent))
                 .sorted(Comparator.comparing(Shelf.Folder::name, String.CASE_INSENSITIVE_ORDER))
                 .map(folder -> new Group(key(folder.id()), folder.name(), tree(shelf, folder.id(), members),
-                        members.getOrDefault(folder.id(), List.of()), chosen(folder.icon()), folder.color()))
+                        members.getOrDefault(folder.id(), List.of()), folder.icon(), folder.color()))
                 .toList();
     }
 }
