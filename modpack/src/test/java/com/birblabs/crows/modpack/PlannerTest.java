@@ -808,4 +808,69 @@ class PlannerTest {
         assertEquals(List.of("REPLACE 1 3"),
                 summary(planner.updates(instance(), ContentKind.MOD, library()).items()));
     }
+
+    private static String pack(String project) {
+        return """
+                {"id":"%s-1","project_id":"%s","name":"1","version_number":"1","version_type":"release",
+                 "date_published":"2026-01-01T00:00:00Z","loaders":["minecraft"],"game_versions":["1.20.1"],
+                 "dependencies":[],"files":[{"url":"https://cdn.modrinth.com/%s.zip","filename":"%s.zip",
+                 "primary":true,"size":1,"hashes":{"sha512":"ab"}}]}""".formatted(project, project, project, project);
+    }
+
+    private static String typed(String id, String type) {
+        return "{\"id\":\"%s\",\"slug\":\"%s\",\"title\":\"%s\",\"project_type\":\"%s\"}"
+                .formatted(id, id, id.toUpperCase(), type);
+    }
+
+    private void packFile(String project, String source) throws IOException {
+        var packs = Files.createDirectories(dir.resolve("minecraft/resourcepacks/.index")).getParent();
+        Files.writeString(packs.resolve(project + ".zip"), project);
+        var update = source.equals("modrinth")
+                ? "[update.modrinth]\nmod-id = '" + project + "'\nversion = '" + project + "-1'\n"
+                : "[update.curseforge]\nproject-id = 1\nfile-id = 2\n";
+        Files.writeString(packs.resolve(".index/" + project + ".pw.toml"),
+                "name = '" + project.toUpperCase() + "'\nfilename = '" + project + ".zip'\n" + update);
+    }
+
+    private InstallPlan sodium() {
+        available("sodium", version("s1", "sodium", "release", "2026-01-01T00:00:00Z", "required:fluid"));
+        available("fluid", pack("fluid"));
+        return planner.install(instance(), ContentKind.MOD, onModrinth("sodium"), Optional.empty(),
+                Library.listAll(instance()), Optional.empty());
+    }
+
+    @Test
+    void a_mod_that_requires_a_resource_pack_gets_it() {
+        server.json("/projects", 200, "[" + typed("sodium", "mod") + "," + typed("fluid", "resourcepack") + "]");
+
+        var plan = sodium();
+
+        assertEquals(List.of("INSTALL fluid fluid-1", "INSTALL sodium s1"), summary(plan.items()));
+        assertEquals(List.of(), plan.unavailable());
+        assertEquals(ContentKind.RESOURCE_PACK, plan.items().stream()
+                .filter(item -> item.project().id().equals("fluid"))
+                .findFirst().orElseThrow().project().kind());
+        assertTrue(server.requests.stream().anyMatch(request -> request.path().startsWith("/project/fluid/version")
+                && request.path().contains("minecraft") && !request.path().contains("forge")));
+    }
+
+    @Test
+    void a_resource_pack_already_there_is_not_asked_for() throws IOException {
+        server.json("/projects", 200, "[" + typed("sodium", "mod") + "," + typed("fluid", "resourcepack") + "]");
+        packFile("fluid", "modrinth");
+
+        assertEquals(List.of("INSTALL sodium s1"), summary(sodium().items()));
+    }
+
+    @Test
+    void a_same_named_resource_pack_does_not_count_as_a_mod() throws IOException {
+        server.json("/projects", 200, "[" + typed("sodium", "mod") + "," + typed("fluid", "mod") + "]");
+        packFile("fluid", "curseforge");
+        server.json("/version_files", 200, "{}");
+
+        var plan = sodium();
+
+        assertEquals(List.of("INSTALL fluid fluid-1", "INSTALL sodium s1"), summary(plan.items()));
+        assertEquals(List.of(), plan.duplicates());
+    }
 }

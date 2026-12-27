@@ -343,4 +343,18 @@ class ModrinthClientTest {
 
         assertEquals("v2", latest.get("p1").id());
     }
+
+    @Test
+    void tellsWhatTypeOfContentAProjectIs() {
+        server.json("/projects", 200, """
+                [{"id":"a","slug":"a","title":"A","project_type":"resourcepack"},
+                 {"id":"b","slug":"b","title":"B","project_type":"shader"},
+                 {"id":"c","slug":"c","title":"C","project_type":"mod"},
+                 {"id":"d","slug":"d","title":"D","project_type":"modpack"}]""");
+
+        var kinds = client.projects(List.of("a", "b", "c", "d")).stream().map(Project::kind).toList();
+
+        assertEquals(java.util.Arrays.asList(ContentKind.RESOURCE_PACK, ContentKind.SHADER, ContentKind.MOD, null),
+                kinds);
+    }
 }

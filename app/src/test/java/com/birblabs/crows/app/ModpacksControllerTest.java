@@ -1396,6 +1396,25 @@ class ModpacksControllerTest {
         assertNull(controller.state().messageKey());
     }
 
+    @Test
+    void a_required_resource_pack_is_not_reported_missing() throws IOException {
+        mod("alpha", "c", "c-1.jar", "fluid");
+        var packs = Files.createDirectories(dir.resolve("instances/alpha/minecraft/resourcepacks/.index")).getParent();
+        Files.writeString(packs.resolve("fluid.zip"), "fluid");
+        Files.writeString(packs.resolve(".index/fluid.pw.toml"), """
+                filename = 'fluid.zip'
+                name = 'FLUID'
+                [update.modrinth]
+                mod-id = 'fluid'
+                version = 'fluid-1'
+                """);
+
+        openAlpha();
+
+        assertEquals(List.of(), open().facts().get(installed("C").file()).missing());
+        assertEquals(List.of("A", "C"), titles());
+    }
+
     private void findsOneMod() {
         server.json("/search", 200, "{\"hits\":[{\"project_id\":\"b\",\"slug\":\"b\",\"title\":\"B\"}]}");
         server.json("/api/curseforge/search", 200, "{\"data\":[]}");

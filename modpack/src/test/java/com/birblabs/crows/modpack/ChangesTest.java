@@ -744,4 +744,25 @@ class ChangesTest {
         var now = Files.readString(organize);
         assertTrue(now.contains("since") && !now.contains("\"A\""), now);
     }
+
+    @Test
+    void a_dependency_goes_into_its_own_folder() {
+        var mod = put(InstallPlan.Action.INSTALL, "sodium", "sodium.jar", null);
+        var item = item(InstallPlan.Action.INSTALL, "fluid", "fluid.zip", null);
+        var project = item.project();
+        var pack = new Change.Put(new InstallPlan.Item(item.action(), new Project(project.source(), project.id(),
+                project.slug(), project.title(), "", "", "", "", 0, 0, "", List.of(), List.of(), Map.of(), "", "both",
+                "", ContentKind.RESOURCE_PACK), item.version(), item.current()));
+        var before = snapshot();
+
+        apply(mod, pack);
+
+        assertTrue(Files.exists(instance.folder(ContentKind.RESOURCE_PACK).resolve("fluid.zip")));
+        assertTrue(Files.exists(instance.folder(ContentKind.RESOURCE_PACK).resolve(".index/fluid.pw.toml")));
+        assertTrue(Files.exists(mods().resolve("sodium.jar")));
+
+        changes.undo(instance);
+
+        assertEquals(before, snapshot());
+    }
 }

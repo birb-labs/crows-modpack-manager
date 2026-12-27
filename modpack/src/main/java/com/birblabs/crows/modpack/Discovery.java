@@ -398,7 +398,7 @@ public final class Discovery {
         return !project.author().isBlank() ? project : new Project(project.source(), project.id(), project.slug(),
                 project.title(), Objects.requireNonNullElse(author, ""), project.description(), project.body(),
                 project.iconUrl(), project.downloads(), project.followers(), project.license(), project.categories(),
-                project.gallery(), project.links(), project.updated(), project.side(), project.created());
+                project.gallery(), project.links(), project.updated(), project.side(), project.created(), project.kind());
     }
 
     // A sum needs both counts, so CurseForge is asked, one address at a time, about what only Modrinth brought.

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +18,10 @@ public final class Library {
     private record Entry(Path file, ModRecord content) {}
 
     private Library() {
+    }
+
+    public static List<Installed> listAll(Instance instance) {
+        return Arrays.stream(ContentKind.values()).flatMap(kind -> list(instance, kind).stream()).toList();
     }
 
     public static List<Installed> list(Instance instance, ContentKind kind) {

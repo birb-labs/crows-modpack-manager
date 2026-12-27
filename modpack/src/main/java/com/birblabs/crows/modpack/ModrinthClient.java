@@ -56,6 +56,7 @@ public final class ModrinthClient implements Catalog {
     private record Hit(@SerializedName("project_id") String projectId, String slug, String title, String author,
             String description, @SerializedName("icon_url") String iconUrl, long downloads, long follows,
             List<String> categories, @SerializedName("date_modified") String updated,
+            @SerializedName("project_type") String type,
             @SerializedName("client_side") String client, @SerializedName("server_side") String server,
             @SerializedName("date_created") String created) {}
 
@@ -72,6 +73,7 @@ public final class ModrinthClient implements Catalog {
             List<String> categories, List<Image> gallery, @SerializedName("source_url") String source,
             @SerializedName("issues_url") String issues, @SerializedName("wiki_url") String wiki,
             @SerializedName("discord_url") String discord, String updated,
+            @SerializedName("project_type") String type,
             @SerializedName("client_side") String client, @SerializedName("server_side") String server,
             String published) {}
 
@@ -202,7 +204,7 @@ public final class ModrinthClient implements Catalog {
                 .map(hit -> new Project(ModRecord.Source.MODRINTH, required(hit.projectId()), required(hit.slug()), required(hit.title()),
                         text(hit.author()), text(hit.description()), "", text(hit.iconUrl()), hit.downloads(),
                         hit.follows(), "", list(hit.categories()), List.of(), Map.of(), text(hit.updated()),
-                        side(hit.client(), hit.server()), text(hit.created())))
+                        side(hit.client(), hit.server()), text(hit.created()), ContentKind.ofProjectType(hit.type())))
                 .toList();
     }
 
@@ -482,7 +484,8 @@ public final class ModrinthClient implements Catalog {
                         ? list(detail.categories())
                         : Categories.notLibraries(list(detail.categories())),
                 gallery, links, text(detail.updated()),
-                side(detail.client(), detail.server()), text(detail.published()));
+                side(detail.client(), detail.server()), text(detail.published()),
+                ContentKind.ofProjectType(detail.type()));
     }
 
     private static String side(String client, String server) {

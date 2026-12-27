@@ -366,4 +366,14 @@ class CurseForgeClientTest {
         assertEquals("11", latest.get("1").id());
         assertEquals(2, server.requests.stream().filter(request -> request.path().startsWith(API)).count());
     }
+
+    @Test
+    void tellsWhatTypeOfContentAProjectIs() {
+        server.json(API + "/mods", 200, list(mod(1, "a", ",\"classId\":12"), mod(2, "b", ",\"classId\":6552"),
+                mod(3, "c", ",\"classId\":6")));
+
+        var kinds = client.projects(List.of("1", "2", "3")).stream().map(Project::kind).toList();
+
+        assertEquals(List.of(ContentKind.RESOURCE_PACK, ContentKind.SHADER, ContentKind.MOD), kinds);
+    }
 }

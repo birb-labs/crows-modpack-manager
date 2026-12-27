@@ -38,6 +38,15 @@ public final class Changes {
 
     /** One change and the folder it belongs to, none for a plain file. */
     public record Step(ContentKind kind, Change change) {
+        // A dependency may be of another type than what was asked for, and goes to that type's folder.
+        public Step {
+            if (change instanceof Change.Put put) {
+                kind = put.item().current().flatMap(ContentKind::of)
+                        .or(() -> Optional.ofNullable(put.item().project().kind()))
+                        .orElse(kind);
+            }
+        }
+
         public Step(Change.Write write) {
             this(null, write);
         }

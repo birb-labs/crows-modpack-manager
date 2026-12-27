@@ -77,7 +77,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class ModpacksController implements ModpackActions {
-    private record Content(List<Installed> installed, String undoable, String messageKey,
+    private record Content(List<Installed> installed, List<Installed> companions, String undoable, String messageKey,
             JsonStore.Loaded<Organization> organization, JsonStore.Loaded<UserLibrary> library) {}
 
     private record Listed(List<ModpacksState.Summary> summaries, JsonStore.Loaded<UserLibrary> library) {}
@@ -122,6 +122,7 @@ public final class ModpacksController implements ModpackActions {
     private String filter = "";
     private String query = "";
     private List<Installed> installed = List.of();
+    private List<Installed> companions = List.of();
     private final Map<Path, InstallPlan.Item> updates = new LinkedHashMap<>();
     private final Map<Path, ProjectRef> twins = new LinkedHashMap<>();
     private Map<Path, Insight.Facts> facts = Map.of();
@@ -918,7 +919,8 @@ public final class ModpacksController implements ModpackActions {
                 ? chooser.other()
                 : page != null && page.project().ref().equals(project) ? page.other() : Optional.<ProjectRef>empty();
         var loaders = loaders();
-        run(() -> planner.install(target, content, project, Optional.ofNullable(versionId), present, twin, loaders),
+        run(() -> planner.install(target, content, project, Optional.ofNullable(versionId),
+                joined(present, companions(target, content)), twin, loaders),
                 planned -> {
                     plan = planned;
                     closeChooser();
@@ -1338,7 +1340,7 @@ public final class ModpacksController implements ModpackActions {
         filter = "";
         run(() -> planned(target, content, wanted), done -> {
             var read = done.content();
-            loaded(new Content(read.installed(), read.undoable(), read.messageKey(), organization(target).load(),
+            loaded(new Content(read.installed(), read.companions(), read.undoable(), read.messageKey(), organization(target).load(),
                     library.load()));
             plan = done.plan();
             if (done.messageKey() != null) {
@@ -1366,7 +1368,7 @@ public final class ModpacksController implements ModpackActions {
         } catch (ModrinthException e) {
             // Files nobody can name are left to the names they have.
         }
-        return planner.collection(target, content, wanted, present, elsewhere);
+        return planner.collection(target, content, wanted, joined(present, companions(target, content)), elsewhere);
     }
 
     private boolean remember(UnaryOperator<UserLibrary> change) {
@@ -1778,7 +1780,8 @@ public final class ModpacksController implements ModpackActions {
         var target = instance;
         var content = kind;
         var present = installed;
-        run(() -> planner.complete(target, content, chosen, present), found -> plan = found);
+        run(() -> planner.complete(target, content, chosen, joined(present, companions(target, content))),
+                found -> plan = found);
     }
 
     static String label(List<String> titles) {
@@ -1821,7 +1824,7 @@ public final class ModpacksController implements ModpackActions {
                 throw e;
             }
             var found = content(target, content);
-            return new Content(found.installed(), found.undoable(), "error." + e.code(), found.organization(),
+            return new Content(found.installed(), found.companions(), found.undoable(), "error." + e.code(), found.organization(),
                     found.library());
         }
         return warned(content(target, content), warning);
@@ -1830,7 +1833,7 @@ public final class ModpacksController implements ModpackActions {
     private static Content warned(Content read, String warning) {
         return warning == null
                 ? read
-                : new Content(read.installed(), read.undoable(), warning, read.organization(), read.library());
+                : new Content(read.installed(), read.companions(), read.undoable(), warning, read.organization(), read.library());
     }
 
     /** Reads again what Prism may have changed, without holding the screen. */
@@ -1898,6 +1901,7 @@ public final class ModpacksController implements ModpackActions {
         warnings = List.of();
         warned = null;
         undoable = null;
+        companions = List.of();
         organization = Organization.empty();
         past = null;
         editorRequest++;
@@ -1911,9 +1915,20 @@ public final class ModpacksController implements ModpackActions {
         run(() -> content(target, content), this::loaded);
     }
 
+    // What sits in the other folders, which a dependency of these may already be.
+    private static List<Installed> companions(Instance target, ContentKind content) {
+        return Library.listAll(target).stream()
+                .filter(item -> ContentKind.of(item).filter(content::equals).isEmpty())
+                .toList();
+    }
+
+    private static List<Installed> joined(List<Installed> first, List<Installed> second) {
+        return Stream.concat(first.stream(), second.stream()).toList();
+    }
+
     private Content content(Instance target, ContentKind content) {
         recover(target);
-        return new Content(Library.list(target, content), changes.undoable(target).orElse(null), null,
+        return new Content(Library.list(target, content), companions(target, content), changes.undoable(target).orElse(null), null,
                 organization(target).load(), library.load());
     }
 
@@ -1923,6 +1938,7 @@ public final class ModpacksController implements ModpackActions {
         }
         followPanel(content.installed());
         installed = content.installed();
+        companions = content.companions();
         undoable = content.undoable();
         // Read on this thread again: a note may have been written since the background read it.
         organization = organization(instance).load().value();
@@ -2040,13 +2056,13 @@ public final class ModpacksController implements ModpackActions {
 
     private Map<Path, Insight.Facts> insight(List<Installed> list, Map<Path, ProjectRef> elsewhere) {
         var needs = new HashMap<ProjectRef, List<ProjectVersion.Dependency>>();
-        list.forEach(item -> item.record().ifPresent(record -> {
+        joined(list, companions).forEach(item -> item.record().ifPresent(record -> {
             var known = declared.get(new ProjectRef(record.source(), record.versionId()));
             if (known != null) {
                 needs.put(record.ref(), known);
             }
         }));
-        return Insight.of(list, needs, about, elsewhere);
+        return Insight.of(joined(list, companions), needs, about, elsewhere);
     }
 
     private void describe(List<Installed> list, Map<Path, ProjectRef> elsewhere) {

@@ -67,7 +67,7 @@ public final class CurseForgeClient implements Catalog {
 
     private record Mod(long id, String name, String slug, String summary, double downloadCount, Links links,
             List<Named> authors, List<Named> categories, Logo logo, List<Picture> screenshots, String dateModified,
-            List<Index> latestFilesIndexes, int primaryCategoryId, String dateCreated) {}
+            List<Index> latestFilesIndexes, int primaryCategoryId, String dateCreated, int classId) {}
 
     private record Category(int id, String name) {}
 
@@ -427,7 +427,7 @@ public final class CurseForgeClient implements Catalog {
                 (long) mod.downloadCount(), 0, "",
                 library(mod, names(mod)) ? names(mod) : Categories.notLibraries(names(mod)),
                 list(mod.screenshots()).stream().map(Picture::url).filter(Objects::nonNull).toList(), links,
-                text(mod.dateModified()), "", text(mod.dateCreated()));
+                text(mod.dateModified()), "", text(mod.dateCreated()), kindOf(mod.classId()));
     }
 
     private static List<String> names(Mod mod) {
@@ -498,6 +498,10 @@ public final class CurseForgeClient implements Catalog {
             }
         }
         return safe.toString();
+    }
+
+    private static ContentKind kindOf(int classId) {
+        return Stream.of(ContentKind.values()).filter(kind -> classId(kind) == classId).findFirst().orElse(null);
     }
 
     private static int classId(ContentKind kind) {
