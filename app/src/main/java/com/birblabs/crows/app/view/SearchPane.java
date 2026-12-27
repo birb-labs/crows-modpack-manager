@@ -64,7 +64,7 @@ final class SearchPane extends VBox implements ItemTable.Cells {
         picks.setId("search-picks");
         picks.setAlignment(Pos.CENTER_LEFT);
         VBox.setVgrow(table, Priority.ALWAYS);
-        getChildren().addAll(filters, missing, picks, table, pager);
+        getChildren().addAll(filters, missing, table, picks, pager);
     }
 
     void marks(InstanceIcons pictures) {

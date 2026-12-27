@@ -80,7 +80,7 @@ final class InstalledPane extends VBox implements ItemTable.Cells {
                 : key);
         VBox.setVgrow(table, Priority.ALWAYS);
         setSpacing(8);
-        getChildren().addAll(nameBar, selectionBar, recommendedEmpty, table);
+        getChildren().addAll(nameBar, recommendedEmpty, table, selectionBar);
         groupMenu.setId("group-menu");
         groupMenu.getStyleClass().add("tool");
         groupMenu.setGraphic(Icon.GROUP.node(18));

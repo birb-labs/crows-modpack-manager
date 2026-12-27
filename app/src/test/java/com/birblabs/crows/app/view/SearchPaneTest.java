@@ -44,6 +44,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -132,6 +133,7 @@ class SearchPaneTest {
             pane.getScene().getRoot().layout();
             assertTrue(!FxToolkit.find(pane, HBox.class, "search-picks").isManaged());
 
+            var top = pane.lookup("#search-results").localToScene(0, 0).getY();
             FxToolkit.find(pane, CheckBox.class, "pick-a").fire();
             assertEquals("pick " + new ProjectRef(MODRINTH, "a") + " A true", views.calls.getFirst());
 
@@ -144,6 +146,7 @@ class SearchPaneTest {
             pane.getScene().getRoot().applyCss();
             pane.getScene().getRoot().layout();
             var install = button(pane, "search-install-picked");
+            assertEquals(top, pane.lookup("#search-results").localToScene(0, 0).getY(), "the rows stay put");
 
             assertEquals("Install 2 selected", install.getText());
             assertTrue(FxToolkit.find(pane, CheckBox.class, "pick-a").isSelected());
@@ -320,6 +323,46 @@ class SearchPaneTest {
             assertTrue(FxToolkit.find(bar, ScrollPane.class, "search-filters").isManaged());
             assertEquals(List.of(true), kept);
         });
+    }
+
+    @Test
+    void the_version_strip_opens_on_the_chosen_version() throws InterruptedException {
+        var shown = new java.util.ArrayList<Stage>();
+        var strip = new java.util.ArrayList<SearchFilterBar>();
+        FxToolkit.run(() -> {
+            var versions = java.util.stream.IntStream.range(0, 40).mapToObj(i -> "1.21." + (40 - i)).toList();
+            var filters = defaults().withMinecraft(List.of("1.21.5"));
+            var bar = new SearchFilterBar(views.record(ModpackActions.class));
+            bar.open(true);
+            var open = filtered(filters);
+            var stage = new Stage();
+            stage.setScene(new Scene(new VBox(bar), 600, 700));
+            stage.show();
+            // The lists arrive after the screen is already up.
+            bar.update(Views.MESSAGES, ContentKind.MOD,
+                    new ModpacksState.Searching(filters, open.base(), open.tags(), List.of(), 0, 0, 20));
+            bar.getScene().getRoot().applyCss();
+            bar.getScene().getRoot().layout();
+            bar.update(Views.MESSAGES, ContentKind.MOD,
+                    new ModpacksState.Searching(filters, open.base(), open.tags(), versions, 0, 0, 20));
+            shown.add(stage);
+            strip.add(bar);
+        });
+
+        var inSight = new boolean[1];
+        for (var attempt = 0; attempt < 30 && !inSight[0]; attempt++) {
+            Thread.sleep(100);
+            FxToolkit.run(() -> {
+                var chip = toggle(strip.getFirst(), "version-1.21.5");
+                var pane = strip.getFirst().lookup(".version-strip .scroll-pane");
+                var seen = pane.localToScene(pane.getBoundsInLocal());
+                var at = chip.localToScene(chip.getBoundsInLocal());
+                inSight[0] = at.getWidth() > 0 && at.getMinX() >= seen.getMinX() && at.getMaxX() <= seen.getMaxX();
+            });
+        }
+        FxToolkit.run(() -> shown.getFirst().close());
+
+        assertTrue(inSight[0]);
     }
 
     @Test

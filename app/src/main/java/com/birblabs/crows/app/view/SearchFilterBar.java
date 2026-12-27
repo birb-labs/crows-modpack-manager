@@ -41,6 +41,7 @@ final class SearchFilterBar extends VBox {
     private final ScrollPane scroll = new ScrollPane(body);
     private final HBox versionRow = new HBox(6);
     private final ScrollPane versionScroll = new ScrollPane(versionRow);
+    private List<Object> revealed = List.of();
     private final Map<String, ToggleButton> choices = new HashMap<>();
     private InstanceIcons pictures = InstanceIcons.none();
     private Consumer<Boolean> onOpen = value -> {};
@@ -202,6 +203,7 @@ final class SearchFilterBar extends VBox {
             chips.add(chip);
         }
         versionRow.getChildren().setAll(chips);
+        requestLayout();
         var left = Ui.icon("versions-left", Icon.CHEVRON_LEFT, messages.get("search.versions.earlier"), "ghost", false,
                 () -> slide(-VERSION_STEP));
         var right = Ui.icon("versions-right", Icon.CHEVRON_RIGHT, messages.get("search.versions.later"), "ghost",
@@ -209,6 +211,39 @@ final class SearchFilterBar extends VBox {
         var row = new HBox(6, left, versionScroll, right);
         row.getStyleClass().add("version-strip");
         return row;
+    }
+
+    @Override
+    protected void layoutChildren() {
+        super.layoutChildren();
+        reveal();
+    }
+
+    // Brings the chosen version into sight once per choice, so that the arrows are not undone later.
+    private void reveal() {
+        var viewport = versionScroll.getViewportBounds().getWidth();
+        if (current == null || viewport <= 0) {
+            return;
+        }
+        var shownFor = List.<Object>of(current.minecraft(), versionRow.getChildren().size());
+        if (shownFor.equals(revealed)) {
+            return;
+        }
+        scroll.applyCss();
+        scroll.layout();
+        var hidden = versionRow.getWidth() - viewport;
+        var chosen = versionRow.getChildren().stream()
+                .filter(chip -> current.minecraft().stream().anyMatch(version -> ("version-" + version)
+                        .equals(chip.getId())))
+                .toList();
+        revealed = shownFor;
+        var from = versionScroll.getHvalue() * Math.max(0, hidden);
+        var seen = chosen.stream().anyMatch(chip -> chip.getBoundsInParent().getMinX() >= from
+                && chip.getBoundsInParent().getMaxX() <= from + viewport);
+        if (!chosen.isEmpty() && !seen && hidden > 0) {
+            var bounds = chosen.getFirst().getBoundsInParent();
+            versionScroll.setHvalue(Math.clamp((bounds.getCenterX() - viewport / 2) / hidden, 0, 1));
+        }
     }
 
     private void slide(double pixels) {

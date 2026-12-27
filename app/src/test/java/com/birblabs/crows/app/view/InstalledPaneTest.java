@@ -405,6 +405,23 @@ class InstalledPaneTest {
     }
 
     @Test
+    void checking_a_row_does_not_move_the_rows() {
+        FxToolkit.run(() -> {
+            var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
+            var pane = grouped(Grouping.NONE, shelved(mods, Shelf.EMPTY, Map.of()));
+            check(pane, mods.getFirst());
+            bulk(pane, "selection-clear").fire();
+            pane.getScene().getRoot().layout();
+            var before = table(pane).localToScene(0, 0).getY();
+
+            check(pane, mods.getFirst());
+
+            assertTrue(pane.lookup("#selection-bar").isVisible());
+            assertEquals(before, table(pane).localToScene(0, 0).getY());
+        });
+    }
+
+    @Test
     void one_checked_row_is_enough_for_the_bar() {
         FxToolkit.run(() -> {
             var mods = List.of(mod("a", "modrinth", true, false), mod("b", "modrinth", true, false));
