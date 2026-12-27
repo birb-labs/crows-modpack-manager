@@ -6,3 +6,5 @@ Instancias separadas por grupo y subgrupo, con los iconos de Prism
 Elija icono y grupo al crear una instancia, con las versiones por nombre de actualización
 Dependencias buscadas como mod, textura o shader, según corresponda
 Panel lateral redimensionable, logos de los loaders y fotos de los autores
+El análisis de fallos elige la ejecución correcta y muestra las causas poco a poco
+Aviso al quitar un paquete que un mod necesita
