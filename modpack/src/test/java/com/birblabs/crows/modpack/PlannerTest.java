@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -809,12 +810,53 @@ class PlannerTest {
                 summary(planner.updates(instance(), ContentKind.MOD, library()).items()));
     }
 
-    private static String pack(String project) {
+    private static String pack(String project, String... required) {
+        var listed = Stream.of(required)
+                .map(id -> "{\"project_id\":\"" + id + "\",\"dependency_type\":\"required\"}")
+                .collect(Collectors.joining(","));
         return """
                 {"id":"%s-1","project_id":"%s","name":"1","version_number":"1","version_type":"release",
                  "date_published":"2026-01-01T00:00:00Z","loaders":["minecraft"],"game_versions":["1.20.1"],
-                 "dependencies":[],"files":[{"url":"https://cdn.modrinth.com/%s.zip","filename":"%s.zip",
-                 "primary":true,"size":1,"hashes":{"sha512":"ab"}}]}""".formatted(project, project, project, project);
+                 "dependencies":[%s],"files":[{"url":"https://cdn.modrinth.com/%s.zip","filename":"%s.zip",
+                 "primary":true,"size":1,"hashes":{"sha512":"ab"}}]}""".formatted(project, project, listed, project, project);
+    }
+
+    private static List<ContentKind> folders(ContentKind asked, InstallPlan plan) {
+        return plan.items().stream().map(item -> new Changes.Step(asked, new Change.Put(item)).kind()).toList();
+    }
+
+    @Test
+    void a_picked_pack_the_site_calls_a_mod_goes_with_the_packs() {
+        server.json("/projects", 200, "[" + typed("fluid", "mod") + "]");
+        available("fluid", pack("fluid"));
+
+        var picked = planner.install(instance(), ContentKind.RESOURCE_PACK, onModrinth("fluid"), Optional.empty(),
+                Library.listAll(instance()), Optional.empty());
+        var several = planner.collection(instance(), ContentKind.RESOURCE_PACK,
+                Map.of(onModrinth("fluid"), "Fluid"), Library.listAll(instance()), List.of());
+        var completed = planner.complete(instance(), ContentKind.RESOURCE_PACK, picked.items(),
+                Library.listAll(instance()));
+
+        for (var plan : List.of(picked, several, completed)) {
+            assertEquals(List.of(ContentKind.RESOURCE_PACK), folders(ContentKind.RESOURCE_PACK, plan));
+        }
+    }
+
+    @Test
+    void a_required_pack_the_site_calls_a_mod_goes_with_the_packs() {
+        server.json("/projects", 200, "[" + typed("sodium", "mod") + "," + typed("fluid", "mod") + "]");
+        available("sodium", version("s1", "sodium", "release", "2026-01-01T00:00:00Z", "required:fluid"));
+        available("fluid", pack("fluid"));
+        server.json("/project/fluid/version?loaders=%5B%22forge%22%5D&game_versions=%5B%221.20.1%22%5D", 200, "[]");
+
+        var plan = planner.install(instance(), ContentKind.MOD, onModrinth("sodium"), Optional.empty(),
+                Library.listAll(instance()), Optional.empty());
+
+        assertEquals(List.of(), plan.unavailable());
+        assertEquals(List.of(ContentKind.MOD, ContentKind.RESOURCE_PACK), plan.items().stream()
+                .sorted(Comparator.comparing(item -> item.version().id().equals("fluid-1")))
+                .map(item -> new Changes.Step(ContentKind.MOD, new Change.Put(item)).kind())
+                .toList());
     }
 
     private static String typed(String id, String type) {

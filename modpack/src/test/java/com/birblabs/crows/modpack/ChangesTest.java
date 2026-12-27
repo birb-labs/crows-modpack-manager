@@ -749,10 +749,8 @@ class ChangesTest {
     void a_dependency_goes_into_its_own_folder() {
         var mod = put(InstallPlan.Action.INSTALL, "sodium", "sodium.jar", null);
         var item = item(InstallPlan.Action.INSTALL, "fluid", "fluid.zip", null);
-        var project = item.project();
-        var pack = new Change.Put(new InstallPlan.Item(item.action(), new Project(project.source(), project.id(),
-                project.slug(), project.title(), "", "", "", "", 0, 0, "", List.of(), List.of(), Map.of(), "", "both",
-                "", ContentKind.RESOURCE_PACK), item.version(), item.current()));
+        var pack = new Change.Put(new InstallPlan.Item(item.action(), item.project(), item.version(), item.current(),
+                ContentKind.RESOURCE_PACK));
         var before = snapshot();
 
         apply(mod, pack);

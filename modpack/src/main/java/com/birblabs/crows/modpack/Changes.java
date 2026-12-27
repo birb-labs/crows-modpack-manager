@@ -42,7 +42,7 @@ public final class Changes {
         public Step {
             if (change instanceof Change.Put put) {
                 kind = put.item().current().flatMap(ContentKind::of)
-                        .or(() -> Optional.ofNullable(put.item().project().kind()))
+                        .or(() -> Optional.ofNullable(put.item().kind()))
                         .orElse(kind);
             }
         }

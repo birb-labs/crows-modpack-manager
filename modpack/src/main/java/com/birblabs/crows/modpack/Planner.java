@@ -32,7 +32,8 @@ public final class Planner {
     /** Complete when every site answered, so a file left unnamed is one no site has. */
     public record Identified(Map<Path, ModRecord> records, Map<Path, ProjectRef> twins, boolean complete) {}
 
-    private record Step(InstallPlan.Action action, ProjectVersion version, Optional<Installed> current) {
+    private record Step(InstallPlan.Action action, ProjectVersion version, Optional<Installed> current,
+            ContentKind kind) {
         ProjectRef ref() {
             return new ProjectRef(version.source(), version.projectId());
         }
@@ -72,14 +73,14 @@ public final class Planner {
         var present = new Present(installed);
         var current = present.find(project).or(() -> twin.flatMap(present::find));
         if (current.isEmpty() && present.recordsElsewhere(project.source())) {
-            current = projects.get(project).flatMap(found -> present.alike(found, true));
+            current = projects.get(project).flatMap(found -> present.alike(found, kind, true));
         }
         var chosen = version.get();
         var action = current.isPresent() ? InstallPlan.Action.REPLACE : InstallPlan.Action.INSTALL;
         if (current.filter(found -> !found.enabled() && present.isAt(found, chosen)).isPresent()) {
             action = InstallPlan.Action.ENABLE;
         }
-        return resolve(instance, kind, List.of(new Step(action, chosen, current)), present, projects);
+        return resolve(instance, kind, List.of(new Step(action, chosen, current, kind)), present, projects);
     }
 
     /** The wanted projects that are not there yet, newest compatible first, and what they require. */
@@ -106,7 +107,7 @@ public final class Planner {
             }
             var project = projects.get(ref);
             if (project.isPresent() && present.recordsElsewhere(ref.source())
-                    && present.alike(project.get(), true).isPresent()) {
+                    && present.alike(project.get(), kind, true).isPresent()) {
                 return;
             }
             // The same mod kept from both sites is installed once.
@@ -115,7 +116,7 @@ public final class Planner {
             }
             var version = project.flatMap(found -> newest(instance, kind, ref, loaders));
             if (version.isPresent()) {
-                steps.put(ref, new Step(InstallPlan.Action.INSTALL, version.get(), Optional.empty()));
+                steps.put(ref, new Step(InstallPlan.Action.INSTALL, version.get(), Optional.empty(), kind));
             } else {
                 missing.add(name);
             }
@@ -131,7 +132,10 @@ public final class Planner {
             List<Installed> installed) {
         requireLoader(instance, kind);
         return resolve(instance, kind,
-                chosen.stream().map(item -> new Step(item.action(), item.version(), item.current())).toList(),
+                chosen.stream()
+                        .map(item -> new Step(item.action(), item.version(), item.current(),
+                                item.kind() == null ? kind : item.kind()))
+                        .toList(),
                 new Present(installed), new Projects());
     }
 
@@ -275,8 +279,7 @@ public final class Planner {
             var next = queue.remove();
             var parent = next.version();
             var source = parent.source();
-            var parentKind = projects.kind(next.ref(), kind);
-            var loaders = needed(instance, parentKind, parent);
+            var loaders = needed(instance, next.kind(), parent);
             projects.load(parent.dependencies().stream()
                     .filter(dependency -> dependency.projectId() != null)
                     .map(dependency -> new ProjectRef(source, dependency.projectId()))
@@ -301,12 +304,13 @@ public final class Planner {
                 }
                 var found = present.find(ref).orElse(null);
                 if (found == null && present.recordsElsewhere(source)) {
-                    found = projects.get(ref).flatMap(project -> present.alike(project, false)).orElse(null);
+                    found = projects.get(ref)
+                            .flatMap(project -> present.alike(project, project.kind(), false))
+                            .orElse(null);
                 }
                 if (required && found != null && recordedElsewhere(found, source)) {
                     elsewhere.add(found.title());
                 }
-                var content = projects.kind(ref, parentKind);
                 switch (dependency.type()) {
                     case "optional" -> {
                         if (found == null) {
@@ -326,16 +330,12 @@ public final class Planner {
                             continue;
                         }
                         var installed = found;
+                        var content = projects.kind(ref, next.kind());
                         var step = installed != null
                                 ? present.version(installed, source)
                                         .map(version -> new Step(InstallPlan.Action.ENABLE, version,
-                                                Optional.of(installed)))
-                                : pinned.filter(version -> fits(instance, content, version, loaders))
-                                        .or(() -> content == ContentKind.MOD && instance.loader().isEmpty()
-                                                ? Optional.empty()
-                                                : newest(instance, content, ref, loaders))
-                                        .map(version -> new Step(InstallPlan.Action.INSTALL, version,
-                                                Optional.empty()));
+                                                Optional.of(installed), content))
+                                : missing(instance, content, ref, pinned, loaders);
                         if (step.isPresent()) {
                             steps.put(step.get().ref(), step.get());
                             queue.add(step.get());
@@ -357,7 +357,7 @@ public final class Planner {
         var items = steps.entrySet().stream()
                 .filter(entry -> projects.has(entry.getKey()))
                 .map(entry -> new InstallPlan.Item(entry.getValue().action(), projects.get(entry.getKey()).orElseThrow(),
-                        entry.getValue().version(), entry.getValue().current()))
+                        entry.getValue().version(), entry.getValue().current(), entry.getValue().kind()))
                 .toList();
         return new InstallPlan(obtainable(items),
                 optional.stream().filter(projects::has).map(projects::title).toList(),
@@ -398,7 +398,8 @@ public final class Planner {
         return new InstallPlan.Item(item.action(), item.project(), new ProjectVersion(version.source(), version.id(),
                 version.projectId(), version.name(), version.number(), version.type(), version.published(),
                 version.changelog(), version.loaders(), version.gameVersions(), version.dependencies(),
-                new FileRef(url, file.filename(), file.hashFormat(), file.hash(), file.size())), item.current());
+                new FileRef(url, file.filename(), file.hashFormat(), file.hash(), file.size())), item.current(),
+                item.kind());
     }
 
     // Two sites may ask for one library, each by its own id.
@@ -421,7 +422,7 @@ public final class Planner {
         return installed.stream()
                 .filter(item -> item.enabled() && items.stream()
                         .anyMatch(planned -> planned.action() == InstallPlan.Action.INSTALL
-                                && sameKind(item, planned.project())
+                                && sameKind(item, planned.kind())
                                 && item.record().filter(record -> record.source() == planned.version().source())
                                         .isEmpty()
                                 && plain(item.title()).equals(plain(planned.project().title()))))
@@ -429,8 +430,28 @@ public final class Planner {
                 .toList();
     }
 
-    private static boolean sameKind(Installed item, Project project) {
-        return project.kind() == null || ContentKind.of(item).map(project.kind()::equals).orElse(true);
+    private static boolean sameKind(Installed item, ContentKind kind) {
+        return kind == null || ContentKind.of(item).map(kind::equals).orElse(true);
+    }
+
+    // Modrinth calls a pack that is also a datapack a mod, so a mod it has no version of may be a pack.
+    private Optional<Step> missing(Instance instance, ContentKind content, ProjectRef ref,
+            Optional<ProjectVersion> pinned, List<Loader> loaders) {
+        var kinds = content == ContentKind.MOD && ref.source() == ModRecord.Source.MODRINTH
+                ? List.of(ContentKind.MOD, ContentKind.RESOURCE_PACK)
+                : List.of(content);
+        for (var kind : kinds) {
+            var version = pinned
+                    .filter(found -> fits(instance, kind, found, loaders)
+                            && (kind == content || found.loaders().contains("minecraft")))
+                    .or(() -> kind == ContentKind.MOD && instance.loader().isEmpty()
+                            ? Optional.empty()
+                            : newest(instance, kind, ref, loaders));
+            if (version.isPresent()) {
+                return Optional.of(new Step(InstallPlan.Action.INSTALL, version.get(), Optional.empty(), kind));
+            }
+        }
+        return Optional.empty();
     }
 
     static String plain(String title) {
@@ -571,9 +592,9 @@ public final class Planner {
         }
 
         // The same mod from the other site can only be told by what it is called.
-        Optional<Installed> alike(Project project, boolean both) {
+        Optional<Installed> alike(Project project, ContentKind kind, boolean both) {
             return installed.stream()
-                    .filter(item -> sameKind(item, project))
+                    .filter(item -> sameKind(item, kind))
                     .filter(item -> recordedElsewhere(item, project.source()))
                     .filter(item -> {
                         var name = plain(item.title()).equals(plain(project.title()));
