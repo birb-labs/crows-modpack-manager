@@ -126,6 +126,7 @@ public final class ModpacksController implements ModpackActions {
     private Map<String, Path> prismIcons = Map.of();
     private final JsonStore<InstanceGroups> groupStore;
     private Grouped grouped = new Grouped(InstanceGroups.empty(), Map.of());
+    private final Set<String> movedNow = ConcurrentHashMap.newKeySet();
     private String messageKey;
     private ModRecord.Source messageSite;
     private String messageArg;
@@ -991,7 +992,7 @@ public final class ModpacksController implements ModpackActions {
     private Grouped grouped() {
         var own = groupStore.load().value();
         var prism = prismGroups.read();
-        var done = own.reconcile(prism);
+        var done = own.reconcile(prism, movedNow);
         if (done.state().equals(own) && done.write().isEmpty()) {
             return new Grouped(own, prism);
         }
@@ -1007,6 +1008,7 @@ public final class ModpacksController implements ModpackActions {
     // Prism's file first, so a group file that refuses the change leaves nothing half done.
     private void write(InstanceGroups.Update update) {
         update.write().forEach(prismGroups::assign);
+        movedNow.addAll(update.write().keySet());
         groupStore.update(old -> update.state());
     }
 

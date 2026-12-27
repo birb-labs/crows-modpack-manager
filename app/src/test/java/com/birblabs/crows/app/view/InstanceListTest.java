@@ -144,12 +144,20 @@ class InstanceListTest {
             assertEquals("saveSubgroup " + new InstanceGroups.Sub("", "Mine", "Inner", "", ""), views.calls.getLast());
 
             FxToolkit.find(view, Button.class, "subgroup-edit-s1").fire();
+            var calls = views.calls.size();
+            FxToolkit.find(view, Button.class, "group-dialog-delete").fire();
+            assertEquals(calls, views.calls.size());
             FxToolkit.find(view, Button.class, "group-dialog-delete").fire();
             assertEquals("deleteSubgroup s1", views.calls.getLast());
 
             FxToolkit.find(view, Button.class, "group-edit-Mine").fire();
             FxToolkit.find(view, Button.class, "group-dialog-delete").fire();
+            FxToolkit.find(view, Button.class, "group-dialog-delete").fire();
             assertEquals("deleteInstanceGroup Mine", views.calls.getLast());
+
+            FxToolkit.find(view, Button.class, "instance-group-new").fire();
+            FxToolkit.find(view, TextField.class, "group-dialog-name").setText(" mine ");
+            assertTrue(FxToolkit.find(view, Button.class, "group-dialog-save").isDisabled());
         });
     }
 }

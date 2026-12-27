@@ -3,6 +3,7 @@ package com.birblabs.crows.app.view;
 import com.birblabs.crows.app.UserIcons;
 import com.birblabs.crows.core.Messages;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.function.Supplier;
 import javafx.scene.control.ScrollPane;
@@ -35,9 +36,9 @@ final class GroupDialog extends VBox {
         getStyleClass().addAll("dialog", "folder-dialog");
     }
 
-    /** A null delete is for one that does not exist yet. */
+    /** A null delete is for one that does not exist yet; taken names cannot be saved over. */
     void show(Messages messages, String title, String initialName, String initialColor, String initialIcon,
-            Save save, Runnable delete) {
+            Collection<String> taken, Save save, Runnable delete) {
         name = new TextField(initialName);
         name.setId("group-dialog-name");
         icon = initialIcon;
@@ -45,7 +46,11 @@ final class GroupDialog extends VBox {
         var color = new ColorField("group-dialog-color", initialColor, this, colors, messages);
         var hint = Ui.label(messages.get("groups.prism_hint"), "muted", "small");
         hint.setWrapText(true);
-        var fields = new VBox(12, Ui.label(messages.get("folder.settings.name"), "muted"), name,
+        var clash = Ui.label(messages.get("error.group_name"), "muted", "small");
+        clash.setWrapText(true);
+        clash.managedProperty().bind(clash.visibleProperty());
+        clash.setVisible(false);
+        var fields = new VBox(12, Ui.label(messages.get("folder.settings.name"), "muted"), name, clash,
                 Ui.label(messages.get("folder.settings.icon"), "muted"), icons,
                 Ui.label(messages.get("folder.settings.color"), "muted"), color, hint);
         var accept = Ui.button("group-dialog-save", messages.get("folder.settings.save"), "primary",
@@ -53,11 +58,16 @@ final class GroupDialog extends VBox {
                     save.save(name.getText().strip(), color.color(), icon);
                     close.run();
                 });
-        name.textProperty().addListener((observable, before, text) -> accept.setDisable(text.isBlank()));
+        name.textProperty().addListener((observable, before, text) -> {
+            var wanted = text.strip();
+            clash.setVisible(!wanted.equals(initialName) && taken.stream()
+                    .anyMatch(other -> !other.equals(initialName) && other.equalsIgnoreCase(wanted)));
+            accept.setDisable(wanted.isEmpty() || clash.isVisible());
+        });
         var buttons = new HBox(8);
         if (delete != null) {
-            buttons.getChildren().add(Ui.button("group-dialog-delete", messages.get("groups.delete"), "danger", false,
-                    () -> {
+            buttons.getChildren().add(Ui.confirmed("group-dialog-delete", messages.get("groups.delete"),
+                    messages.get("groups.delete_confirm"), "danger", false, () -> {
                         delete.run();
                         close.run();
                     }));

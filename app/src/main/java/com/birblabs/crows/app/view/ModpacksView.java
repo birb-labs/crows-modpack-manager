@@ -431,6 +431,7 @@ public final class ModpacksView extends VBox {
         var name = group == null ? "" : group.name();
         groupDialog.show(messages, messages.get(group == null ? "groups.new" : "groups.edit"), name,
                 group == null ? "" : group.color(), group == null ? "" : group.icon(),
+                state.groups().stream().map(InstanceGroups.View::name).toList(),
                 (newName, color, icon) -> actions.saveInstanceGroup(name, newName, color, icon),
                 group == null ? null : () -> actions.deleteInstanceGroup(name));
         openGroupDialog();
@@ -440,6 +441,7 @@ public final class ModpacksView extends VBox {
         var id = sub == null ? "" : sub.id();
         groupDialog.show(messages, messages.get(sub == null ? "groups.new_sub" : "groups.edit_sub"),
                 sub == null ? "" : sub.name(), sub == null ? "" : sub.color(), sub == null ? "" : sub.icon(),
+                List.of(),
                 (name, color, icon) -> actions.saveSubgroup(new InstanceGroups.Sub(id, parent, name, color, icon)),
                 sub == null ? null : () -> actions.deleteSubgroup(id));
         openGroupDialog();

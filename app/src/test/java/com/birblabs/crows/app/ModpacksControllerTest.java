@@ -1004,6 +1004,9 @@ class ModpacksControllerTest {
         drain();
         assertEquals("Mine", new PrismGroups(dir).read().get("alpha"));
 
+        // Reading back its own write does not mean Prism has taken it.
+        controller.refresh();
+        drain();
         Files.writeString(file, original);
         controller.refresh();
         drain();
@@ -1036,6 +1039,24 @@ class ModpacksControllerTest {
         controller.deleteInstanceGroup("Mine");
         drain();
         assertEquals(List.of(""), controller.state().groups().stream().map(InstanceGroups.View::name).toList());
+    }
+
+    @Test
+    void aGroupCannotTakeTheNameOfAnother() throws IOException {
+        var file = dir.resolve("instgroups.json");
+        Files.writeString(file, "{\"formatVersion\":\"1\",\"groups\":{"
+                + "\"A\":{\"hidden\":false,\"instances\":[\"alpha\"]},"
+                + "\"B\":{\"hidden\":false,\"instances\":[\"beta\"]}}}");
+        instance("beta", "Beta");
+        controller.refresh();
+        drain();
+        var before = Files.readString(file);
+
+        controller.saveInstanceGroup("A", "b", "", "");
+        drain();
+
+        assertEquals("error.group_name", controller.state().messageKey());
+        assertEquals(before, Files.readString(file));
     }
 
     @Test

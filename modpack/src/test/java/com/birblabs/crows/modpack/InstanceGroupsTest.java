@@ -7,6 +7,7 @@ import com.birblabs.crows.modpack.InstanceGroups.Sub;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -57,6 +58,14 @@ class InstanceGroupsTest {
         var elsewhere = moved.state().reconcile(Map.of("alpha", "Third"));
         assertEquals(Map.of(), elsewhere.write());
         assertTrue(elsewhere.state().moves().isEmpty());
+    }
+
+    @Test
+    void aMoveMadeInThisRunIsNotForgottenForBeingInTheFile() {
+        var moved = InstanceGroups.empty().assign("alpha", "Mine", "", "Old").state();
+
+        assertEquals(moved, moved.reconcile(Map.of("alpha", "Mine"), Set.of("alpha")).state());
+        assertTrue(moved.reconcile(Map.of("alpha", "Third"), Set.of("alpha")).state().moves().isEmpty());
     }
 
     @Test

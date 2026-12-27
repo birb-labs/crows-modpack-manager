@@ -1,10 +1,13 @@
 package com.birblabs.crows.modpack;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * What the program keeps about instance groups beyond what Prism does: colours and icons, one level of
@@ -67,8 +70,15 @@ public record InstanceGroups(Map<String, Style> styles, List<Sub> subgroups, Map
         return new View(group, style.color(), style.icon(), loose, within, "");
     }
 
-    /** A move is done once Prism has it, is written again while Prism undid it, and gives way otherwise. */
     public Update reconcile(Map<String, String> prism) {
+        return reconcile(prism, Set.of());
+    }
+
+    /**
+     * A move is written again while Prism undid it and gives way to any other group. It is done once Prism has it,
+     * except for the fresh ones, as seeing our own write says nothing about what a running Prism will save.
+     */
+    public Update reconcile(Map<String, String> prism, Set<String> fresh) {
         var left = new LinkedHashMap<String, Move>();
         var write = new LinkedHashMap<String, String>();
         moves.forEach((folder, move) -> {
@@ -76,6 +86,8 @@ public record InstanceGroups(Map<String, Style> styles, List<Sub> subgroups, Map
             if (now.equals(move.from())) {
                 left.put(folder, move);
                 write.put(folder, move.to());
+            } else if (now.equals(move.to()) && fresh.contains(folder)) {
+                left.put(folder, move);
             }
         });
         return new Update(new InstanceGroups(styles, subgroups, member, left, created), write);
@@ -95,6 +107,13 @@ public record InstanceGroups(Map<String, Style> styles, List<Sub> subgroups, Map
 
     /** Creates a group for an empty name, or changes one. */
     public Update saveGroup(String name, String newName, String color, String icon, Map<String, String> prism) {
+        // Prism keeps groups by name, so taking one merges the two for good.
+        if (!newName.equals(name) && Stream.of(prism.values(), created,
+                        subgroups.stream().map(Sub::parent).toList())
+                .flatMap(Collection::stream)
+                .anyMatch(other -> !other.equals(name) && other.equalsIgnoreCase(newName))) {
+            throw new ModrinthException("group_name");
+        }
         var looks = new LinkedHashMap<>(styles);
         looks.remove(name);
         looks.put(newName, new Style(color, icon));
