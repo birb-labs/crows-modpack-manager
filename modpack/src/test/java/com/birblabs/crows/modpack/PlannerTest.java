@@ -6,12 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.birblabs.crows.account.FakeServer;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -702,6 +707,33 @@ class PlannerTest {
 
         assertEquals(List.of("INSTALL a a1"), summary(plan.items()));
         assertEquals(List.of("Gone Mod"), plan.unavailable());
+    }
+
+    private static Catalog slow(ModRecord.Source source, CountDownLatch asked, AtomicInteger together) {
+        return (Catalog) Proxy.newProxyInstance(Catalog.class.getClassLoader(), new Class<?>[] {Catalog.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "source" -> source;
+                    case "recognise" -> {
+                        asked.countDown();
+                        if (asked.await(5, TimeUnit.SECONDS)) {
+                            together.incrementAndGet();
+                        }
+                        yield Map.of();
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    @Test
+    void bothSitesAreAskedAtOnce() throws IOException {
+        Files.writeString(Files.createDirectories(dir.resolve("minecraft/mods")).resolve("a.jar"), "a");
+        var asked = new CountDownLatch(2);
+        var together = new AtomicInteger();
+
+        new Planner(slow(ModRecord.Source.MODRINTH, asked, together),
+                slow(ModRecord.Source.CURSEFORGE, asked, together), () -> preferred).identify(library());
+
+        assertEquals(2, together.get());
     }
 
     private void availableFor(String project, String loader, String... versions) {

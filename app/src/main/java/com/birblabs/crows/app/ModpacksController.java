@@ -66,6 +66,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -2035,37 +2036,42 @@ public final class ModpacksController implements ModpackActions {
                 .flatMap(item -> item.record().stream())
                 .filter(record -> record.source() != ModRecord.Source.NONE)
                 .toList();
-        catalogs.forEach((source, catalog) -> {
-            var versions = records.stream()
-                    .filter(record -> record.source() == source
-                            && !declared.containsKey(new ProjectRef(source, record.versionId())))
-                    .map(ModRecord::versionId)
-                    .toList();
-            try {
-                if (!versions.isEmpty()) {
-                    catalog.versionsById(versions).forEach(version ->
-                            declared.put(new ProjectRef(source, version.id()), version.dependencies()));
-                }
-                var projects = Stream.concat(
-                                Stream.concat(records.stream().map(ModRecord::ref), elsewhere.values().stream()),
-                                records.stream().filter(record -> record.source() == source)
-                                        .flatMap(record -> declared.getOrDefault(
-                                                new ProjectRef(source, record.versionId()), List.of()).stream())
-                                        .filter(dependency -> dependency.projectId() != null)
-                                        .map(dependency -> new ProjectRef(source, dependency.projectId())))
-                        // Creators are asked for apart, so a list without them is asked again.
-                        .filter(ref -> ref.source() == source
-                                && (!about.containsKey(ref) || about.get(ref).creators().isEmpty()))
-                        .map(ProjectRef::id)
-                        .distinct()
-                        .toList();
-                if (!projects.isEmpty()) {
-                    catalog.about(projects).forEach((id, known) -> about.put(new ProjectRef(source, id), known));
-                }
-            } catch (RuntimeException e) {
-                e.printStackTrace();
+        try (var sites = Executors.newVirtualThreadPerTaskExecutor()) {
+            catalogs.forEach((source, catalog) -> sites.execute(() -> describe(source, catalog, records, elsewhere)));
+        }
+    }
+
+    private void describe(ModRecord.Source source, Catalog catalog, List<ModRecord> records,
+            Map<Path, ProjectRef> elsewhere) {
+        var versions = records.stream()
+                .filter(record -> record.source() == source
+                        && !declared.containsKey(new ProjectRef(source, record.versionId())))
+                .map(ModRecord::versionId)
+                .toList();
+        try {
+            if (!versions.isEmpty()) {
+                catalog.versionsById(versions).forEach(version ->
+                        declared.put(new ProjectRef(source, version.id()), version.dependencies()));
             }
-        });
+            var projects = Stream.concat(
+                            Stream.concat(records.stream().map(ModRecord::ref), elsewhere.values().stream()),
+                            records.stream().filter(record -> record.source() == source)
+                                    .flatMap(record -> declared.getOrDefault(
+                                            new ProjectRef(source, record.versionId()), List.of()).stream())
+                                    .filter(dependency -> dependency.projectId() != null)
+                                    .map(dependency -> new ProjectRef(source, dependency.projectId())))
+                    // Creators are asked for apart, so a list without them is asked again.
+                    .filter(ref -> ref.source() == source
+                            && (!about.containsKey(ref) || about.get(ref).creators().isEmpty()))
+                    .map(ProjectRef::id)
+                    .distinct()
+                    .toList();
+            if (!projects.isEmpty()) {
+                catalog.about(projects).forEach((id, known) -> about.put(new ProjectRef(source, id), known));
+            }
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+        }
     }
 
     private static List<Installed> named(List<Installed> listed, Map<Path, ModRecord> found) {

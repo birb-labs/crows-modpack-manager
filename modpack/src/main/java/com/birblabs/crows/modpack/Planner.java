@@ -16,6 +16,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -170,38 +172,18 @@ public final class Planner {
         var known = new LinkedHashMap<ModRecord.Source, Map<Path, ModRecord>>();
         var twins = new LinkedHashMap<Path, ProjectRef>();
         var failures = new ArrayList<ModrinthException>();
-        for (var catalog : catalogs.values()) {
-            var files = installed.stream()
-                    .filter(item -> !item.directory() && item.record()
-                            .filter(record -> record.source() == catalog.source()).isEmpty())
-                    .map(Installed::file)
-                    .toList();
-            if (files.isEmpty()) {
-                continue;
-            }
-            try {
-                var versions = catalog.recognise(files);
-                var unrecorded = unknown.stream().filter(item -> versions.containsKey(item.file())).toList();
-                var projects = byId(catalog, unrecorded.stream()
-                        .map(item -> versions.get(item.file()).projectId())
-                        .toList());
-                var records = new LinkedHashMap<Path, ModRecord>();
-                unrecorded.forEach(item -> {
-                    var version = versions.get(item.file());
-                    var project = projects.get(version.projectId());
-                    if (project != null) {
-                        records.put(item.file(), ModRecord.of(project, version, item.filename()));
-                    }
-                });
-                known.put(catalog.source(), records);
-                installed.stream()
-                        .filter(item -> item.record().isPresent() && versions.containsKey(item.file()))
-                        .forEach(item -> twins.put(item.file(),
-                                new ProjectRef(catalog.source(), versions.get(item.file()).projectId())));
-            } catch (ModrinthException e) {
-                failures.add(e);
-            }
+        var asked = new LinkedHashMap<ModRecord.Source, CompletableFuture<Recognised>>();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            catalogs.forEach((source, catalog) -> asked.put(source,
+                    CompletableFuture.supplyAsync(() -> recognise(catalog, installed, unknown), executor)));
         }
+        asked.forEach((source, answer) -> {
+            var found = answer.join();
+            found.failure().ifPresentOrElse(failures::add, () -> {
+                known.put(source, found.records());
+                twins.putAll(found.twins());
+            });
+        });
         // With nothing named and a site that did not answer, the caller is told why.
         if (!unknown.isEmpty() && !failures.isEmpty() && known.values().stream().allMatch(Map::isEmpty)) {
             throw failures.getFirst();
@@ -215,6 +197,43 @@ public final class Planner {
                     }
                 }));
         return new Identified(records, twins, failures.isEmpty());
+    }
+
+    private record Recognised(Map<Path, ModRecord> records, Map<Path, ProjectRef> twins,
+            Optional<ModrinthException> failure) {}
+
+    private static Recognised recognise(Catalog catalog, List<Installed> installed, List<Installed> unknown) {
+        var records = new LinkedHashMap<Path, ModRecord>();
+        var twins = new LinkedHashMap<Path, ProjectRef>();
+        var files = installed.stream()
+                .filter(item -> !item.directory() && item.record()
+                        .filter(record -> record.source() == catalog.source()).isEmpty())
+                .map(Installed::file)
+                .toList();
+        if (files.isEmpty()) {
+            return new Recognised(records, twins, Optional.empty());
+        }
+        try {
+            var versions = catalog.recognise(files);
+            var unrecorded = unknown.stream().filter(item -> versions.containsKey(item.file())).toList();
+            var projects = byId(catalog, unrecorded.stream()
+                    .map(item -> versions.get(item.file()).projectId())
+                    .toList());
+            unrecorded.forEach(item -> {
+                var version = versions.get(item.file());
+                var project = projects.get(version.projectId());
+                if (project != null) {
+                    records.put(item.file(), ModRecord.of(project, version, item.filename()));
+                }
+            });
+            installed.stream()
+                    .filter(item -> item.record().isPresent() && versions.containsKey(item.file()))
+                    .forEach(item -> twins.put(item.file(),
+                            new ProjectRef(catalog.source(), versions.get(item.file()).projectId())));
+            return new Recognised(records, twins, Optional.empty());
+        } catch (ModrinthException e) {
+            return new Recognised(Map.of(), Map.of(), Optional.of(e));
+        }
     }
 
     /** Which enabled mods would miss the target, also known as its twin on the other site. */
