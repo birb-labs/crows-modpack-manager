@@ -5,3 +5,6 @@ node_modules/
 server/.wrangler/
 server/public/vendor/
 server/.dev.vars
+rust/target/
+rust/dist/
+rust/node_modules/
