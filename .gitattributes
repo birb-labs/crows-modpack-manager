@@ -4,3 +4,4 @@
 *.png binary
 *.ttf binary
 *.zip binary
+rust/crates/*/tests/fixtures/** -text

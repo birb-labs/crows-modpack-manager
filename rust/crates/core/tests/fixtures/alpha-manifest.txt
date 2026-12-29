@@ -1,0 +1,25 @@
+crows-manifest	1
+channel	alpha
+version	0.4.0-alpha.5
+min-starter	1
+note	pt-BR	Na busca, mods instalados pelo outro site aparecem marcados e não podem ser baixados de novo
+note	pt-BR	Ícones em pixel art removidos: ficam os de linha e os seus
+note	pt-BR	Toggle mais baixo
+note	en-US	In search, mods installed from the other site show as installed and cannot be downloaded again
+note	en-US	Pixel art icons removed: line drawings and your own pictures remain
+note	en-US	Shorter switches
+note	es	En la búsqueda, los mods instalados desde el otro sitio aparecen marcados y no se pueden volver a descargar
+note	es	Se quitaron los iconos en pixel art: quedan los de línea y los suyos
+note	es	Interruptores más bajos
+file	any	crows-app.jar	12724952	cd7463e221bf734247b1f119b136a3a5582ec9b9469201ef2c3b96247d5069dc	https://github.com/birb-labs/crows-modpack-manager/releases/download/v0.4.0-alpha.5/crows-app.jar
+file	linux	lib/javafx-base.jar	753232	e7f4925b7e3fff970e343b4fe866939f443b75f27b701965d7796b1e7f47007b	https://repo1.maven.org/maven2/org/openjfx/javafx-base/21.0.13.1/javafx-base-21.0.13.1-linux.jar
+file	linux	lib/javafx-controls.jar	2582587	d206fcc8844e9bf243b1a33af244648b8d998eaad37c0dfefc3ca84289c36b0d	https://repo1.maven.org/maven2/org/openjfx/javafx-controls/21.0.13.1/javafx-controls-21.0.13.1-linux.jar
+file	linux	lib/javafx-graphics.jar	4684495	85fd7bf5668d57ad2f33a45e10e964c5eb345071d40179c9d30f88e5b82848f4	https://repo1.maven.org/maven2/org/openjfx/javafx-graphics/21.0.13.1/javafx-graphics-21.0.13.1-linux.jar
+file	linux	lib/javafx-media.jar	1560535	9eff8962b99d3dddfaaf37474aa843d5440622b15fbf244ffa33a67a181a91bd	https://repo1.maven.org/maven2/org/openjfx/javafx-media/21.0.13.1/javafx-media-21.0.13.1-linux.jar
+file	linux	lib/javafx-web.jar	45169125	dc650c3f5b4fe43a1138b301ed19c44e18d2f54dea54b91fa48ffa9e0aa85a46	https://repo1.maven.org/maven2/org/openjfx/javafx-web/21.0.13.1/javafx-web-21.0.13.1-linux.jar
+file	windows	lib/javafx-base.jar	753232	bf9ab62f549b38a6dd7c174b470fbe0cacaaabc2f32dcad18778c2f81bb6a194	https://repo1.maven.org/maven2/org/openjfx/javafx-base/21.0.13.1/javafx-base-21.0.13.1-win.jar
+file	windows	lib/javafx-controls.jar	2582587	4abe72cae6e8fe033d435623a65c57fa9ee11c9c93fc96d7f24ca7fca1217c3c	https://repo1.maven.org/maven2/org/openjfx/javafx-controls/21.0.13.1/javafx-controls-21.0.13.1-win.jar
+file	windows	lib/javafx-graphics.jar	5911215	3fd9276661219e04a9a010fc4f9d2c96dd806b20d07131cc7148359fc27a8820	https://repo1.maven.org/maven2/org/openjfx/javafx-graphics/21.0.13.1/javafx-graphics-21.0.13.1-win.jar
+file	windows	lib/javafx-media.jar	1095659	2098c7bda0c1d139f657d32119cc0593e3ae65863b41e4f5a8b2bfe2d7c054a2	https://repo1.maven.org/maven2/org/openjfx/javafx-media/21.0.13.1/javafx-media-21.0.13.1-win.jar
+file	windows	lib/javafx-web.jar	37603751	b3a5be5f5084ad7209f134d31195f0e4b5ef76f1941ebee5e6390ad9b6168584	https://repo1.maven.org/maven2/org/openjfx/javafx-web/21.0.13.1/javafx-web-21.0.13.1-win.jar
+signature	kSjQHUnAptVR0Qu3y6ylxM+Ko9iqLmuA71oS5XDWPtEwn1YxLtdZzv5RvU1dSdWGegPC/Btugm+/5FUqJGxrBg==

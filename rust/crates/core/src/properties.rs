@@ -17,6 +17,7 @@ pub fn read(file: &Path) -> BTreeMap<String, String> {
 }
 
 pub(crate) fn parse(text: &str) -> Option<BTreeMap<String, String>> {
+    let text = text.replace("\r\n", "\n");
     let mut lines = text.split(['\n', '\r']);
     let mut values = BTreeMap::new();
     while let Some(line) = lines.next() {

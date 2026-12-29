@@ -238,7 +238,7 @@ fn reads_separators_comments_and_continuations() {
     let file = dir.path().join("x.properties");
     fs::write(
         &file,
-        "  # note \\\n! other\r\n\r\n a : 1\r b 2\nc=one \\\n    two\nd\\u0041=x\\\\\ne\n",
+        "  # note \\\n! other\r\n\r\n a : 1\r b 2\nc=one \\\n    two\nd\\u0041=x\\\\\ne\nf=three \\\r\n  four\r\n",
     )
     .unwrap();
     let read = properties::read(&file);
@@ -248,7 +248,8 @@ fn reads_separators_comments_and_continuations() {
     assert_eq!(get("c"), Some("one two"));
     assert_eq!(get("dA"), Some("x\\"));
     assert_eq!(get("e"), Some(""));
-    assert_eq!(read.len(), 5);
+    assert_eq!(get("f"), Some("three four"));
+    assert_eq!(read.len(), 6);
 }
 
 const LANGUAGES: [Language; 3] = [Language::PtBr, Language::EnUs, Language::Es];
