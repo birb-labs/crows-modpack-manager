@@ -45,15 +45,9 @@ fn file_name(file: &Path) -> String {
 }
 
 pub fn list(instance: &Instance, kind: ContentKind) -> io::Result<Vec<Installed>> {
-    let folder = instance.folder(kind);
-    let records = records(&folder.join(".index"))?;
+    let records = records(&instance.folder(kind).join(".index"))?;
     let mut found = Vec::new();
-    for file in entries(&folder)? {
-        let name = file_name(&file);
-        let directory = file.is_dir();
-        if name.starts_with('.') || !belongs(&name, directory, kind) {
-            continue;
-        }
+    for (file, name, directory) in content(instance, kind)? {
         let enabled = !name.ends_with(DISABLED);
         let record = records.get(name.strip_suffix(DISABLED).unwrap_or(&name));
         found.push(Installed {
@@ -66,6 +60,22 @@ pub fn list(instance: &Instance, kind: ContentKind) -> io::Result<Vec<Installed>
     }
     found.sort_by_cached_key(|item| fold(&item.title()));
     Ok(found)
+}
+
+/// How many the list would have, without reading where each came from.
+pub fn count(instance: &Instance, kind: ContentKind) -> io::Result<usize> {
+    Ok(content(instance, kind)?.len())
+}
+
+fn content(instance: &Instance, kind: ContentKind) -> io::Result<Vec<(PathBuf, String, bool)>> {
+    let files = entries(&instance.folder(kind))?.into_iter().map(|file| {
+        let name = file_name(&file);
+        let directory = file.is_dir();
+        (file, name, directory)
+    });
+    Ok(files
+        .filter(|(_, name, directory)| !name.starts_with('.') && belongs(name, *directory, kind))
+        .collect())
 }
 
 fn entries(folder: &Path) -> io::Result<Vec<PathBuf>> {

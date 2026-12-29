@@ -8,3 +8,4 @@ server/.dev.vars
 rust/target/
 rust/dist/
 rust/node_modules/
+rust/app/gen/

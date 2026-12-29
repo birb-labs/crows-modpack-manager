@@ -1,0 +1,27 @@
+[package]
+name = "crows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Without it Tauri looks for a development server instead of the built-in pages.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+crows-core = { path = "../crates/core" }
+crows-modpack = { path = "../crates/modpack" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sys-locale = "0.3"
+tauri = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[build-dependencies]
+tauri-build = "2"
+
+[dev-dependencies]
+tempfile = "3"

@@ -444,3 +444,33 @@ fn files_that_cannot_be_understood_leave_everything_ungrouped() {
     );
     assert_eq!(summary(&damaged), [r#"Mine["alpha"]"#]);
 }
+
+#[test]
+fn counts_what_it_would_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let mods = dir.path().join("minecraft/mods");
+    std::fs::create_dir_all(mods.join("folder.jar")).unwrap();
+    for name in [
+        "a.jar",
+        "b.JAR.disabled",
+        "c.zip",
+        ".hidden.jar",
+        "notes.txt",
+    ] {
+        std::fs::write(mods.join(name), "x").unwrap();
+    }
+    let instance = crows_modpack::instance::Instance {
+        root: dir.path().to_path_buf(),
+        name: "x".into(),
+        icon_key: "default".into(),
+        minecraft: String::new(),
+        loader: None,
+        loader_version: String::new(),
+    };
+
+    assert_eq!(
+        crows_modpack::library::count(&instance, crows_modpack::instance::ContentKind::Mod)
+            .unwrap(),
+        2
+    );
+}

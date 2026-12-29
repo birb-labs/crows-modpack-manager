@@ -1,0 +1,79 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod args;
+mod commands;
+mod parent;
+mod shelf;
+mod theme;
+
+use commands::{App, Pictures};
+use crows_core::dirs::{DataDirs, Os};
+use crows_core::messages::Messages;
+use crows_core::settings::Settings;
+use crows_modpack::instance::Instances;
+use shelf::Shelf;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+use tauri::Manager;
+
+fn main() {
+    let args = args::parse(
+        std::env::args_os()
+            .skip(1)
+            .map(|arg| arg.to_string_lossy().into_owned()),
+    );
+    if args.probe {
+        std::process::exit(if tauri::webview_version().is_ok() {
+            0
+        } else {
+            3
+        });
+    }
+
+    let env: HashMap<String, String> = std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+        .collect();
+    let os = Os::current();
+    let home = std::env::home_dir().unwrap_or_default();
+    let dirs = DataDirs::resolve(&env, os, &home);
+    let locale = sys_locale::get_locale().unwrap_or_default();
+    let settings = Settings::load(&dirs.settings(), &locale, args.version.as_ref());
+    // The instance this program runs from; without one, its own folder keeps nothing out of the list.
+    let own = env.get("INST_DIR").filter(|dir| !dir.trim().is_empty());
+    let own = own.map_or_else(|| dirs.root().to_path_buf(), PathBuf::from);
+    let instances = Instances::new(Instances::locate(&env, os, &home), own);
+    let shelf = Arc::new(Shelf::new(instances, dirs.root().to_path_buf()));
+    let state = App {
+        shelf: shelf.clone(),
+        data: dirs.root().to_path_buf(),
+        language: settings.language.tag(),
+        theme: theme::resolve(settings.theme, os, theme::run),
+        messages: Messages::load(settings.language),
+        painted: AtomicBool::new(false),
+    };
+    let pictures = Pictures::start(shelf);
+    let parents = args.parents;
+
+    tauri::Builder::default()
+        .manage(state)
+        .register_asynchronous_uri_scheme_protocol("crows-img", move |_, request, responder| {
+            pictures.ask(request.uri().path(), responder);
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::bootstrap,
+            commands::instances,
+            commands::installed,
+            commands::icons,
+            commands::painted
+        ])
+        .setup(move |app| {
+            let handle = app.app_handle().clone();
+            parent::watch(&parents, Duration::from_millis(500), move || handle.exit(0));
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("the window opens");
+}

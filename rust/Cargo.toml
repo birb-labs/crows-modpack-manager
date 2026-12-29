@@ -1,8 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["app", "crates/*"]
 
 [workspace.package]
 version = "0.5.0-alpha.1"
 edition = "2024"
 license = "MIT"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
