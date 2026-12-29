@@ -2,6 +2,7 @@
   "name": "crows-window",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.25.1",
   "scripts": {
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
