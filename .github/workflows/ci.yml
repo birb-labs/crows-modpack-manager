@@ -52,6 +52,20 @@ jobs:
       - run: pnpm build
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked -p crows
+      - if: runner.os == 'Windows'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: runner.os == 'Windows'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: |
+          ./gradlew.bat :bridge:jar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./.github/scripts/windows-smoke.ps1 -Jar bridge/build/libs/crows-app.jar -Binary rust/target/release/crows.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crows-${{ runner.os }}
