@@ -6,7 +6,7 @@ mod parent;
 mod shelf;
 mod theme;
 
-use commands::{App, Pictures};
+use commands::{App, Pictures, Ready};
 use crows_core::dirs::{DataDirs, Os};
 use crows_core::messages::Messages;
 use crows_core::settings::Settings;
@@ -15,9 +15,8 @@ use shelf::Shelf;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
 
 fn main() {
     let args = args::parse(
@@ -52,7 +51,7 @@ fn main() {
         language: settings.language.tag(),
         theme: theme::resolve(settings.theme, os, theme::run),
         messages: Messages::load(settings.language),
-        painted: AtomicBool::new(false),
+        ready: Ready::default(),
     };
     let pictures = Pictures::start(shelf);
     let parents = args.parents;
@@ -69,6 +68,12 @@ fn main() {
             commands::icons,
             commands::painted
         ])
+        .on_window_event(|window, event| {
+            // Closed by the user before the page reported: still a version that works.
+            if let WindowEvent::CloseRequested { .. } = event {
+                window.state::<App>().ready.announce(&mut std::io::stdout());
+            }
+        })
         .setup(move |app| {
             let handle = app.app_handle().clone();
             parent::watch(&parents, Duration::from_millis(500), move || handle.exit(0));

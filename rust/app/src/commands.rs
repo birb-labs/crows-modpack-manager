@@ -17,7 +17,20 @@ pub struct App {
     pub language: &'static str,
     pub theme: &'static str,
     pub messages: Messages,
-    pub painted: AtomicBool,
+    pub ready: Ready,
+}
+
+/// The starter waits for this line, and counts a program that ends without it as a broken version.
+#[derive(Default)]
+pub struct Ready(AtomicBool);
+
+impl Ready {
+    pub fn announce(&self, out: &mut impl Write) {
+        if !self.0.swap(true, Ordering::SeqCst) {
+            let _ = writeln!(out, "CROWS_READY");
+            let _ = out.flush();
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -72,13 +85,9 @@ pub async fn icons(app: State<'_, App>, folder: String) -> Result<HashMap<String
     .await?
 }
 
-/// The starter waits for this line before it lets the game go on being held.
 #[tauri::command]
 pub fn painted(app: State<'_, App>) {
-    if !app.painted.swap(true, Ordering::SeqCst) {
-        println!("CROWS_READY");
-        let _ = std::io::stdout().flush();
-    }
+    app.ready.announce(&mut std::io::stdout());
 }
 
 async fn blocking<T: Send + 'static>(
@@ -138,4 +147,18 @@ fn picture(found: Option<Vec<u8>>) -> Response<Vec<u8>> {
         header::HeaderValue::from_static("no-store"),
     );
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ready_is_said_once_however_often_it_is_asked() {
+        let ready = Ready::default();
+        let mut out = Vec::new();
+        ready.announce(&mut out);
+        ready.announce(&mut out);
+        assert_eq!(out, b"CROWS_READY\n");
+    }
 }
