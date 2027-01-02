@@ -36,6 +36,8 @@ class BridgeTest {
         assertEquals(Probe.NO_WEBKIT, Probe.classify(127,
                 "crows: error while loading shared libraries: libwebkit2gtk-4.1.so.0: cannot open", false));
         assertEquals(Probe.NO_WEBKIT, Probe.classify(127, "libjavascriptcoregtk-4.1.so.0: not found", false));
+        assertEquals(Probe.NO_WEBKIT, Probe.classify(127, "crows: error while loading shared libraries: "
+                + "libgdk-3.so.0: cannot open shared object file: No such file or directory", false));
         assertEquals(Probe.NO_WEBVIEW2, Probe.classify(3, "", true));
         assertEquals(Probe.OTHER, Probe.classify(3, "", false));
         assertEquals(Probe.OTHER, Probe.classify(127, "libc.so.6: version GLIBC_2.99 not found", false));

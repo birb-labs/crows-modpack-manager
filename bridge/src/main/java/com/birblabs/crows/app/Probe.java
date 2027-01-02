@@ -8,7 +8,10 @@ public enum Probe {
         if (code == 0) {
             return OK;
         }
-        if (output.contains("libwebkit2gtk") || output.contains("libjavascriptcoregtk")) {
+        // The loader names only the first missing library, which may be one that WebKitGTK brings in.
+        if (output.contains("libwebkit2gtk") || output.contains("libjavascriptcoregtk")
+                || output.contains("error while loading shared libraries")
+                        && output.contains("cannot open shared object file")) {
             return NO_WEBKIT;
         }
         return windows && code == 3 ? NO_WEBVIEW2 : OTHER;
