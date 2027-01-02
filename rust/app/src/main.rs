@@ -19,6 +19,13 @@ use std::time::Duration;
 use tauri::{Manager, WindowEvent};
 
 fn main() {
+    // With OpenGL, WebKitGTK loads the graphics driver into the page: about 50 MB more to draw plain tables.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("GDK_GL").is_none() {
+        // SAFETY: this is the first thing the program does, no other thread exists yet.
+        unsafe { std::env::set_var("GDK_GL", "disable") };
+    }
+
     let args = args::parse(
         std::env::args_os()
             .skip(1)
